@@ -105,6 +105,112 @@ namespace HotLaps.Tests
             Assert.Greater(front, rear * 1.2f);
         }
 
+        /// <summary>Resultado de frenar desde 60 km/h hasta parar y seguir frenando 5 s.</summary>
+        private struct StopResult
+        {
+            public float YawTotal;          // grados, desde el inicio
+            public float LateralTotal;      // m, desde el inicio (positivo = derecha)
+            public float YawAfterStop;      // grados, desde que se detuvo
+            public float DriftAfterStop;    // m, desde que se detuvo
+            public bool Stopped;
+            public bool ReverseEngaged;
+        }
+
+        private StopResult BrakeToStop(string label, float brake, float handbrake, float steer)
+        {
+            Build(0f);
+            car.SetInitialSpeed(60f / 3.6f, 3);
+            car.ExternalControls = new CarControls { Brake = brake, Handbrake = handbrake, Steer = steer };
+            Vector3 start = car.transform.position;
+            Vector3 startRight = car.transform.right;
+            float startYaw = car.transform.eulerAngles.y;
+
+            var r = new StopResult();
+            Vector3 stopPos = Vector3.zero;
+            float stopYaw = 0f, t = 0f, holdUntil = float.MaxValue, nextLog = 0f;
+            var log = new System.Text.StringBuilder($"[{label}] t | marcha freno dir | v | por rueda FL FR RL RR: ω κ tanα Fx Fy Fz\n");
+
+            while (t < holdUntil && t < 20f)
+            {
+                Run(Dt);
+                t += Dt;
+                if (car.Powertrain.Gear == -1) r.ReverseEngaged = true;
+                if (!r.Stopped && car.Speed < 0.05f)
+                {
+                    r.Stopped = true;
+                    stopPos = car.transform.position;
+                    stopYaw = car.transform.eulerAngles.y;
+                    holdUntil = t + 5f;
+                    nextLog = t;
+                }
+                if (r.Stopped && t >= nextLog)
+                {
+                    nextLog += 1f;
+                    log.Append($"{t:F2} | {car.Powertrain.Gear} {brake:F1} {car.SteerAngle * Mathf.Rad2Deg:F2}° | {car.Speed:F3} |");
+                    foreach (WheelData w in car.Wheels)
+                        log.Append($" {w.Name}: {w.Tire.AngularVelocity:F2} {w.Tire.SlipRatio:F3} {w.Tire.TanSlipAngle:F3} {w.Fx:F0} {w.Fy:F0} {w.Fz:F0};");
+                    log.Append('\n');
+                }
+            }
+
+            r.YawTotal = Mathf.DeltaAngle(startYaw, car.transform.eulerAngles.y);
+            r.LateralTotal = Vector3.Dot(car.transform.position - start, startRight);
+            r.YawAfterStop = Mathf.DeltaAngle(stopYaw, car.transform.eulerAngles.y);
+            r.DriftAfterStop = (car.transform.position - stopPos).magnitude;
+            log.Append($"giro total {r.YawTotal:F2}°, lateral {r.LateralTotal:F3} m, detenido: giro {r.YawAfterStop:F3}°, deriva {r.DriftAfterStop * 100f:F2} cm, reversa {r.ReverseEngaged}");
+            Debug.Log(log.ToString());
+
+            Object.DestroyImmediate(car.gameObject);
+            Object.DestroyImmediate(ground);
+            return r;
+        }
+
+        private static void AssertHolds(StopResult r)
+        {
+            Assert.IsTrue(r.Stopped, "no se detuvo");
+            Assert.IsFalse(r.ReverseEngaged, "entró la marcha atrás con el freno pisado");
+            Assert.Less(Mathf.Abs(r.YawAfterStop), 0.5f, "giro detenido (°)");
+            Assert.Less(r.DriftAfterStop, 0.05f, "deriva detenido (m)");
+        }
+
+        [Test]
+        public void BrakingToStopStaysStill()
+        {
+            AssertHolds(BrakeToStop("Freno", 1f, 0f, 0f));
+        }
+
+        [Test]
+        public void HandbrakeToStopStaysStill()
+        {
+            AssertHolds(BrakeToStop("Freno de mano", 0f, 1f, 0f));
+        }
+
+        [Test]
+        public void BrakingWhileSteeringIsMirrored()
+        {
+            StopResult left = BrakeToStop("Freno + izquierda", 1f, 0f, -0.3f);
+            StopResult right = BrakeToStop("Freno + derecha", 1f, 0f, 0.3f);
+            AssertHolds(left);
+            AssertHolds(right);
+            // Espejado: mismo módulo y signo opuesto, ±5 %.
+            Assert.AreEqual(-left.YawTotal, right.YawTotal, 0.05f * Mathf.Abs(left.YawTotal), "giro no espejado");
+            Assert.AreEqual(-left.LateralTotal, right.LateralTotal, 0.05f * Mathf.Abs(left.LateralTotal), "desplazamiento no espejado");
+        }
+
+        [Test]
+        public void ReverseNeedsBrakeReleasedAndPressedAgain()
+        {
+            Build(0f);
+            car.ExternalControls = new CarControls { Brake = 1f };
+            Run(1f);
+            Assert.AreNotEqual(-1, car.Powertrain.Gear, "entró reversa sin soltar S");
+            car.ExternalControls = new CarControls();
+            Run(0.2f);
+            car.ExternalControls = new CarControls { Brake = 1f };
+            Run(0.5f);
+            Assert.AreEqual(-1, car.Powertrain.Gear, "no entró reversa al volver a pisar S");
+        }
+
         [Test]
         public void TurningMovesLoadToOutsideWheels()
         {

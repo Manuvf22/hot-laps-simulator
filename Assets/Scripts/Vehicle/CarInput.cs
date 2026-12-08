@@ -28,6 +28,7 @@ namespace HotLaps.Vehicle
         public float PedalReleaseRate = 6f;
         // Límite de giro con teclado: fracción = 1 / (1 + v / v_ref)
         public float SteerLimitSpeed = 12f;   // m/s
+        public float StickDeadZone = 0.08f;   // fracción del recorrido del stick
 
         /// <summary>Velocidad del auto (m/s), la escribe el controlador.</summary>
         public float Speed { get; set; }
@@ -91,7 +92,11 @@ namespace HotLaps.Vehicle
             if (gp != null)
             {
                 // Joystick: directo, sin suavizado.
-                float steer = gp.leftStick.x.ReadValue();
+                // Zona muerta del stick: un stick que no vuelve justo al centro no debe doblar solo.
+                float raw = gp.leftStick.x.ReadValue();
+                float steer = Mathf.Abs(raw) <= StickDeadZone
+                    ? 0f
+                    : Mathf.Sign(raw) * (Mathf.Abs(raw) - StickDeadZone) / (1f - StickDeadZone);
                 if (Mathf.Abs(steer) > Mathf.Abs(c.Steer)) c.Steer = steer;
                 c.Throttle = Mathf.Max(c.Throttle, gp.rightTrigger.ReadValue());
                 c.Brake = Mathf.Max(c.Brake, gp.leftTrigger.ReadValue());

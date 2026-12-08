@@ -189,6 +189,7 @@ Cada parÃ¡metro se define una sola vez (id, nombre, unidad, pestaÃ±a, mÃ­n
 - Con |Vx| < 3 m/s sumar amortiguaciÃ³n sobre la velocidad de deslizamiento, que se desvanece al llegar a 3 m/s, y volver a limitar el total a D.
 - 4 subpasos de giro de rueda + relajaciÃ³n por FixedUpdate.
 - Limitar Îº a Â±2 y tanÎ± a Â±2. Si la rueda estÃ¡ en el aire, llevar ambos a 0.
+- Con |Vx| < 3 m/s el tope baja linealmente hasta la deformaciÃ³n elÃ¡stica 1/(BÂ·C) a 0 m/s (la goma no guarda mÃ¡s que eso; sin este tope el auto retrocede ~30 cm despuÃ©s de frenar hasta parar).
 
 **Giro de rueda.** `IÂ·dÏ‰/dt = Tmotor âˆ’ RÂ·Fx âˆ’ Tfreno âˆ’ Trodadura`. Freno y rodadura son fricciÃ³n seca: frenan hasta Ï‰=0 y nunca lo invierten.
 
@@ -215,7 +216,7 @@ Cada parÃ¡metro se define una sola vez (id, nombre, unidad, pestaÃ±a, mÃ­n
 | Panel de setup | Tab | Start |
 | Volver a la pista (invalida la vuelta) | R | Select |
 
-- Arranca con caja automÃ¡tica. La marcha atrÃ¡s entra con S estando detenido.
+- Arranca con caja automÃ¡tica. La marcha atrÃ¡s entra con S estando detenido, soltÃ¡ndola y volviÃ©ndola a pisar (mantener S al frenar no la mete).
 - Teclado: suavizar direcciÃ³n y pedales, y reducir el giro mÃ¡ximo con la velocidad. Joystick y volante: directo.
 - Volante: ver R9.
 - CÃ¡maras: cockpit, capÃ³ y exterior suave.

@@ -59,6 +59,7 @@ namespace HotLaps.Vehicle
         private Vector3 spawnPosition;
         private Quaternion spawnRotation;
         private float reverseTimer;
+        private bool directionChangeArmed;
         private float lastSteer;
 
         public static Vector3 WheelLocalCenter(int index)
@@ -178,20 +179,29 @@ namespace HotLaps.Vehicle
             if (c.ResetCar) ResetToSpawn();
         }
 
-        /// <summary>Caja automática: la marcha atrás entra con el freno pisado y el auto detenido; en reversa se invierten los pedales.</summary>
+        /// <summary>
+        /// Caja automática: la marcha atrás entra con el auto detenido si se suelta S y se vuelve a pisar
+        /// (mantener S al frenar hasta parar no la mete). En reversa se invierten los pedales, con la misma regla para W.
+        /// </summary>
         private (float throttle, float brake) MapPedals(in CarControls c, float dt)
         {
             float throttle = c.Throttle, brake = c.Brake;
             if (!Powertrain.Automatic) return (throttle, brake);
 
             bool stopped = Mathf.Abs(ForwardSpeed) < ReverseSpeedThreshold;
-            bool wantsReverse = Powertrain.Gear >= 1 && stopped && c.Brake > 0.5f && c.Throttle < 0.05f;
-            bool wantsForward = Powertrain.Gear == -1 && stopped && c.Throttle > 0.5f && c.Brake < 0.05f;
+            // El pedal que hoy frena (S en marcha adelante, W en reversa) tiene que soltarse ya detenido.
+            float stopPedal = Powertrain.Gear == -1 ? c.Throttle : c.Brake;
+            if (!stopped) directionChangeArmed = false;
+            else if (stopPedal < 0.05f) directionChangeArmed = true;
+
+            bool wantsReverse = directionChangeArmed && Powertrain.Gear >= 1 && stopped && c.Brake > 0.5f && c.Throttle < 0.05f;
+            bool wantsForward = directionChangeArmed && Powertrain.Gear == -1 && stopped && c.Throttle > 0.5f && c.Brake < 0.05f;
             reverseTimer = (wantsReverse || wantsForward) ? reverseTimer + dt : 0f;
             if (reverseTimer > ReverseHoldTime)
             {
                 Powertrain.SetGear(wantsReverse ? -1 : 1);
                 reverseTimer = 0f;
+                directionChangeArmed = false;
             }
 
             return Powertrain.Gear == -1 ? (brake, throttle) : (throttle, brake);

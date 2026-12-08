@@ -44,6 +44,8 @@ namespace HotLaps.Physics
         public readonly float PeakSlipRatio;
         /// <summary>α donde la curva lateral hace pico (rad).</summary>
         public readonly float PeakSlipAngle;
+        /// <summary>Deformación elástica máxima: κ_el = 1/(B·C) y tanα_el = 1/(B·C) (ver LimitStoredSlip).</summary>
+        public readonly float ElasticSlipRatio, ElasticTanSlip;
 
         public static readonly TireModel Default = new TireModel(
             CarSpecs.LongB, CarSpecs.LongC, CarSpecs.LongE,
@@ -55,6 +57,8 @@ namespace HotLaps.Physics
             LatB = latB; LatC = latC; LatE = latE;
             PeakSlipRatio = FindPeak(longB, longC, longE, 1.5f);
             PeakSlipAngle = FindPeak(latB, latC, latE, 1.5f);
+            ElasticSlipRatio = 1f / (longB * longC);
+            ElasticTanSlip = 1f / (latB * latC);
         }
 
         /// <summary>
@@ -128,6 +132,7 @@ namespace HotLaps.Physics
             s.TanSlipAngle = (s.TanSlipAngle + dt * (-input.Vy) / ly) / (1f + dt * absVx / ly);
             s.SlipRatio = Math.Clamp(s.SlipRatio, -SlipLimit, SlipLimit);
             s.TanSlipAngle = Math.Clamp(s.TanSlipAngle, -SlipLimit, SlipLimit);
+            if (absVx < LowSpeedLimit) LimitStoredSlip(s, absVx);
 
             float d = PeakForce(input.Grip, input.Fz);
             (float fx, float fy) = Combined(s.SlipRatio, MathF.Atan(s.TanSlipAngle), d);
@@ -154,6 +159,22 @@ namespace HotLaps.Physics
             // Rodadura como torque de fricción seca: T = Crr · Fz · R
             float rolling = CarSpecs.RollingCoefficient * input.Fz * r;
             SpinWheel(s, input.DriveTorque - r * fx, rolling, input.BrakeTorque, input.Inertia, dt);
+        }
+
+        /// <summary>
+        /// Con el auto casi quieto, κ y tanα son la deformación guardada de la cubierta (u = κ·Lx, v = tanα·Ly).
+        /// La goma solo guarda la deformación elástica: rigidez inicial k = B·C·D, así que llega a D con
+        /// κ_el = 1/(B·C) (≈ 0,06 → 1,8 cm) y tanα_el = 1/(B·C) (≈ 0,085 → 3,4 cm). Más allá desliza.
+        /// Límite: κ_máx = κ_el + (2 − κ_el)·|Vx|/3; a 0 m/s es el elástico y a 3 m/s vuelve al tope de ±2.
+        /// Sin esto, una rueda bloqueada llega a 0 km/h con κ = −1 y el auto retrocede Lx·Δκ ≈ 30 cm después de parar.
+        /// </summary>
+        private void LimitStoredSlip(TireState s, float absVx)
+        {
+            float blend = absVx / LowSpeedLimit;
+            float kappaMax = ElasticSlipRatio + (SlipLimit - ElasticSlipRatio) * blend;
+            float tanMax = ElasticTanSlip + (SlipLimit - ElasticTanSlip) * blend;
+            s.SlipRatio = Math.Clamp(s.SlipRatio, -kappaMax, kappaMax);
+            s.TanSlipAngle = Math.Clamp(s.TanSlipAngle, -tanMax, tanMax);
         }
 
         /// <summary>
