@@ -1,7 +1,12 @@
 using System;
+using System.Globalization;
+using System.Text;
+using System.Text.RegularExpressions;
 
 namespace HotLaps.Physics
 {
+    public enum SetupPreset { Factory, Track }
+
     public enum ParamId
     {
         Mass,
@@ -119,8 +124,53 @@ namespace HotLaps.Physics
         public CarSetup Clone()
         {
             var c = new CarSetup();
-            Array.Copy(values, c.values, values.Length);
+            c.CopyFrom(this);
             return c;
+        }
+
+        /// <summary>Copia los valores sobre esta misma instancia: el auto la sigue leyendo sin reiniciar nada.</summary>
+        public void CopyFrom(CarSetup other) => Array.Copy(other.values, values, values.Length);
+
+        /// <summary>Fábrica, o Pista: suspensión rígida y autoblocante al 40 %; el resto de fábrica.</summary>
+        public void ApplyPreset(SetupPreset preset)
+        {
+            ResetToFactory();
+            if (preset != SetupPreset.Track) return;
+            Set(ParamId.SpringFront, 45f);
+            Set(ParamId.SpringRear, 38f);
+            Set(ParamId.DamperFront, 1.4f);
+            Set(ParamId.DamperRear, 1.4f);
+            Set(ParamId.AntiRollFront, 1.5f);
+            Set(ParamId.AntiRollRear, 1.5f);
+            Set(ParamId.DifferentialType, 1f);
+            Set(ParamId.DifferentialLock, 40f);
+        }
+
+        /// <summary>JSON plano { "clave": valor } con las claves de Definitions y punto decimal siempre.</summary>
+        public string ToJson()
+        {
+            var sb = new StringBuilder("{\n");
+            for (int i = 0; i < Definitions.Length; i++)
+            {
+                ParamDef d = Definitions[i];
+                sb.Append("  \"").Append(d.Key).Append("\": ")
+                  .Append(values[(int)d.Id].ToString("R", CultureInfo.InvariantCulture))
+                  .Append(i < Definitions.Length - 1 ? ",\n" : "\n");
+            }
+            return sb.Append("}\n").ToString();
+        }
+
+        /// <summary>Lee un JSON de ToJson. Las claves que faltan quedan de fábrica; las desconocidas se ignoran.</summary>
+        public static CarSetup FromJson(string json)
+        {
+            var setup = new CarSetup();
+            foreach (Match m in Regex.Matches(json, "\"(\\w+)\"\\s*:\\s*(-?[0-9.eE+\\-]+)"))
+            {
+                ParamDef d = Array.Find(Definitions, x => x.Key == m.Groups[1].Value);
+                if (d != null && float.TryParse(m.Groups[2].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out float v))
+                    setup.Set(d.Id, v);
+            }
+            return setup;
         }
 
         // --- Accesos en SI ---

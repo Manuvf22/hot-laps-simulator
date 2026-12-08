@@ -73,9 +73,7 @@ namespace HotLaps.EditorTools
             camGo.transform.position = spawn - rotation * Vector3.forward * 6f + Vector3.up * 2f;
             camGo.AddComponent<CameraRig>().Target = car;
 
-            var hudGo = new GameObject("HUD");
-            hudGo.AddComponent<UIDocument>().panelSettings = TestSceneBuilder.GetPanelSettings();
-            hudGo.AddComponent<CarHud>().Car = car;
+            TestSceneBuilder.AddUi(car);
 
             EditorSceneManager.SaveScene(scene, ScenePath);
             Debug.Log($"Circuito guardado en {ScenePath}: {path.Length:F0} m");

@@ -71,10 +71,7 @@ namespace HotLaps.EditorTools
             camGo.transform.position = spawn + new Vector3(0f, 2f, -6f);
             camGo.AddComponent<CameraRig>().Target = car;
 
-            var hudGo = new GameObject("HUD");
-            var document = hudGo.AddComponent<UIDocument>();
-            document.panelSettings = GetPanelSettings();
-            hudGo.AddComponent<CarHud>().Car = car;
+            AddUi(car);
 
             EditorSceneManager.SaveScene(scene, ScenePath);
             Debug.Log($"Escena de prueba guardada en {ScenePath}");
@@ -156,6 +153,20 @@ namespace HotLaps.EditorTools
         // ---------- HUD ----------
 
         private const string UiFolder = "Assets/UI";
+
+        /// <summary>HUD y panel de setup, los dos con UI Toolkit; el panel se dibuja encima.</summary>
+        internal static void AddUi(CarController car)
+        {
+            var hudGo = new GameObject("HUD");
+            hudGo.AddComponent<UIDocument>().panelSettings = GetPanelSettings();
+            hudGo.AddComponent<CarHud>().Car = car;
+
+            var panelGo = new GameObject("SetupPanel");
+            var document = panelGo.AddComponent<UIDocument>();
+            document.panelSettings = GetPanelSettings();
+            document.sortingOrder = 1;
+            panelGo.AddComponent<SetupPanel>().Car = car;
+        }
 
         internal static PanelSettings GetPanelSettings()
         {

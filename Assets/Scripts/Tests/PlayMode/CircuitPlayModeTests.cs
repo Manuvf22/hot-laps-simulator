@@ -143,6 +143,34 @@ namespace HotLaps.Tests
         }
 
         [Test]
+        public void SetupChangeAppliesWithoutRestartingTheLap()
+        {
+            while ((!session.Timer.Running || session.Timer.CurrentLapTime(time) < 3f) && time < 40f)
+            {
+                car.ExternalControls = Autopilot();
+                Step();
+            }
+            Assert.IsTrue(session.Timer.Running, "no arrancó el crono");
+            int lap = session.Timer.LapNumber;
+            float lapTime = session.Timer.CurrentLapTime(time);
+            CarSetup live = car.Setup;
+
+            // Lo mismo que hace el panel: escribir sobre la instancia que lee el auto.
+            var loaded = new CarSetup();
+            loaded.ApplyPreset(SetupPreset.Track);
+            loaded.Set(ParamId.Mass, 1100f);
+            live.CopyFrom(loaded);
+            car.ExternalControls = Autopilot();
+            Step();
+
+            Assert.AreSame(live, car.Setup);
+            Assert.AreEqual(1100f, car.Body.mass, 1e-3f, "el auto no tomó la masa nueva en el paso siguiente");
+            Assert.AreEqual(lap, session.Timer.LapNumber, "cambió la vuelta");
+            Assert.Greater(session.Timer.CurrentLapTime(time), lapTime, "el tiempo de vuelta se reinició");
+            Assert.IsFalse(session.Timer.CurrentInvalid, session.Timer.InvalidReason);
+        }
+
+        [Test]
         public void TwoWheelsOffDoesNotInvalidate()
         {
             while (!session.Timer.Running && time < 30f)
