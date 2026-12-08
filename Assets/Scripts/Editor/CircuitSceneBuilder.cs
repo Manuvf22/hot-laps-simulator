@@ -79,13 +79,16 @@ namespace HotLaps.EditorTools
             camGo.AddComponent<CameraRig>().Target = car;
 
             TestSceneBuilder.AddUi(car);
-            Object.FindFirstObjectByType<SetupPanel>().Logger = logger;
+            SetupPanel setupPanel = Object.FindFirstObjectByType<SetupPanel>();
+            setupPanel.Logger = logger;
 
             var resultsGo = new GameObject("Results");
             var resultsDoc = resultsGo.AddComponent<UIDocument>();
             resultsDoc.panelSettings = TestSceneBuilder.GetPanelSettings();
             resultsDoc.sortingOrder = 2;
-            resultsGo.AddComponent<ResultsScreen>().Logger = logger;
+            ResultsScreen results = resultsGo.AddComponent<ResultsScreen>();
+            results.Logger = logger;
+            setupPanel.Results = results;
 
             EditorSceneManager.SaveScene(scene, ScenePath);
             Debug.Log($"Circuito guardado en {ScenePath}: {path.Length:F0} m");

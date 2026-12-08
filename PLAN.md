@@ -250,8 +250,9 @@ Ejemplo: `3,01:24.512,00:28.104,00:31.870,00:24.538,162.4,si,fabrica`
 
 - `setup_id`: el vigente al cruzar meta. Valores iguales = mismo id. De fábrica: `fabrica`; los demás: `setup_02`, `setup_03`…
 - Un preset o Reset registra una línea por parámetro que cambió.
-- **Resultados:** al terminar la vuelta, panel lateral que no pausa, se cierra con Enter o a los 8 s y se reabre con F1. Muestra tabla de vueltas, cambios desde la anterior y diferencia total y por sector.
-- **Comparar:** desde F1 se eligen dos vueltas y se ve la diferencia de tiempo acumulada cada 100 m.
+- **Aviso de vuelta:** al terminar la vuelta, panel lateral chico que no pausa y se cierra con Enter o a los 8 s. Muestra el tiempo, la diferencia total y por sector con la anterior y los cambios desde la anterior.
+- **Finalizar sesión:** botón en boxes que abre una pantalla completa con todas las vueltas, todos los cambios de setup y el comparador; "Volver a boxes" la cierra.
+- **Comparar:** en esa pantalla se eligen dos vueltas y se ve la diferencia de tiempo acumulada cada 100 m.
 
 ## R8. Modelo 3D
 

@@ -20,6 +20,7 @@ namespace HotLaps.UI
         public CarController Car;
         public Pits Pits;
         public SessionLogger Logger;
+        public ResultsScreen Results;
 
         private static readonly Color PanelColor = new Color(0f, 0f, 0f, 0.85f);
         private static readonly Color Text = Color.white;
@@ -51,6 +52,7 @@ namespace HotLaps.UI
             currentTab = tabs[0];
             if (Pits == null) Pits = FindFirstObjectByType<Pits>();
             if (Logger == null) Logger = FindFirstObjectByType<SessionLogger>();
+            if (Results == null) Results = FindFirstObjectByType<ResultsScreen>();
             Build(GetComponent<UIDocument>().rootVisualElement);
             if (Pits != null) Pits.Changed += OnPitsChanged;
             OnPitsChanged();
@@ -234,6 +236,12 @@ namespace HotLaps.UI
 
             left.Add(new VisualElement { style = { flexGrow = 1 } });
             left.Add(MakeLabel("En pista, Tab vuelve a boxes y descarta la vuelta.", 16, Dim, false));
+            Button finish = MakeButton("FINALIZAR SESIÓN", () => { Commit(); Results?.OpenSession(); });
+            finish.style.fontSize = 20;
+            finish.style.height = 44;
+            finish.style.marginRight = 0;
+            finish.style.marginTop = 8;
+            left.Add(finish);
             Button go = MakeButton("SALIR A PISTA", ExitToTrack);
             go.style.fontSize = 28;
             go.style.height = 64;

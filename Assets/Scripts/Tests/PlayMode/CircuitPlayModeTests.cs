@@ -343,6 +343,19 @@ namespace HotLaps.Tests
                 Assert.IsNotNull(spring, "no muestra el cambio del resorte");
                 StringAssert.Contains("28 N/mm → 45 N/mm", spring.text);
                 Debug.Log($"[Resultados] {ui.Q<Label>("results-title").text} {expectedDelta}, {spring.text}");
+
+                // Finalizar sesión: las dos vueltas, los 8 cambios y el comparador cada 100 m hasta la meta.
+                results.OpenSession();
+                Assert.IsTrue(results.IsSessionOpen);
+                Assert.IsFalse(results.IsOpen, "el aviso de vuelta tiene que cerrarse");
+                Assert.IsNotNull(ui.Q("session-lap-1"), "falta la vuelta 1");
+                Assert.IsNotNull(ui.Q("session-lap-2"), "falta la vuelta 2");
+                Assert.IsNotNull(ui.Q("session-change-7"), "faltan cambios");
+                Assert.IsNull(ui.Q("session-change-8"), "hay cambios de más");
+                int points = log.Laps[0].Checkpoints.Length;
+                Assert.IsNotNull(ui.Q($"compare-{points - 1}"), "el comparador no llega a la meta");
+                results.CloseSession();
+                Assert.IsFalse(results.IsSessionOpen);
             }
             finally
             {

@@ -9,37 +9,51 @@ using UnityEngine.UIElements;
 namespace HotLaps.UI
 {
     /// <summary>
-    /// Resultados (R7): panel lateral que no pausa. Se abre al terminar cada vuelta y se cierra con Enter
-    /// o a los 8 s; F1 lo reabre (y ahí no se cierra solo) con el comparador de dos vueltas cada 100 m.
+    /// Resultados (R7). Aviso de vuelta: panel lateral chico que no pausa, se cierra con Enter o a los 8 s.
+    /// Finalizar sesión: pantalla completa con todas las vueltas, todos los cambios y el comparador cada 100 m.
     /// </summary>
     [RequireComponent(typeof(UIDocument))]
     public sealed class ResultsScreen : MonoBehaviour
     {
         public SessionLogger Logger;
         public float AutoCloseSeconds = 8f;
-        public int MaxTableRows = 10;
+        public int MaxChangeLines = 8;
 
         private static readonly Color PanelColor = new Color(0f, 0f, 0f, 0.85f);
+        private static readonly Color SessionColor = new Color(0.05f, 0.05f, 0.06f, 0.97f);
         private static readonly Color Text = Color.white;
         private static readonly Color Dim = new Color(0.75f, 0.75f, 0.75f);
         private static readonly Color Accent = new Color(1f, 0.85f, 0.1f);
         private static readonly Color Faster = new Color(0.3f, 1f, 0.3f);
         private static readonly Color Slower = new Color(1f, 0.35f, 0.3f);
+        private static readonly Color ButtonColor = new Color(0.22f, 0.22f, 0.22f);
         private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
+        private static readonly int[] TableWidths = { 50, 120, 90, 90, 90, 110, 70, 70, 110 };
 
+        /// <summary>El aviso de vuelta está abierto.</summary>
         public bool IsOpen { get; private set; }
+        public bool IsSessionOpen { get; private set; }
 
-        private VisualElement panel, diffBox, changesBox, tableBox, compareSection, compareBox;
+        private VisualElement lapPanel, diffBox, changesBox;
         private Label titleLabel;
+        private VisualElement sessionPanel, lapsTable, sessionChanges, compareBox;
+        private Label sessionSummary;
         private DropdownField lapA, lapB;
         private float closeAt = float.PositiveInfinity;
 
         private void OnEnable()
         {
             if (Logger == null) Logger = FindFirstObjectByType<SessionLogger>();
-            Build(GetComponent<UIDocument>().rootVisualElement);
+            VisualElement root = GetComponent<UIDocument>().rootVisualElement;
+            root.Clear();
+            root.pickingMode = PickingMode.Ignore;
+            root.style.position = Position.Absolute;
+            root.style.left = root.style.right = root.style.top = root.style.bottom = 0;
+            BuildLapPanel(root);
+            BuildSessionPanel(root);
             if (Logger != null) Logger.LapRecorded += OnLapRecorded;
             Close();
+            CloseSession();
         }
 
         private void OnDisable()
@@ -50,105 +64,160 @@ namespace HotLaps.UI
         private void Update()
         {
             Keyboard kb = Keyboard.current;
-            if (kb != null)
-            {
-                if (IsOpen && (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame)) Close();
-                else if (kb.f1Key.wasPressedThisFrame)
-                {
-                    if (IsOpen) Close();
-                    else Open(true);
-                }
-            }
-            if (IsOpen && Time.unscaledTime >= closeAt) Close();
+            bool enter = kb != null && (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame);
+            if (IsOpen && (enter || Time.unscaledTime >= closeAt)) Close();
         }
 
-        private void OnLapRecorded(LapRecord record) => Open(false);
+        private void OnLapRecorded(LapRecord record) => Open();
 
-        /// <summary>Abre el panel con la última vuelta. withCompare: abierto con F1, muestra el comparador y no se cierra solo.</summary>
-        public void Open(bool withCompare)
+        private IReadOnlyList<LapRecord> Laps => Logger != null && Logger.Current != null ? Logger.Current.Laps : new List<LapRecord>();
+        private IReadOnlyList<SetupChange> Changes => Logger != null && Logger.Current != null ? Logger.Current.Changes : new List<SetupChange>();
+
+        // ---------- Aviso de vuelta ----------
+
+        /// <summary>Abre el aviso con la última vuelta; se cierra solo a los AutoCloseSeconds.</summary>
+        public void Open()
         {
             IsOpen = true;
-            panel.style.display = DisplayStyle.Flex;
-            compareSection.style.display = withCompare ? DisplayStyle.Flex : DisplayStyle.None;
-            closeAt = withCompare ? float.PositiveInfinity : Time.unscaledTime + AutoCloseSeconds;
-            Refresh();
-            if (withCompare) RefreshCompareChoices();
+            closeAt = Time.unscaledTime + AutoCloseSeconds;
+            lapPanel.style.display = DisplayStyle.Flex;
+            RefreshLap();
         }
 
         public void Close()
         {
             IsOpen = false;
             closeAt = float.PositiveInfinity;
-            if (panel != null) panel.style.display = DisplayStyle.None;
+            if (lapPanel != null) lapPanel.style.display = DisplayStyle.None;
         }
 
-        // ---------- Contenido ----------
-
-        private IReadOnlyList<LapRecord> Laps => Logger != null && Logger.Current != null ? Logger.Current.Laps : new List<LapRecord>();
-
-        private void Refresh()
+        private void RefreshLap()
         {
             IReadOnlyList<LapRecord> laps = Laps;
             diffBox.Clear();
             changesBox.Clear();
-            tableBox.Clear();
-            if (laps.Count == 0)
-            {
-                titleLabel.text = "Sin vueltas todavía";
-                return;
-            }
+            if (laps.Count == 0) { titleLabel.text = "Sin vueltas todavía"; return; }
 
             LapRecord last = laps[laps.Count - 1];
-            titleLabel.text = $"VUELTA {last.Number}  {SessionLog.FormatTime(last.Time)}" + (last.Valid ? "" : "  (inválida)");
+            titleLabel.text = $"VUELTA {last.Number}  {SessionLog.FormatTime(last.Time)}";
             if (!last.Valid) diffBox.Add(MakeLabel("Inválida: " + last.InvalidReason, 18, Slower, true));
 
             LapRecord previous = laps.Count > 1 ? laps[laps.Count - 2] : null;
             if (previous == null)
             {
                 diffBox.Add(MakeLabel("Primera vuelta: no hay con qué comparar.", 18, Dim, false));
-                changesBox.Add(MakeLabel("Setup: " + last.SetupId, 18, Text, false));
-            }
-            else
-            {
-                // Diferencia = esta − anterior: negativa es más rápida.
-                diffBox.Add(DiffRow($"Total vs vuelta {previous.Number}", last.Time - previous.Time, 24, "diff-total"));
-                for (int i = 0; i < 3; i++)
-                    diffBox.Add(DiffRow($"S{i + 1}", last.Sectors[i] - previous.Sectors[i], 20, $"diff-s{i + 1}"));
-
-                var diff = SessionLog.Diff(previous.Setup, last.Setup);
-                if (diff.Count == 0) changesBox.Add(MakeLabel($"Sin cambios ({last.SetupId})", 18, Dim, false, "change-none"));
-                else
-                {
-                    changesBox.Add(MakeLabel($"{previous.SetupId} → {last.SetupId}", 18, Dim, false));
-                    foreach ((ParamDef d, float a, float b) in diff)
-                        changesBox.Add(MakeLabel($"{d.Name}: {FormatValue(d, a)} → {FormatValue(d, b)}", 18, Text, false, "change-" + d.Key));
-                }
+                return;
             }
 
-            tableBox.Add(TableRow(true, "N", "Tiempo", "S1", "S2", "S3", "km/h", "Setup"));
-            int from = Mathf.Max(0, laps.Count - MaxTableRows);
-            for (int i = from; i < laps.Count; i++)
+            // Diferencia = esta − anterior: negativa es más rápida.
+            diffBox.Add(DiffRow($"Total vs vuelta {previous.Number}", last.Time - previous.Time, 24, "diff-total"));
+            for (int i = 0; i < 3; i++)
+                diffBox.Add(DiffRow($"S{i + 1}", last.Sectors[i] - previous.Sectors[i], 20, $"diff-s{i + 1}"));
+
+            var diff = SessionLog.Diff(previous.Setup, last.Setup);
+            if (diff.Count == 0)
             {
-                LapRecord r = laps[i];
-                VisualElement row = TableRow(false, r.Number.ToString(Inv), SessionLog.FormatTime(r.Time),
-                    Short(r.Sectors[0]), Short(r.Sectors[1]), Short(r.Sectors[2]),
-                    (r.MaxSpeed * 3.6f).ToString("0", Inv), r.SetupId);
-                if (!r.Valid) foreach (VisualElement c in row.Children()) c.style.color = Dim;
-                tableBox.Add(row);
+                changesBox.Add(MakeLabel("Sin cambios de setup", 18, Dim, false, "change-none"));
+                return;
             }
+            changesBox.Add(Section("Cambios"));
+            for (int i = 0; i < diff.Count && i < MaxChangeLines; i++)
+            {
+                (ParamDef d, float a, float b) = diff[i];
+                changesBox.Add(MakeLabel($"{d.Name}: {FormatValue(d, a)} → {FormatValue(d, b)}", 18, Text, false, "change-" + d.Key));
+            }
+            if (diff.Count > MaxChangeLines)
+                changesBox.Add(MakeLabel($"y {diff.Count - MaxChangeLines} más (ver Finalizar sesión)", 16, Dim, false));
         }
 
-        private void RefreshCompareChoices()
+        private void BuildLapPanel(VisualElement root)
         {
+            lapPanel = new VisualElement { name = "results" };
+            lapPanel.pickingMode = PickingMode.Ignore;
+            lapPanel.style.position = Position.Absolute;
+            lapPanel.style.right = 20;
+            lapPanel.style.top = 20;
+            lapPanel.style.width = 460;
+            lapPanel.style.backgroundColor = PanelColor;
+            lapPanel.style.paddingLeft = lapPanel.style.paddingRight = 18;
+            lapPanel.style.paddingTop = lapPanel.style.paddingBottom = 14;
+            SetRadius(lapPanel, 12);
+            root.Add(lapPanel);
+
+            titleLabel = MakeLabel("", 30, Accent, true, "results-title");
+            lapPanel.Add(titleLabel);
+            diffBox = new VisualElement { name = "results-diff", pickingMode = PickingMode.Ignore };
+            lapPanel.Add(diffBox);
+            changesBox = new VisualElement { name = "results-changes", pickingMode = PickingMode.Ignore };
+            lapPanel.Add(changesBox);
+            Label hint = MakeLabel("Enter cierra", 15, Dim, false);
+            hint.style.marginTop = 8;
+            lapPanel.Add(hint);
+        }
+
+        // ---------- Finalizar sesión ----------
+
+        public void OpenSession()
+        {
+            Close();
+            IsSessionOpen = true;
+            sessionPanel.style.display = DisplayStyle.Flex;
+            RefreshSession();
+        }
+
+        public void CloseSession()
+        {
+            IsSessionOpen = false;
+            if (sessionPanel != null) sessionPanel.style.display = DisplayStyle.None;
+        }
+
+        private void RefreshSession()
+        {
+            IReadOnlyList<LapRecord> laps = Laps;
+            LapRecord best = null;
+            foreach (LapRecord r in laps)
+                if (r.Valid && (best == null || r.Time < best.Time)) best = r;
+            sessionSummary.text = $"{laps.Count} vueltas" +
+                (best != null ? $" · mejor: vuelta {best.Number} en {SessionLog.FormatTime(best.Time)} ({best.SetupId})" : " · ninguna válida") +
+                (Logger != null && Logger.Current != null ? "\nArchivos en " + Logger.Current.Folder : "");
+
+            lapsTable.Clear();
+            lapsTable.Add(TableRow(true, null, "N", "Tiempo", "S1", "S2", "S3", "Δ anterior", "km/h", "Válida", "Setup"));
+            for (int i = 0; i < laps.Count; i++)
+            {
+                LapRecord r = laps[i];
+                float delta = i > 0 ? r.Time - laps[i - 1].Time : float.NaN;
+                VisualElement row = TableRow(false, "session-lap-" + r.Number, r.Number.ToString(Inv), SessionLog.FormatTime(r.Time),
+                    Short(r.Sectors[0]), Short(r.Sectors[1]), Short(r.Sectors[2]), i > 0 ? FormatDelta(delta) : "",
+                    (r.MaxSpeed * 3.6f).ToString("0", Inv), r.Valid ? "Sí" : "No", r.SetupId);
+                if (r == best) foreach (VisualElement c in row.Children()) c.style.color = Accent;
+                else if (!r.Valid) foreach (VisualElement c in row.Children()) c.style.color = Dim;
+                else if (i > 0) row.ElementAt(5).style.color = delta < 0f ? Faster : Slower;
+                lapsTable.Add(row);
+            }
+            if (laps.Count == 0) lapsTable.Add(MakeLabel("Todavía no hay vueltas completas.", 18, Dim, false));
+
+            sessionChanges.Clear();
+            IReadOnlyList<SetupChange> changes = Changes;
+            for (int i = 0; i < changes.Count; i++)
+            {
+                SetupChange c = changes[i];
+                ParamDef d = CarSetup.Def(c.Param);
+                sessionChanges.Add(MakeLabel($"{c.Time:HH:mm:ss}  antes de la vuelta {c.Lap}   {d.Name}: " +
+                    $"{FormatValue(d, c.OldValue)} → {FormatValue(d, c.NewValue)}", 17, Text, false, "session-change-" + i));
+            }
+            if (changes.Count == 0) sessionChanges.Add(MakeLabel("No se tocó el setup.", 18, Dim, false));
+
             var names = new List<string>();
-            foreach (LapRecord r in Laps) names.Add(LapName(r));
+            foreach (LapRecord r in laps) names.Add(LapName(r));
             lapA.choices = names;
             lapB.choices = names;
-            if (names.Count > 0)
-            {
-                lapA.SetValueWithoutNotify(names[Mathf.Max(0, names.Count - 2)]);
-                lapB.SetValueWithoutNotify(names[names.Count - 1]);
-            }
+            // B = la última; A = la mejor, o la anterior si la mejor es justo la última.
+            string b = names.Count > 0 ? names[names.Count - 1] : "";
+            string a = best != null ? LapName(best) : "";
+            if (a == "" || a == b) a = names.Count > 1 ? names[names.Count - 2] : b;
+            lapA.SetValueWithoutNotify(a);
+            lapB.SetValueWithoutNotify(b);
             RefreshCompare();
         }
 
@@ -164,75 +233,91 @@ namespace HotLaps.UI
                 if (LapName(r) == lapA.value) a = r;
                 if (LapName(r) == lapB.value) b = r;
             }
-            if (a == null || b == null)
+            if (a == null || b == null || a == b)
             {
-                compareBox.Add(MakeLabel("Hacen falta dos vueltas.", 18, Dim, false));
+                compareBox.Add(MakeLabel("Elegí dos vueltas distintas.", 18, Dim, false));
                 return;
             }
             int n = Mathf.Min(a.Checkpoints.Length, b.Checkpoints.Length);
             for (int i = 0; i < n; i++)
             {
-                bool finish = i == n - 1;
-                string where = finish ? "Meta" : $"{(i + 1) * SessionLog.CheckpointStep:0} m";
-                compareBox.Add(DiffRow(where, b.Checkpoints[i] - a.Checkpoints[i], 18, null));
+                string where = i == n - 1 ? "Meta" : $"{(i + 1) * SessionLog.CheckpointStep:0} m";
+                compareBox.Add(DiffRow(where, b.Checkpoints[i] - a.Checkpoints[i], 18, "compare-" + i));
             }
         }
 
-        // ---------- Armado ----------
-
-        private void Build(VisualElement root)
+        private void BuildSessionPanel(VisualElement root)
         {
-            root.Clear();
-            root.pickingMode = PickingMode.Ignore;
-            root.style.position = Position.Absolute;
-            root.style.left = root.style.right = root.style.top = root.style.bottom = 0;
+            sessionPanel = new VisualElement { name = "session" };
+            sessionPanel.style.position = Position.Absolute;
+            sessionPanel.style.left = sessionPanel.style.right = 40;
+            sessionPanel.style.top = sessionPanel.style.bottom = 30;
+            sessionPanel.style.backgroundColor = SessionColor;
+            sessionPanel.style.paddingLeft = sessionPanel.style.paddingRight = 24;
+            sessionPanel.style.paddingTop = sessionPanel.style.paddingBottom = 18;
+            SetRadius(sessionPanel, 12);
+            root.Add(sessionPanel);
 
-            panel = new VisualElement { name = "results" };
-            panel.style.position = Position.Absolute;
-            panel.style.right = 20;
-            panel.style.top = 20;
-            panel.style.bottom = 20;
-            panel.style.width = 560;
-            panel.style.backgroundColor = PanelColor;
-            panel.style.paddingLeft = panel.style.paddingRight = 18;
-            panel.style.paddingTop = panel.style.paddingBottom = 14;
-            panel.style.borderTopLeftRadius = panel.style.borderTopRightRadius = 12;
-            panel.style.borderBottomLeftRadius = panel.style.borderBottomRightRadius = 12;
-            root.Add(panel);
+            var header = new VisualElement();
+            header.style.flexDirection = FlexDirection.Row;
+            header.style.justifyContent = Justify.SpaceBetween;
+            header.style.alignItems = Align.FlexStart;
+            sessionPanel.Add(header);
+            var titles = new VisualElement();
+            titles.Add(MakeLabel("RESULTADOS DE LA SESIÓN", 36, Accent, true));
+            sessionSummary = MakeLabel("", 18, Dim, false, "session-summary");
+            sessionSummary.style.whiteSpace = WhiteSpace.Normal;
+            titles.Add(sessionSummary);
+            header.Add(titles);
+            var back = new Button(CloseSession) { text = "VOLVER A BOXES", name = "session-back" };
+            back.style.fontSize = 22;
+            back.style.unityFontStyleAndWeight = FontStyle.Bold;
+            back.style.color = Text;
+            back.style.backgroundColor = ButtonColor;
+            back.style.height = 52;
+            back.style.paddingLeft = back.style.paddingRight = 18;
+            header.Add(back);
 
-            titleLabel = MakeLabel("", 30, Accent, true, "results-title");
-            panel.Add(titleLabel);
+            var body = new VisualElement();
+            body.style.flexDirection = FlexDirection.Row;
+            body.style.flexGrow = 1;
+            body.style.marginTop = 12;
+            sessionPanel.Add(body);
 
-            var scroll = new ScrollView(ScrollViewMode.Vertical);
-            scroll.style.flexGrow = 1;
-            panel.Add(scroll);
+            var left = new ScrollView(ScrollViewMode.Vertical);
+            left.style.flexGrow = 1;
+            left.style.marginRight = 24;
+            StyleScroller(left);
+            body.Add(left);
+            left.Add(Section("Vueltas"));
+            lapsTable = new VisualElement { name = "session-laps" };
+            left.Add(lapsTable);
+            left.Add(Section("Cambios de setup"));
+            sessionChanges = new VisualElement { name = "session-changes" };
+            left.Add(sessionChanges);
 
-            scroll.Add(Section("Diferencia con la anterior"));
-            diffBox = new VisualElement { name = "results-diff" };
-            scroll.Add(diffBox);
-            scroll.Add(Section("Cambios desde la anterior"));
-            changesBox = new VisualElement { name = "results-changes" };
-            scroll.Add(changesBox);
-            scroll.Add(Section("Vueltas"));
-            tableBox = new VisualElement { name = "results-table" };
-            scroll.Add(tableBox);
-
-            compareSection = new VisualElement();
-            compareSection.Add(Section("Comparar (B − A cada 100 m)"));
+            var right = new VisualElement();
+            right.style.width = 420;
+            body.Add(right);
+            right.Add(Section("Comparar (B − A cada 100 m)"));
             lapA = new DropdownField("A", new List<string>(), 0);
             lapB = new DropdownField("B", new List<string>(), 0);
             foreach (DropdownField f in new[] { lapA, lapB })
             {
                 f.style.fontSize = 18;
                 f.RegisterValueChangedCallback(_ => RefreshCompare());
-                compareSection.Add(f);
+                right.Add(f);
             }
-            compareBox = new VisualElement { name = "results-compare" };
-            compareSection.Add(compareBox);
-            scroll.Add(compareSection);
-
-            panel.Add(MakeLabel("Enter cierra · F1 abre y compara", 16, Dim, false));
+            var compareScroll = new ScrollView(ScrollViewMode.Vertical);
+            compareScroll.style.flexGrow = 1;
+            compareScroll.style.marginTop = 8;
+            StyleScroller(compareScroll);
+            right.Add(compareScroll);
+            compareBox = new VisualElement { name = "session-compare" };
+            compareScroll.Add(compareBox);
         }
+
+        // ---------- Utilidades ----------
 
         private static Label Section(string text)
         {
@@ -244,7 +329,7 @@ namespace HotLaps.UI
 
         private static VisualElement DiffRow(string label, float delta, int size, string name)
         {
-            var row = new VisualElement { name = name };
+            var row = new VisualElement { name = name, pickingMode = PickingMode.Ignore };
             row.style.flexDirection = FlexDirection.Row;
             row.style.justifyContent = Justify.SpaceBetween;
             row.Add(MakeLabel(label, size, Text, false));
@@ -253,18 +338,50 @@ namespace HotLaps.UI
             return row;
         }
 
-        private static VisualElement TableRow(bool header, params string[] cells)
+        private static VisualElement TableRow(bool header, string name, params string[] cells)
         {
-            int[] widths = { 40, 110, 80, 80, 80, 60, 90 };
-            var row = new VisualElement();
+            var row = new VisualElement { name = name };
             row.style.flexDirection = FlexDirection.Row;
+            row.style.paddingTop = row.style.paddingBottom = 2;
             for (int i = 0; i < cells.Length; i++)
             {
-                Label l = MakeLabel(cells[i], 17, header ? Dim : Text, header);
-                l.style.width = widths[i];
+                Label l = MakeLabel(cells[i], 19, header ? Dim : Text, header);
+                l.style.width = TableWidths[i];
                 row.Add(l);
             }
             return row;
+        }
+
+        /// <summary>Barra de scroll acorde al panel: pista oscura, barrita gris clara, sin flechas ni barra horizontal.</summary>
+        private static void StyleScroller(ScrollView scroll)
+        {
+            scroll.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
+            Scroller bar = scroll.verticalScroller;
+            bar.style.width = 10;
+            bar.style.marginLeft = 6;
+            bar.style.borderLeftWidth = 0;
+            bar.style.backgroundColor = Color.clear;
+            bar.lowButton.style.display = DisplayStyle.None;
+            bar.highButton.style.display = DisplayStyle.None;
+
+            VisualElement tracker = bar.slider.Q("unity-tracker");
+            if (tracker != null)
+            {
+                tracker.style.backgroundColor = new Color(1f, 1f, 1f, 0.08f);
+                tracker.style.borderLeftWidth = tracker.style.borderRightWidth = 0;
+                tracker.style.borderTopWidth = tracker.style.borderBottomWidth = 0;
+                SetRadius(tracker, 5);
+            }
+            VisualElement dragger = bar.slider.Q("unity-dragger");
+            if (dragger != null)
+            {
+                dragger.style.backgroundColor = new Color(0.7f, 0.7f, 0.7f);
+                dragger.style.borderLeftWidth = dragger.style.borderRightWidth = 0;
+                dragger.style.borderTopWidth = dragger.style.borderBottomWidth = 0;
+                dragger.style.width = 10;
+                dragger.style.left = 0;
+                SetRadius(dragger, 5);
+            }
         }
 
         public static string FormatDelta(float seconds) =>
@@ -287,6 +404,12 @@ namespace HotLaps.UI
             l.style.color = color;
             l.style.unityFontStyleAndWeight = bold ? FontStyle.Bold : FontStyle.Normal;
             return l;
+        }
+
+        private static void SetRadius(VisualElement e, float r)
+        {
+            e.style.borderTopLeftRadius = e.style.borderTopRightRadius = r;
+            e.style.borderBottomLeftRadius = e.style.borderBottomRightRadius = r;
         }
     }
 }
