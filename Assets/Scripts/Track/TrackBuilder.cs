@@ -26,7 +26,8 @@ namespace HotLaps.Track
         public const float BarrierClearance = 14f;      // m mínimos a cualquier punto de la línea central
         public const float GrassMargin = 250f;          // m alrededor del circuito
 
-        public const float AsphaltY = 0f, CurbY = 0f, DirtY = -0.015f, GrassY = -0.03f, LineY = 0.005f;
+        public const float AsphaltY = 0f, CurbY = 0f, DirtY = -0.02f, GrassY = -0.03f, LineY = 0.015f;
+        public const float GrassVisualY = -0.10f; // m: el pasto se dibuja más abajo que su collider para no pelear con la tierra
 
         /// <summary>Crea todo bajo root y devuelve las mallas generadas (el editor las guarda como assets).</summary>
         public static List<Mesh> Build(Transform root, TrackLayout layout, TrackPath path, TrackMaterials m)
@@ -177,8 +178,8 @@ namespace HotLaps.Track
             max += Vector3.one * GrassMargin;
             var v = new List<Vector3>
             {
-                new Vector3(min.x, GrassY, min.z), new Vector3(max.x, GrassY, min.z),
-                new Vector3(min.x, GrassY, max.z), new Vector3(max.x, GrassY, max.z)
+                new Vector3(min.x, GrassVisualY, min.z), new Vector3(max.x, GrassVisualY, min.z),
+                new Vector3(min.x, GrassVisualY, max.z), new Vector3(max.x, GrassVisualY, max.z)
             };
             var uv = new List<Vector2> { new Vector2(0, 0), new Vector2(1, 0), new Vector2(0, 1), new Vector2(1, 1) };
             var t = new List<int> { 0, 2, 3, 0, 3, 1 };

@@ -67,7 +67,7 @@ namespace HotLaps.EditorTools
 
             var camGo = new GameObject("Main Camera") { tag = "MainCamera" };
             var cam = camGo.AddComponent<Camera>();
-            cam.nearClipPlane = 0.05f;
+            cam.nearClipPlane = 0.3f;   // m: con 0,05 la precisión de profundidad lejos no alcanza y el piso parpadea
             cam.farClipPlane = 3000f;
             camGo.AddComponent<AudioListener>();
             camGo.transform.position = spawn - rotation * Vector3.forward * 6f + Vector3.up * 2f;
