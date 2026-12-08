@@ -1,0 +1,38 @@
+using System;
+
+namespace HotLaps.Physics
+{
+    /// <summary>Frenos, ABS y control de tracción (R3).</summary>
+    public static class BrakeModel
+    {
+        public const float AbsSlipThreshold = -0.15f;
+        public const float AbsReleaseFactor = 0.3f;     // fracción del freno que queda cuando actúa el ABS
+        public const float TcSlipThreshold = 0.15f;
+        public const float TcSlipRange = 0.10f;         // el acelerador llega a 0 con κ = 0,25
+
+        /// <summary>
+        /// Torque de freno de una rueda (Nm): T_total · pedal · reparto del eje / 2.
+        /// Con ABS, si κ &lt; −0,15 se reduce el freno de esa rueda.
+        /// </summary>
+        public static float WheelBrakeTorque(float totalTorque, float biasFront, bool front, float pedal,
+            bool abs, float slipRatio)
+        {
+            float axle = front ? biasFront : 1f - biasFront;
+            float torque = totalTorque * Math.Clamp(pedal, 0f, 1f) * axle * 0.5f;
+            if (abs && slipRatio < AbsSlipThreshold) torque *= AbsReleaseFactor;
+            return torque;
+        }
+
+        /// <summary>Freno de mano: solo traseras, torque fijo por rueda (Nm).</summary>
+        public static float HandbrakeTorque(float handbrake) => CarSpecs.HandbrakeTorque * Math.Clamp(handbrake, 0f, 1f);
+
+        /// <summary>Control de tracción: reduce el acelerador linealmente si κ trasero &gt; 0,15.</summary>
+        public static float TractionControl(float throttle, float rearSlipLeft, float rearSlipRight)
+        {
+            float slip = MathF.Max(rearSlipLeft, rearSlipRight);
+            if (slip <= TcSlipThreshold) return throttle;
+            float cut = Math.Clamp((slip - TcSlipThreshold) / TcSlipRange, 0f, 1f);
+            return throttle * (1f - cut);
+        }
+    }
+}

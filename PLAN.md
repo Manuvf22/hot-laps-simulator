@@ -2,7 +2,7 @@
 
 ## Estado
 - [x] Fase 0: Proyecto y conexiÃ³n
-- [ ] Fase 1: FÃ­sica pura y tests
+- [x] Fase 1: FÃ­sica pura y tests
 - [ ] Fase 2: Auto manejable
 - [ ] Fase 3: Circuito y cronometraje
 - [ ] Fase 4: Panel de setup y HUD

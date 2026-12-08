@@ -1,0 +1,197 @@
+using System;
+
+namespace HotLaps.Physics
+{
+    public enum ParamId
+    {
+        Mass,
+        CgHeight,
+        FrontWeight,
+        DragScale,
+        PowerPercent,
+        FinalDrive,
+        DifferentialType,
+        DifferentialLock,
+        SpringFront,
+        SpringRear,
+        DamperFront,
+        DamperRear,
+        AntiRollFront,
+        AntiRollRear,
+        TireGrip,
+        BrakeForce,
+        BrakeBias,
+        Abs,
+        TractionControl,
+        TrackCondition
+    }
+
+    public enum ParamKind { Number, Toggle, Choice }
+
+    public enum TrackCondition { Dry, Wet, Dirt }
+
+    /// <summary>Definición única de un parámetro: el panel, los JSON y el log salen de acá.</summary>
+    public sealed class ParamDef
+    {
+        public ParamId Id;
+        public string Key;
+        public string Name;
+        public string Unit;
+        public string Tab;
+        public float Min;
+        public float Max;
+        public float Factory;
+        public ParamKind Kind;
+        public string[] Options;
+        public string Impact;
+    }
+
+    /// <summary>Lo que el jugador modifica (R2). Valores en las unidades de la tabla; las propiedades devuelven SI.</summary>
+    public sealed class CarSetup
+    {
+        public static readonly ParamDef[] Definitions =
+        {
+            Num(ParamId.Mass, "mass", "Masa total", "kg", "Chasis", 800f, 1300f, 955f,
+                "Más masa: acelera, frena y dobla peor; la inercia crece con la masa."),
+            Num(ParamId.CgHeight, "cgHeight", "Altura del centro de masa", "m", "Chasis", 0.30f, 0.70f, 0.46f,
+                "Más alto: más transferencia de carga y más rolido."),
+            Num(ParamId.FrontWeight, "frontWeight", "Peso delantero", "%", "Chasis", 40f, 60f, 50f,
+                "Más adelante: tiende a subvirar; más atrás: tiende a sobrevirar."),
+            Num(ParamId.DragScale, "dragScale", "Arrastre Cd·A", "× base", "Chasis", 0.5f, 1.5f, 1.0f,
+                "Más arrastre: menos velocidad máxima."),
+            Num(ParamId.PowerPercent, "power", "Potencia", "%", "Motor", 50f, 200f, 100f,
+                "Escala el torque del motor en todo el rango."),
+            Num(ParamId.FinalDrive, "finalDrive", "Relación final", "", "Transmisión", 3.5f, 5.0f, 4.30f,
+                "Más alta: acelera más, menos velocidad máxima."),
+            Choice(ParamId.DifferentialType, "diffType", "Diferencial", "Transmisión",
+                new[] { "Abierto", "Autoblocante" }, 0f,
+                "Autoblocante: reparte torque a la rueda con más agarre."),
+            Num(ParamId.DifferentialLock, "diffLock", "Bloqueo del diferencial", "%", "Transmisión", 0f, 100f, 0f,
+                "Más bloqueo: mejor tracción, más tendencia a seguir derecho."),
+            Num(ParamId.SpringFront, "springFront", "Resorte delantero", "N/mm", "Suspensión", 10f, 80f, 28f,
+                "Más duro adelante: menos rolido, más subviraje."),
+            Num(ParamId.SpringRear, "springRear", "Resorte trasero", "N/mm", "Suspensión", 10f, 80f, 22f,
+                "Más duro atrás: menos rolido, más sobreviraje."),
+            Num(ParamId.DamperFront, "damperFront", "Amortiguación delantera", "× base", "Suspensión", 0.5f, 2.0f, 1.0f,
+                "Más amortiguación: responde más rápido, copia peor el piso."),
+            Num(ParamId.DamperRear, "damperRear", "Amortiguación trasera", "× base", "Suspensión", 0.5f, 2.0f, 1.0f,
+                "Más amortiguación: responde más rápido, copia peor el piso."),
+            Num(ParamId.AntiRollFront, "arbFront", "Barra delantera", "× base", "Suspensión", 0f, 2.0f, 1.0f,
+                "Más barra adelante: menos rolido, más subviraje."),
+            Num(ParamId.AntiRollRear, "arbRear", "Barra trasera", "× base", "Suspensión", 0f, 2.0f, 1.0f,
+                "Más barra atrás: menos rolido, más sobreviraje."),
+            Num(ParamId.TireGrip, "tireGrip", "Agarre pico μ", "", "Neumáticos", 0.7f, 1.4f, 1.0f,
+                "Coeficiente de fricción máximo del neumático."),
+            Num(ParamId.BrakeForce, "brakeForce", "Fuerza de freno", "%", "Frenos", 50f, 150f, 100f,
+                "Escala el torque de freno total."),
+            Num(ParamId.BrakeBias, "brakeBias", "Reparto delantero", "%", "Frenos", 50f, 80f, 65f,
+                "Más adelante: estable pero bloquea adelante; menos: puede trompear."),
+            Toggle(ParamId.Abs, "abs", "ABS", "Frenos", 0f,
+                "Evita que las ruedas se bloqueen al frenar."),
+            Toggle(ParamId.TractionControl, "tc", "Control de tracción", "Frenos", 0f,
+                "Corta acelerador si las traseras patinan."),
+            Choice(ParamId.TrackCondition, "condition", "Condición de pista", "Pista",
+                new[] { "Seco", "Húmedo", "Tierra" }, 0f,
+                "Multiplica el agarre: seco 1,0, húmedo 0,7, tierra 0,6."),
+        };
+
+        private readonly float[] values = new float[Definitions.Length];
+
+        public CarSetup() => ResetToFactory();
+
+        public static ParamDef Def(ParamId id) => Definitions[(int)id];
+
+        public float Get(ParamId id) => values[(int)id];
+
+        public void Set(ParamId id, float value)
+        {
+            ParamDef d = Def(id);
+            float v = Math.Clamp(value, d.Min, d.Max);
+            if (d.Kind != ParamKind.Number) v = MathF.Round(v);
+            values[(int)id] = v;
+        }
+
+        public void ResetToFactory()
+        {
+            foreach (ParamDef d in Definitions) values[(int)d.Id] = d.Factory;
+        }
+
+        public CarSetup Clone()
+        {
+            var c = new CarSetup();
+            Array.Copy(values, c.values, values.Length);
+            return c;
+        }
+
+        // --- Accesos en SI ---
+        public float Mass => Get(ParamId.Mass);
+        public float CgHeight => Get(ParamId.CgHeight);
+        public float FrontWeightFraction => Get(ParamId.FrontWeight) / 100f;
+        public float DragArea => CarSpecs.DragArea * Get(ParamId.DragScale);
+        public float PowerScale => Get(ParamId.PowerPercent) / 100f;
+        public float FinalDrive => Get(ParamId.FinalDrive);
+
+        /// <summary>Bloqueo 0..1; con diferencial abierto vale 0.</summary>
+        public float DifferentialLock => Get(ParamId.DifferentialType) > 0.5f ? Get(ParamId.DifferentialLock) / 100f : 0f;
+
+        // Rigidez en rueda: k_rueda = k_resorte · MR², con k_resorte en N/m (N/mm · 1000)
+        public float WheelRateFront => Get(ParamId.SpringFront) * 1000f * CarSpecs.MotionRatio * CarSpecs.MotionRatio;
+        public float WheelRateRear => Get(ParamId.SpringRear) * 1000f * CarSpecs.MotionRatio * CarSpecs.MotionRatio;
+        public float DamperRateFront => CarSpecs.DamperFront * Get(ParamId.DamperFront);
+        public float DamperRateRear => CarSpecs.DamperRear * Get(ParamId.DamperRear);
+        public float AntiRollRateFront => CarSpecs.AntiRollFront * Get(ParamId.AntiRollFront);
+        public float AntiRollRateRear => CarSpecs.AntiRollRear * Get(ParamId.AntiRollRear);
+
+        public float TireGrip => Get(ParamId.TireGrip);
+        public float BrakeTorqueTotal => CarSpecs.BrakeTorqueTotal * Get(ParamId.BrakeForce) / 100f;
+        public float BrakeBiasFront => Get(ParamId.BrakeBias) / 100f;
+        public bool Abs => Get(ParamId.Abs) > 0.5f;
+        public bool TractionControl => Get(ParamId.TractionControl) > 0.5f;
+        public TrackCondition Condition => (TrackCondition)(int)Get(ParamId.TrackCondition);
+
+        public float ConditionFactor => Condition switch
+        {
+            TrackCondition.Wet => 0.7f,
+            TrackCondition.Dirt => 0.6f,
+            _ => 1.0f
+        };
+
+        /// <summary>La inercia escala con la masa: I = I_base · m / m_base (kg·m²). x = cabeceo, y = guiñada, z = rolido.</summary>
+        public (float pitch, float yaw, float roll) Inertia
+        {
+            get
+            {
+                float s = Mass / CarSpecs.Mass;
+                return (CarSpecs.PitchInertia * s, CarSpecs.YawInertia * s, CarSpecs.RollInertia * s);
+            }
+        }
+
+        /// <summary>Carga estática de una rueda (N): m·g·reparto del eje / 2.</summary>
+        public float StaticWheelLoad(bool front)
+        {
+            float axle = front ? FrontWeightFraction : 1f - FrontWeightFraction;
+            return Mass * CarSpecs.Gravity * axle * 0.5f;
+        }
+
+        private static ParamDef Num(ParamId id, string key, string name, string unit, string tab,
+            float min, float max, float factory, string impact) => new ParamDef
+        {
+            Id = id, Key = key, Name = name, Unit = unit, Tab = tab, Min = min, Max = max,
+            Factory = factory, Kind = ParamKind.Number, Impact = impact
+        };
+
+        private static ParamDef Toggle(ParamId id, string key, string name, string tab, float factory, string impact) =>
+            new ParamDef
+            {
+                Id = id, Key = key, Name = name, Unit = "", Tab = tab, Min = 0f, Max = 1f,
+                Factory = factory, Kind = ParamKind.Toggle, Options = new[] { "No", "Sí" }, Impact = impact
+            };
+
+        private static ParamDef Choice(ParamId id, string key, string name, string tab, string[] options,
+            float factory, string impact) => new ParamDef
+        {
+            Id = id, Key = key, Name = name, Unit = "", Tab = tab, Min = 0f, Max = options.Length - 1,
+            Factory = factory, Kind = ParamKind.Choice, Options = options, Impact = impact
+        };
+    }
+}
