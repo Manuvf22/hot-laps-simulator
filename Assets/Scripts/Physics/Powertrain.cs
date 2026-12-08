@@ -11,6 +11,7 @@ namespace HotLaps.Physics
         public float PowerScale;        // potencia / 100
         public float FinalDrive;
         public float DifferentialLock;  // 0..1
+        public float VehicleSpeed;      // m/s del auto hacia adelante; la caja automática decide con esto
     }
 
     public struct PowertrainOutput
@@ -31,6 +32,7 @@ namespace HotLaps.Physics
         private const float RpmToRad = 2f * MathF.PI / 60f;
         private const float IdleGovernorBand = 0.05f;   // fracciÃ³n del ralentÃ­ en la que el gobernador abre de 0 a 100 %
         private const float LimiterHysteresisRpm = 100f;
+        private const float RevMatchBand = 0.05f;       // fracción de ω_in en la que el punta-taco abre de 0 a 100 %
 
         public int Gear { get; private set; }
         public bool Automatic = true;
@@ -115,7 +117,12 @@ namespace HotLaps.Physics
             // Gobernador de ralentÃ­: abre el acelerador linealmente cuando Ï‰ cae debajo del ralentÃ­.
             float idleOmega = CarSpecs.IdleRpm * RpmToRad;
             float idleThrottle = Math.Clamp((idleOmega - EngineAngularVelocity) / (idleOmega * IdleGovernorBand), 0f, 1f);
-            float engineThrottle = MathF.Max(throttle, idleThrottle);
+            // Punta-taco automático: durante el cambio, con el embrague abierto, el acelerador abre
+            // linealmente si ω_motor < ω_in de la marcha nueva, para que al acoplar no frene las ruedas motrices.
+            float revMatchThrottle = shifting && Gear > 0
+                ? Math.Clamp((MathF.Abs(omegaIn) - EngineAngularVelocity) / (MathF.Abs(omegaIn) * RevMatchBand + 1e-3f), 0f, 1f)
+                : 0f;
+            float engineThrottle = MathF.Max(MathF.Max(throttle, idleThrottle), revMatchThrottle);
             EngineTorque = EngineTorqueAt(rpm, engineThrottle, input.PowerScale);
 
             ClutchEngagement = AutoClutch(shifting, throttle, rpm) * (1f - Math.Clamp(input.ClutchPedal, 0f, 1f));
@@ -134,7 +141,7 @@ namespace HotLaps.Physics
             (float tl, float tr) = Differential(torqueOut, input.WheelOmegaLeft, input.WheelOmegaRight,
                 input.DifferentialLock, inertia, dt);
 
-            if (Automatic) AutoShift(input.FinalDrive);
+            if (Automatic) AutoShift(input.FinalDrive, input.VehicleSpeed);
 
             return new PowertrainOutput { TorqueLeft = tl, TorqueRight = tr, WheelInertia = inertia };
         }
@@ -203,16 +210,22 @@ namespace HotLaps.Physics
             EngineAngularVelocity = MathF.Max(0f, next);
         }
 
-        private void AutoShift(float finalDrive)
+        /// <summary>
+        /// Caja automática. Sube con el régimen de la caja (el corte está en el motor). Baja con el régimen
+        /// que corresponde a la velocidad del auto, rpm = v / R · relación total · 60 / 2π, no con el de las
+        /// ruedas traseras: una rueda trasera frenada de más no tiene que disparar otra rebaja.
+        /// </summary>
+        private void AutoShift(float finalDrive, float vehicleSpeed)
         {
             if (IsShifting || Gear < 1) return;
+            float rpm = MathF.Abs(vehicleSpeed) / CarSpecs.WheelRadius * GearRatio(Gear) * finalDrive / RpmToRad;
             if (Gear < MaxGear && InputShaftRpm > UpshiftRpm)
             {
                 Shift(+1, finalDrive);
             }
-            else if (Gear > 1 && InputShaftRpm < DownshiftRpm && ClutchEngagement > 0.99f)
+            else if (Gear > 1 && rpm < DownshiftRpm && ClutchEngagement > 0.99f)
             {
-                float after = InputShaftRpm * GearRatio(Gear - 1) / GearRatio(Gear);
+                float after = rpm * GearRatio(Gear - 1) / GearRatio(Gear);
                 if (after < DownshiftMaxRpmAfter) Shift(-1, finalDrive);
             }
         }

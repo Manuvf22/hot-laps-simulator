@@ -140,6 +140,35 @@ namespace HotLaps.Tests
             }
             Assert.Less(MathF.Abs(wl - wr), 0.01f * startDiff);
         }
+
+        [Test]
+        public void DownshiftBlipsEngineTowardGearboxSpeed()
+        {
+            // 2ª a 4000 rpm, rebaja a 1ª con las ruedas a velocidad constante: el motor tiene que subir de vueltas.
+            var p = new Powertrain { Automatic = false };
+            float ratio2 = Powertrain.GearRatio(2) * CarSpecs.FinalDrive;
+            float omegaWheel = 4000f * 2f * MathF.PI / 60f / ratio2;
+            var input = new PowertrainInput
+            {
+                WheelOmegaLeft = omegaWheel, WheelOmegaRight = omegaWheel, PowerScale = 1f,
+                FinalDrive = CarSpecs.FinalDrive, VehicleSpeed = omegaWheel * CarSpecs.WheelRadius
+            };
+            p.SetGear(2);
+            for (int i = 0; i < 400; i++) p.Step(input, 0.00125f);   // 0,5 s: termina el cambio y traba el embrague
+            Assert.IsTrue(p.ClutchLocked);
+            float before = p.EngineRpm;
+            p.Shift(-1, CarSpecs.FinalDrive);
+            while (p.IsShifting) p.Step(input, 0.00125f);
+            Assert.Greater(p.EngineRpm, before + 1000f, "el punta-taco no subió el motor durante el cambio");
+        }
+
+        [Test]
+        public void AbsReleasesBrakeCompletelyWhenWheelLocks()
+        {
+            Assert.AreEqual(0f, BrakeModel.WheelBrakeTorque(3200f, 0.65f, false, 1f, true, -0.30f));
+            float full = BrakeModel.WheelBrakeTorque(3200f, 0.65f, false, 1f, true, -0.10f);
+            Assert.AreEqual(full * 0.5f, BrakeModel.WheelBrakeTorque(3200f, 0.65f, false, 1f, true, -0.20f), 1e-3f);
+        }
     }
 
     public class SteeringFeelTests

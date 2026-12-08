@@ -311,7 +311,8 @@ namespace HotLaps.Vehicle
                     WheelOmegaRight = Wheels[3].Tire.AngularVelocity,
                     PowerScale = Setup.PowerScale,
                     FinalDrive = Setup.FinalDrive,
-                    DifferentialLock = Setup.DifferentialLock
+                    DifferentialLock = Setup.DifferentialLock,
+                    VehicleSpeed = ForwardSpeed
                 }, sub);
 
                 for (int i = 0; i < 4; i++)

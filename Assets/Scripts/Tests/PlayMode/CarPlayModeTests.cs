@@ -211,6 +211,26 @@ namespace HotLaps.Tests
             Assert.AreEqual(-1, car.Powertrain.Gear, "no entró reversa al volver a pisar S");
         }
 
+        /// <summary>
+        /// Frenada en curva a 90 km/h (~0,8 g lateral) con ABS: la caja rebaja sola y el embrague vuelve a acoplar.
+        /// Las traseras no tienen que bloquearse (κ = −1): con el punta-taco y el ABS quedan cerca del pico.
+        /// </summary>
+        [TestCase(1f)]
+        [TestCase(0.6f)]
+        public void TrailBrakingWithAbsDoesNotLockRearWheels(float pedal)
+        {
+            Build(0f);
+            car.Setup.Set(ParamId.Abs, 1f);
+            car.SetInitialSpeed(25f, 3);
+            car.ExternalControls = new CarControls { Steer = 0.045f, Throttle = 0.35f };
+            Run(2f);
+            float minRear = 0f;
+            car.ExternalControls = new CarControls { Steer = 0.045f, Brake = pedal };
+            Run(1.5f, () => minRear = Mathf.Min(minRear, Mathf.Min(car.Wheels[2].Tire.SlipRatio, car.Wheels[3].Tire.SlipRatio)));
+            Debug.Log($"[Frenada en curva] pedal {pedal}: κ trasero mínimo {minRear:F2}");
+            Assert.Greater(minRear, -0.5f, "se bloquearon las traseras");
+        }
+
         [Test]
         public void TurningMovesLoadToOutsideWheels()
         {

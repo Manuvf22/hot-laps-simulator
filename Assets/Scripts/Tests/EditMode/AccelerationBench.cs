@@ -50,7 +50,8 @@ namespace HotLaps.Tests
                         WheelOmegaRight = rear[1].AngularVelocity,
                         PowerScale = setup.PowerScale,
                         FinalDrive = setup.FinalDrive,
-                        DifferentialLock = setup.DifferentialLock
+                        DifferentialLock = setup.DifferentialLock,
+                        VehicleSpeed = v
                     }, sub);
 
                     for (int w = 0; w < 2; w++)

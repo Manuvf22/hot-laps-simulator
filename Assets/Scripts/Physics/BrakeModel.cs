@@ -6,20 +6,22 @@ namespace HotLaps.Physics
     public static class BrakeModel
     {
         public const float AbsSlipThreshold = -0.15f;
-        public const float AbsReleaseFactor = 0.3f;     // fracción del freno que queda cuando actúa el ABS
+        public const float AbsSlipRange = 0.10f;        // el freno de esa rueda llega a 0 con κ = −0,25
         public const float TcSlipThreshold = 0.15f;
         public const float TcSlipRange = 0.10f;         // el acelerador llega a 0 con κ = 0,25
 
         /// <summary>
         /// Torque de freno de una rueda (Nm): T_total · pedal · reparto del eje / 2.
-        /// Con ABS, si κ &lt; −0,15 se reduce el freno de esa rueda.
+        /// Con ABS, si κ &lt; −0,15 el freno de esa rueda baja linealmente: factor = 1 − (−0,15 − κ) / 0,10,
+        /// cero con κ ≤ −0,25. Soltar del todo deja que la rueda vuelva a girar aunque tenga poca carga.
         /// </summary>
         public static float WheelBrakeTorque(float totalTorque, float biasFront, bool front, float pedal,
             bool abs, float slipRatio)
         {
             float axle = front ? biasFront : 1f - biasFront;
             float torque = totalTorque * Math.Clamp(pedal, 0f, 1f) * axle * 0.5f;
-            if (abs && slipRatio < AbsSlipThreshold) torque *= AbsReleaseFactor;
+            if (abs && slipRatio < AbsSlipThreshold)
+                torque *= 1f - Math.Clamp((AbsSlipThreshold - slipRatio) / AbsSlipRange, 0f, 1f);
             return torque;
         }
 
