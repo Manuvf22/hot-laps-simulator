@@ -85,6 +85,13 @@ namespace HotLaps.Track
             return (Path.PositionAt(s), Quaternion.LookRotation(Path.ForwardAt(s), Vector3.up));
         }
 
+        /// <summary>El auto fue llevado a boxes: se descarta la vuelta y se vuelve a ubicar sin cruzar puertas.</summary>
+        public void AbortLap()
+        {
+            Timer.Abort();
+            index = -1;
+        }
+
         private void OnCarReset()
         {
             Timer.Invalidate("volvió a la pista");

@@ -171,6 +171,51 @@ namespace HotLaps.Tests
         }
 
         [Test]
+        public void PitsHoldTheCarAndDiscardTheLap()
+        {
+            var pitsGo = new GameObject("Pits");
+            Pits pits = pitsGo.AddComponent<Pits>();
+            pits.StartInPits = false;
+            pits.Car = car;
+            Vector3 spawn = car.transform.position;
+            try
+            {
+                while ((!session.Timer.Running || session.Timer.CurrentLapTime(time) < 3f) && time < 40f)
+                {
+                    car.ExternalControls = Autopilot();
+                    Step();
+                }
+                Assert.IsTrue(session.Timer.Running, "no arrancó el crono");
+
+                pits.Enter();
+                Assert.IsTrue(pits.InPits);
+                Assert.IsFalse(session.Timer.Running, "la vuelta en curso no se descartó");
+                Assert.Less(Vector3.Distance(car.transform.position, spawn), 0.01f, "no volvió a boxes");
+                for (float t = 0f; t < 3f; t += Dt) Step();   // sin tocar ExternalControls: los pone Pits
+                Assert.Less(car.Speed, 0.05f, "en boxes el auto se mueve");
+                Assert.Less(Vector3.Distance(car.transform.position, spawn), 0.1f, "en boxes el auto se desplazó");
+                Assert.IsFalse(session.Timer.Running);
+
+                pits.Exit();
+                Assert.IsFalse(pits.InPits);
+                Assert.IsFalse(car.UseExternalControls, "al salir el auto tiene que volver al jugador");
+
+                car.UseExternalControls = true;   // el test sigue con el piloto automático
+                while (!session.Timer.Running && time < 80f)
+                {
+                    car.ExternalControls = Autopilot();
+                    Step();
+                }
+                Assert.IsTrue(session.Timer.Running, "al pasar por meta no arrancó una vuelta nueva");
+                Assert.IsFalse(session.Timer.CurrentInvalid, session.Timer.InvalidReason);
+            }
+            finally
+            {
+                Object.DestroyImmediate(pitsGo);
+            }
+        }
+
+        [Test]
         public void TwoWheelsOffDoesNotInvalidate()
         {
             while (!session.Timer.Running && time < 30f)

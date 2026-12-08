@@ -215,7 +215,7 @@ Cada parÃ¡metro se define una sola vez (id, nombre, unidad, pestaÃ±a, mÃ­n
 | Freno de mano | Espacio | A |
 | Caja automÃ¡tica sÃ­/no | T | â€” |
 | CÃ¡mara | C | Y |
-| Panel de setup | Tab | Start |
+| Volver a boxes (descarta la vuelta) | Tab | Start |
 | Volver a la pista (invalida la vuelta) | R | Select |
 
 - Arranca con caja automÃ¡tica. La marcha atrÃ¡s entra con S estando detenido, soltÃ¡ndola y volviÃ©ndola a pisar (mantener S al frenar no la mete).
@@ -232,7 +232,7 @@ Cada parÃ¡metro se define una sola vez (id, nombre, unidad, pestaÃ±a, mÃ­n
 - La primera pasada por meta inicia el crono; la vuelta de salida no cuenta.
 
 ## R6. Panel y HUD (UI Toolkit)
-- **Panel:** lateral, no pausa. PestaÃ±as Chasis, Motor, TransmisiÃ³n, SuspensiÃ³n, NeumÃ¡ticos, Frenos, Pista. Slider + valor + unidad + lÃ­nea de impacto; toggles y desplegables donde corresponde. Presets FÃ¡brica, Pista (rÃ­gido, autoblocante 40 %) y Libre. Guardar, Cargar, Reset.
+- **Panel:** solo en boxes, centrado. El auto arranca retenido en boxes (freno a fondo, sin controles) y "Salir a pista" lo suelta; en pista no hay panel. PestaÃ±as Chasis, Motor, TransmisiÃ³n, SuspensiÃ³n, NeumÃ¡ticos, Frenos, Pista. Slider + valor + unidad + lÃ­nea de impacto; toggles y desplegables donde corresponde. Presets FÃ¡brica, Pista (rÃ­gido, autoblocante 40 %) y Libre. Guardar, Cargar, Reset.
 - **HUD:** velocidad, rpm con aviso de corte, marcha, G lateral y longitudinal, carga y deslizamiento por rueda (verde â†’ rojo segÃºn Ï, rojo con Ï â‰¥ 1), vuelta actual, mejor, sectores, delta, aviso de vuelta invÃ¡lida.
 - Legible en proyector: contraste alto, texto grande.
 

@@ -9,7 +9,7 @@ namespace HotLaps.UI
 {
     /// <summary>
     /// HUD de R6 con UI Toolkit. Los tiempos de vuelta aparecen solo si hay un TrackSession (circuito).
-    /// Solo lee la física; nunca escribe en el auto. H lo muestra u oculta.
+    /// Solo lee la física; nunca escribe en el auto. H lo muestra u oculta; en boxes no se ve.
     /// </summary>
     [RequireComponent(typeof(UIDocument))]
     public sealed class CarHud : MonoBehaviour
@@ -40,6 +40,7 @@ namespace HotLaps.UI
 
         // Vuelta (solo si hay un TrackSession en la escena)
         private TrackSession session;
+        private Pits pits;
         private VisualElement lapPanel;
         private Label lapNumberLabel, lapTimeLabel, deltaLabel, bestLabel, lastLabel, invalidLabel;
         private readonly Label[] sectorLabels = new Label[3];
@@ -54,6 +55,7 @@ namespace HotLaps.UI
         {
             if (Car == null) Car = FindFirstObjectByType<CarController>();
             session = FindFirstObjectByType<TrackSession>();
+            pits = FindFirstObjectByType<Pits>();
             root = GetComponent<UIDocument>().rootVisualElement;
             Build(root);
         }
@@ -89,12 +91,10 @@ namespace HotLaps.UI
 
         private void Update()
         {
-            if (Keyboard.current != null && Keyboard.current.hKey.wasPressedThisFrame)
-            {
-                visible = !visible;
-                root.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
-            }
-            if (!visible || Car == null || Car.Wheels[0] == null) return;
+            if (Keyboard.current != null && Keyboard.current.hKey.wasPressedThisFrame) visible = !visible;
+            bool show = visible && !(pits != null && pits.InPits);
+            root.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
+            if (!show || Car == null || Car.Wheels[0] == null) return;
 
             // Velocidad, marcha, caja y rpm
             speedLabel.text = Mathf.RoundToInt(Car.Speed * 3.6f).ToString();

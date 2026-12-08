@@ -2,32 +2,33 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using HotLaps.Physics;
+using HotLaps.Track;
 using HotLaps.Vehicle;
 using UnityEngine;
-using UnityEngine.InputSystem;
 using UnityEngine.UIElements;
 
 namespace HotLaps.UI
 {
     /// <summary>
-    /// Panel de setup de R6, lateral y sin pausa. Escribe sobre la misma instancia de CarSetup que lee el auto,
-    /// así el cambio vale desde el próximo paso de física y la vuelta sigue. P lo muestra u oculta.
-    /// Todas las filas salen de CarSetup.Definitions.
+    /// Panel de setup de R6. Se ve solo en boxes (Pits), centrado; en pista no está.
+    /// Escribe sobre la misma instancia de CarSetup que lee el auto. Todas las filas salen de CarSetup.Definitions.
     /// </summary>
     [RequireComponent(typeof(UIDocument))]
     public sealed class SetupPanel : MonoBehaviour
     {
         public CarController Car;
-        public bool StartVisible;
+        public Pits Pits;
 
         private static readonly Color PanelColor = new Color(0f, 0f, 0f, 0.85f);
         private static readonly Color Text = Color.white;
         private static readonly Color Dim = new Color(0.75f, 0.75f, 0.75f);
         private static readonly Color Accent = new Color(1f, 0.85f, 0.1f);
         private static readonly Color ButtonColor = new Color(0.22f, 0.22f, 0.22f);
+        private static readonly Color Go = new Color(0.1f, 0.6f, 0.2f);
         private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
-        private VisualElement panel, tabBar, presetBar;
+        private VisualElement panel, tabBar;
+        private Label tabTitle;
         private ScrollView rows;
         private Label presetLabel, statusLabel;
         private TextField nameField;
@@ -36,7 +37,6 @@ namespace HotLaps.UI
         private string currentTab;
         private string presetName = "Fábrica";
         private CarSetup baseline = new CarSetup();   // lo que restaura Reset: el último preset o archivo aplicado
-        private bool visible;
 
         private CarSetup Setup => Car.Setup;
         private static string SetupFolder => Path.Combine(Application.persistentDataPath, "Setups");
@@ -47,22 +47,26 @@ namespace HotLaps.UI
             foreach (ParamDef d in CarSetup.Definitions)
                 if (!tabs.Contains(d.Tab)) tabs.Add(d.Tab);
             currentTab = tabs[0];
+            if (Pits == null) Pits = FindFirstObjectByType<Pits>();
             Build(GetComponent<UIDocument>().rootVisualElement);
-            SetVisible(StartVisible);
+            if (Pits != null) Pits.Changed += OnPitsChanged;
+            OnPitsChanged();
         }
 
-        private void Update()
+        private void OnDisable()
         {
-            if (Keyboard.current != null && Keyboard.current.pKey.wasPressedThisFrame
-                && !(panel.focusController?.focusedElement is TextField))
-                SetVisible(!visible);
+            if (Pits != null) Pits.Changed -= OnPitsChanged;
         }
 
-        private void SetVisible(bool value)
+        private void OnPitsChanged()
         {
-            visible = value;
+            bool visible = Pits != null && Pits.InPits;
             panel.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
-            if (visible) RefreshFiles();
+            if (visible)
+            {
+                RefreshFiles();
+                ShowTab(currentTab);
+            }
         }
 
         // ---------- Acciones ----------
@@ -145,77 +149,105 @@ namespace HotLaps.UI
             root.pickingMode = PickingMode.Ignore;
             root.style.position = Position.Absolute;
             root.style.left = root.style.right = root.style.top = root.style.bottom = 0;
+            root.style.alignItems = Align.Center;
+            root.style.justifyContent = Justify.Center;
 
+            // Panel centrado en dos columnas: a la izquierda presets, pestañas, archivos y salida; a la derecha los valores.
             panel = new VisualElement();
-            panel.style.position = Position.Absolute;
-            panel.style.top = 20;
-            panel.style.right = 20;
-            panel.style.bottom = 330;   // deja libre el medidor de G y las cubiertas del HUD
-            panel.style.width = 520;
+            panel.style.flexDirection = FlexDirection.Row;
+            panel.style.width = Length.Percent(80);
+            panel.style.maxWidth = 1300;
+            panel.style.height = Length.Percent(86);
             panel.style.backgroundColor = PanelColor;
-            panel.style.paddingLeft = panel.style.paddingRight = 14;
-            panel.style.paddingTop = panel.style.paddingBottom = 10;
-            SetRadius(panel, 10);
+            panel.style.paddingLeft = panel.style.paddingRight = 20;
+            panel.style.paddingTop = panel.style.paddingBottom = 16;
+            SetRadius(panel, 12);
             root.Add(panel);
 
-            var header = Row();
-            header.style.justifyContent = Justify.SpaceBetween;
-            header.Add(MakeLabel("SETUP", 26, Accent, true));
+            var left = new VisualElement();
+            left.style.width = 320;
+            left.style.marginRight = 24;
+            panel.Add(left);
+
+            left.Add(MakeLabel("BOXES", 40, Accent, true));
             presetLabel = MakeLabel("Setup: " + presetName, 20, Text, true);
-            header.Add(presetLabel);
-            panel.Add(header);
-            panel.Add(MakeLabel("P oculta el panel. El auto no se detiene.", 16, Dim, false));
+            left.Add(presetLabel);
 
-            presetBar = Row();
-            presetBar.style.marginTop = 6;
-            presetBar.Add(MakeButton("Fábrica", () => ApplyPreset(SetupPreset.Factory, "Fábrica")));
-            presetBar.Add(MakeButton("Pista", () => ApplyPreset(SetupPreset.Track, "Pista")));
-            presetBar.Add(MakeButton("Libre", () => { MarkFree(); statusLabel.text = "Libre: se mueve cualquier valor"; }));
-            presetBar.Add(MakeButton("Reset", ResetToBaseline));
-            panel.Add(presetBar);
+            left.Add(Section("Presets"));
+            var presets = Row();
+            presets.style.flexWrap = Wrap.Wrap;
+            presets.Add(MakeButton("Fábrica", () => ApplyPreset(SetupPreset.Factory, "Fábrica")));
+            presets.Add(MakeButton("Pista", () => ApplyPreset(SetupPreset.Track, "Pista")));
+            presets.Add(MakeButton("Libre", () => { MarkFree(); statusLabel.text = "Libre: se mueve cualquier valor"; }));
+            presets.Add(MakeButton("Reset", ResetToBaseline));
+            left.Add(presets);
 
-            tabBar = Row();
-            tabBar.style.flexWrap = Wrap.Wrap;
-            tabBar.style.marginTop = 8;
-            panel.Add(tabBar);
+            left.Add(Section("Pestañas"));
+            tabBar = new VisualElement();
+            left.Add(tabBar);
             foreach (string tab in tabs)
             {
                 string t = tab;
-                tabBar.Add(MakeButton(t, () => ShowTab(t)));
+                Button b = MakeButton(t, () => ShowTab(t));
+                b.style.marginRight = 0;
+                b.style.unityTextAlign = TextAnchor.MiddleLeft;
+                tabBar.Add(b);
             }
 
-            rows = new ScrollView(ScrollViewMode.Vertical);
-            rows.style.flexGrow = 1;
-            rows.style.marginTop = 8;
-            panel.Add(rows);
-
+            left.Add(Section("Archivo"));
             var fileRow = Row();
-            fileRow.style.marginTop = 8;
             nameField = new TextField { value = "mi_setup" };
             nameField.style.flexGrow = 1;
             nameField.style.fontSize = 18;
             fileRow.Add(nameField);
             fileRow.Add(MakeButton("Guardar", Save));
-            panel.Add(fileRow);
-
+            left.Add(fileRow);
             var loadRow = Row();
             fileDropdown = new DropdownField(new List<string>(), 0);
             fileDropdown.style.flexGrow = 1;
             fileDropdown.style.fontSize = 18;
             loadRow.Add(fileDropdown);
             loadRow.Add(MakeButton("Cargar", Load));
-            panel.Add(loadRow);
-
+            left.Add(loadRow);
             statusLabel = MakeLabel("", 16, Dim, false);
             statusLabel.style.whiteSpace = WhiteSpace.Normal;
-            panel.Add(statusLabel);
+            left.Add(statusLabel);
+
+            left.Add(new VisualElement { style = { flexGrow = 1 } });
+            left.Add(MakeLabel("En pista, Tab vuelve a boxes y descarta la vuelta.", 16, Dim, false));
+            Button go = MakeButton("SALIR A PISTA", () => Pits?.Exit());
+            go.style.fontSize = 28;
+            go.style.height = 64;
+            go.style.marginRight = 0;
+            go.style.marginTop = 8;
+            go.style.backgroundColor = Go;
+            left.Add(go);
+
+            var right = new VisualElement();
+            right.style.flexGrow = 1;
+            panel.Add(right);
+            tabTitle = MakeLabel("", 30, Accent, true);
+            right.Add(tabTitle);
+            rows = new ScrollView(ScrollViewMode.Vertical);
+            rows.style.flexGrow = 1;
+            rows.style.marginTop = 8;
+            right.Add(rows);
 
             ShowTab(currentTab);
+        }
+
+        private static Label Section(string text)
+        {
+            Label l = MakeLabel(text.ToUpperInvariant(), 15, Dim, true);
+            l.style.marginTop = 14;
+            l.style.marginBottom = 4;
+            return l;
         }
 
         private void ShowTab(string tab)
         {
             currentTab = tab;
+            tabTitle.text = tab;
             foreach (VisualElement b in tabBar.Children())
                 b.style.backgroundColor = ((Button)b).text == tab ? Accent : ButtonColor;
             foreach (VisualElement b in tabBar.Children())
@@ -237,7 +269,8 @@ namespace HotLaps.UI
         private VisualElement MakeRow(ParamDef d)
         {
             var row = new VisualElement { name = d.Key };
-            row.style.marginBottom = 10;
+            row.style.marginBottom = 12;
+            row.style.marginRight = 12;
             row.style.paddingBottom = 6;
             row.style.borderBottomWidth = 1;
             row.style.borderBottomColor = new Color(0.35f, 0.35f, 0.35f);

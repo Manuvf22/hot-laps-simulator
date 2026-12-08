@@ -58,6 +58,16 @@ namespace HotLaps.Track
             InvalidReason = reason;
         }
 
+        /// <summary>Descarta la vuelta en curso (volver a boxes). La próxima pasada por meta abre la siguiente.</summary>
+        public void Abort()
+        {
+            Running = false;
+            CurrentInvalid = false;
+            InvalidReason = "";
+            for (int i = 0; i < 3; i++) CurrentSectors[i] = float.NaN;
+            LapDistance = 0f;
+        }
+
         /// <summary>Delta contra la mejor vuelta válida en el mismo metro de la vuelta (s). NaN si no hay.</summary>
         public float Delta(float now)
         {
@@ -104,7 +114,7 @@ namespace HotLaps.Track
             if (!Running)
             {
                 // La primera pasada por meta inicia el crono; la vuelta de salida no cuenta.
-                if (gate == 0) StartLap(time, 1);
+                if (gate == 0) StartLap(time, LapNumber + 1);
                 return;
             }
             if (gate != nextGate)

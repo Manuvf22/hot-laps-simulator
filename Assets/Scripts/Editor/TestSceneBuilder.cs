@@ -154,9 +154,13 @@ namespace HotLaps.EditorTools
 
         private const string UiFolder = "Assets/UI";
 
-        /// <summary>HUD y panel de setup, los dos con UI Toolkit; el panel se dibuja encima.</summary>
+        /// <summary>Boxes, HUD y panel de setup (UI Toolkit; el panel se dibuja encima).</summary>
         internal static void AddUi(CarController car)
         {
+            var pitsGo = new GameObject("Pits");
+            Pits pits = pitsGo.AddComponent<Pits>();
+            pits.Car = car;
+
             var hudGo = new GameObject("HUD");
             hudGo.AddComponent<UIDocument>().panelSettings = GetPanelSettings();
             hudGo.AddComponent<CarHud>().Car = car;
@@ -165,7 +169,9 @@ namespace HotLaps.EditorTools
             var document = panelGo.AddComponent<UIDocument>();
             document.panelSettings = GetPanelSettings();
             document.sortingOrder = 1;
-            panelGo.AddComponent<SetupPanel>().Car = car;
+            SetupPanel panel = panelGo.AddComponent<SetupPanel>();
+            panel.Car = car;
+            panel.Pits = pits;
         }
 
         internal static PanelSettings GetPanelSettings()
