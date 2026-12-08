@@ -84,6 +84,8 @@ Leer: R5.
 ## FASE 4: Panel de setup y HUD
 Leer: R2, R6.
 
+**HUD ya hecho** (adelantado tras la Fase 2): `UI/CarHud.cs` con UI Toolkit, H lo oculta. Tiene velocidad, marcha, caja, rpm con corte, pedales y direcciÃ³n, G lateral y longitudinal, carga y deslizamiento (rho) por rueda con BLOQ/PATINA y aviso de subviraje/sobreviraje. Faltan los tiempos de vuelta, que van en la Fase 3.
+
 **Listo cuando:** estÃ¡n todos los parÃ¡metros de R2, un test recorre cada uno y comprueba que mÃ­nimo y mÃ¡ximo modifican la simulaciÃ³n, y el cambio se aplica sin reiniciar la vuelta.
 
 ## FASE 5: Registro y resultados

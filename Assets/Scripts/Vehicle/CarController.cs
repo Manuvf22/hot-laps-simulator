@@ -51,6 +51,8 @@ namespace HotLaps.Vehicle
         public WheelData[] Wheels { get; } = new WheelData[4];
         public float SteerAngle { get; private set; }      // rad, positivo = derecha
         public float FeedbackOutput { get; private set; }  // −1..1
+        /// <summary>Controles que recibió el auto en el último paso (ya suavizados), para el HUD.</summary>
+        public CarControls LastControls { get; private set; }
         public Rigidbody Body => rb;
         public float Speed => rb != null ? rb.linearVelocity.magnitude : 0f;
         public float ForwardSpeed => rb != null ? Vector3.Dot(rb.linearVelocity, transform.forward) : 0f;
@@ -114,6 +116,7 @@ namespace HotLaps.Vehicle
 
             CarControls c = UseExternalControls ? ExternalControls : (Input != null ? Input.Consume() : default);
             if (Input != null) Input.Speed = Speed;
+            LastControls = c;
             HandleButtons(c);
 
             (float throttle, float brake) = MapPedals(c, dt);

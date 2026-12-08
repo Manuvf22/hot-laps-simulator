@@ -1,14 +1,17 @@
 using HotLaps.Track;
+using HotLaps.UI;
 using HotLaps.Vehicle;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.UIElements;
 
 namespace HotLaps.EditorTools
 {
     /// <summary>
-    /// HotLaps/Construir escena de prueba: plano de 1 km con rampa del 10 % y franja de pasto.
+    /// HotLaps/Construir escena de prueba: plano de 1 km con rampa del 10 %, franja de pasto,
+    /// slalom, círculos de R30 y R15, cambio de carril y HUD.
     /// Rehace la escena desde cero cada vez, así nunca duplica objetos.
     /// </summary>
     public static class TestSceneBuilder
@@ -51,6 +54,12 @@ namespace HotLaps.EditorTools
 
             BuildRamp(new Vector3(-30f, 0f, 40f), ramp);
 
+            Material cone = GetMaterial("Cone", new Color(1f, 0.45f, 0.05f));
+            BuildSlalom(cone);
+            BuildCircle("SkidpadR30", new Vector3(100f, 0f, 60f), 30f, cone);
+            BuildCircle("CircleR15", new Vector3(100f, 0f, -60f), 15f, cone);
+            BuildLaneChange(new Vector3(-100f, 0f, 0f), cone);
+
             Vector3 spawn = new Vector3(0f, 0f, -20f);
             CarController car = CarController.CreatePrimitiveCar(spawn, Quaternion.identity, carBody, carWheel, bodyPhysics);
 
@@ -61,6 +70,11 @@ namespace HotLaps.EditorTools
             camGo.AddComponent<AudioListener>();
             camGo.transform.position = spawn + new Vector3(0f, 2f, -6f);
             camGo.AddComponent<CameraRig>().Target = car;
+
+            var hudGo = new GameObject("HUD");
+            var document = hudGo.AddComponent<UIDocument>();
+            document.panelSettings = GetPanelSettings();
+            hudGo.AddComponent<CarHud>().Car = car;
 
             EditorSceneManager.SaveScene(scene, ScenePath);
             Debug.Log($"Escena de prueba guardada en {ScenePath}");
@@ -88,6 +102,88 @@ namespace HotLaps.EditorTools
             Quaternion down = Quaternion.Euler(angle, 0f, 0f);
             Vector3 downCenter = new Vector3(0f, height * 0.5f, length * 1.5f + flat) - down * Vector3.up * (thickness * 0.5f);
             Box("RampDown", start + downCenter, down, new Vector3(width, thickness, slopeLength), material).transform.SetParent(parent, true);
+        }
+
+        // ---------- Ejercicios para doblar (conos sin colisión: son referencias visuales) ----------
+
+        /// <summary>Slalom delante del auto: 10 conos cada 20 m desde z = 40.</summary>
+        private static void BuildSlalom(Material material)
+        {
+            Transform parent = new GameObject("Slalom").transform;
+            for (int i = 0; i < 10; i++) Cone(parent, new Vector3(0f, 0f, 40f + 20f * i), material);
+        }
+
+        /// <summary>Círculo de radio R con un carril de 8 m: conos cada 15° en R − 4 y R + 4.</summary>
+        private static void BuildCircle(string name, Vector3 center, float radius, Material material)
+        {
+            Transform parent = new GameObject(name).transform;
+            for (int deg = 0; deg < 360; deg += 15)
+            {
+                float a = deg * Mathf.Deg2Rad;
+                Vector3 dir = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
+                Cone(parent, center + dir * (radius - 4f), material);
+                Cone(parent, center + dir * (radius + 4f), material);
+            }
+        }
+
+        /// <summary>Cambio de carril doble: carril de 3 m, desvío de 3,5 m a la izquierda y vuelta.</summary>
+        private static void BuildLaneChange(Vector3 start, Material material)
+        {
+            Transform parent = new GameObject("LaneChange").transform;
+            // (desplazamiento lateral, z inicial, z final) de cada tramo
+            (float x, float z0, float z1)[] lanes = { (0f, 0f, 15f), (-3.5f, 30f, 41f), (0f, 54f, 66f) };
+            foreach ((float x, float z0, float z1) in lanes)
+            {
+                for (float z = z0; z <= z1 + 0.01f; z += (z1 - z0) / 2f)
+                {
+                    Cone(parent, start + new Vector3(x - 1.5f, 0f, z), material);
+                    Cone(parent, start + new Vector3(x + 1.5f, 0f, z), material);
+                }
+            }
+        }
+
+        private static void Cone(Transform parent, Vector3 groundPoint, Material material)
+        {
+            GameObject go = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            go.name = "Cone";
+            Object.DestroyImmediate(go.GetComponent<Collider>());
+            go.transform.SetParent(parent, false);
+            go.transform.position = groundPoint + Vector3.up * 0.35f;
+            go.transform.localScale = new Vector3(0.3f, 0.35f, 0.3f);
+            go.GetComponent<Renderer>().sharedMaterial = material;
+        }
+
+        // ---------- HUD ----------
+
+        private const string UiFolder = "Assets/UI";
+
+        private static PanelSettings GetPanelSettings()
+        {
+            if (!AssetDatabase.IsValidFolder(UiFolder)) AssetDatabase.CreateFolder("Assets", "UI");
+
+            string themePath = $"{UiFolder}/HudTheme.tss";
+            if (!System.IO.File.Exists(themePath))
+            {
+                System.IO.File.WriteAllText(themePath, "@import url(\"unity-theme://default\");\n");
+                AssetDatabase.ImportAsset(themePath);
+            }
+
+            string path = $"{UiFolder}/HudPanelSettings.asset";
+            var settings = AssetDatabase.LoadAssetAtPath<PanelSettings>(path);
+            if (settings == null)
+            {
+                settings = ScriptableObject.CreateInstance<PanelSettings>();
+                AssetDatabase.CreateAsset(settings, path);
+            }
+            settings.themeStyleSheet = AssetDatabase.LoadAssetAtPath<ThemeStyleSheet>(themePath);
+            // Escala con la pantalla sobre 1920×1080, así se lee igual en un proyector.
+            settings.scaleMode = PanelScaleMode.ScaleWithScreenSize;
+            settings.referenceResolution = new Vector2Int(1920, 1080);
+            settings.screenMatchMode = PanelScreenMatchMode.MatchWidthOrHeight;
+            settings.match = 0.5f;
+            EditorUtility.SetDirty(settings);
+            AssetDatabase.SaveAssets();
+            return settings;
         }
 
         private static GameObject Box(string name, Vector3 position, Quaternion rotation, Vector3 size, Material material)

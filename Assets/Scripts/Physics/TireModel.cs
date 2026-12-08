@@ -101,6 +101,14 @@ namespace HotLaps.Physics
         }
 
         /// <summary>Deriva normalizada αn = |α| / α_pico (la usa SteeringFeel).</summary>
+        /// <summary>ρ = √(κn² + αn²): 1 es el pico de agarre, más de 1 desliza.</summary>
+        public float CombinedSlip(float slipRatio, float tanAlpha)
+        {
+            float kn = slipRatio / PeakSlipRatio;
+            float an = NormalizedSlipAngle(tanAlpha);
+            return MathF.Sqrt(kn * kn + an * an);
+        }
+
         public float NormalizedSlipAngle(float tanAlpha) => MathF.Abs(MathF.Atan(tanAlpha)) / PeakSlipAngle;
 
         /// <summary>
