@@ -4,7 +4,7 @@ namespace HotLaps.Physics
 {
     /// <summary>
     /// Datos fijos del Mazda MX-5 NA 1.6 (R1). Todo en SI.
-    /// Los marcados "calibrable" se ajustaron con el banco de aceleraciÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³n.
+    /// Los marcados "calibrable" se ajustaron con el banco de aceleración.
     /// </summary>
     public static class CarSpecs
     {
@@ -22,54 +22,54 @@ namespace HotLaps.Physics
         public static readonly float[] TorqueCurveNm = { 85f, 110f, 126f, 134f, 135f, 126f, 105f };
         public const float IdleRpm = 850f;
         public const float RedlineRpm = 7200f;
-        public const float EngineInertia = 0.12f;      // kgÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â·mÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â²
-        // Freno motor al soltar: T = 20 Nm + 0,004 Nm/rpm ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· rpm
+        public const float EngineInertia = 0.12f;      // kg·m²
+        // Freno motor al soltar: T = 20 Nm + 0,004 Nm/rpm · rpm
         public const float EngineBrakeBase = 20f;
         public const float EngineBrakePerRpm = 0.004f;
 
-        // --- TransmisiÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³n ---
+        // --- Transmisión ---
         public const float FinalDrive = 4.30f;
-        public const float DrivetrainEfficiency = 0.92f;   // calibrable 0,83ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œ0,92
-        public const float ShiftTime = 0.25f;              // s, calibrable 0,25ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œ0,50
+        public const float DrivetrainEfficiency = 0.92f;   // calibrable 0,83–0,92
+        public const float ShiftTime = 0.25f;              // s, calibrable 0,25–0,50
         public const float ClutchCapacity = 220f;          // Nm
 
         // --- Aire y rodadura ---
-        public const float DragArea = 0.82f;               // CdÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â·A en mÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â², calibrable 0,60ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œ0,82
-        public const float AirDensity = 1.20f;             // kg/mÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â³
-        public const float RollingCoefficient = 0.010f;    // calibrable 0,010ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œ0,016
+        public const float DragArea = 0.82f;               // Cd·A en m², calibrable 0,60–0,82
+        public const float AirDensity = 1.20f;             // kg/m³
+        public const float RollingCoefficient = 0.010f;    // calibrable 0,010–0,016
 
         // --- Ruedas ---
         public const float WheelRadius = 0.289f;           // 185/60 R14
-        public const float WheelInertia = 0.9f;            // kgÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â·mÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â² por rueda
+        public const float WheelInertia = 0.9f;            // kg·m² por rueda
         public const float TrackFront = 1.41f;
         public const float TrackRear = 1.43f;
         public const float MaxSteerAngle = 35f * (MathF.PI / 180f); // rad
 
         // --- Chasis ---
         public const float CgHeight = 0.46f;
-        public const float PitchInertia = 1200f;           // kgÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â·mÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â²
+        public const float PitchInertia = 1200f;           // kg·m²
         public const float YawInertia = 1350f;
         public const float RollInertia = 350f;
 
-        // --- SuspensiÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â³n (en rueda) ---
-        public const float MotionRatio = 0.72f;            // rigidez en rueda = k ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· 0,72ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â²
-        public const float DamperFront = 1500f;            // NÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â·s/m
+        // --- Suspensión (en rueda) ---
+        public const float MotionRatio = 0.72f;            // rigidez en rueda = k · 0,72²
+        public const float DamperFront = 1500f;            // N·s/m
         public const float DamperRear = 1300f;
         public const float AntiRollFront = 8000f;          // N/m de diferencia entre ruedas
         public const float AntiRollRear = 4000f;
-        public const float SuspensionTravel = 0.09f;       // ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â± m respecto de la altura estÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¡tica
+        public const float SuspensionTravel = 0.09f;       // ± m respecto de la altura estática
 
         // --- Frenos ---
         public const float BrakeTorqueTotal = 3200f;       // Nm entre las 4 ruedas al 100 %
         public const float HandbrakeTorque = 1200f;        // Nm por rueda trasera
 
-        // --- NeumÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¡tico (Pacejka) ---
+        // --- Neumático (Pacejka) ---
         public const float LongB = 10f, LongC = 1.65f, LongE = 0.97f;
         public const float LatB = 9f, LatC = 1.30f, LatE = -0.5f;
         public const float RelaxationLengthLong = 0.30f;   // m
         public const float RelaxationLengthLat = 0.40f;    // m
 
-        /// <summary>Carga estÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¡tica de fÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¡brica por rueda: Fz0 = mÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â·g/4 (reparto 50/50).</summary>
+        /// <summary>Carga estática de fábrica por rueda: Fz0 = m·g/4 (reparto 50/50).</summary>
         public const float NominalWheelLoad = Mass * Gravity / 4f;
 
         /// <summary>Torque a plena carga interpolado linealmente en la curva (Nm).</summary>

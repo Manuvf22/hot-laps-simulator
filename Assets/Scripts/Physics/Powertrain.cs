@@ -6,8 +6,8 @@ namespace HotLaps.Physics
     {
         public float Throttle;          // 0..1
         public float ClutchPedal;       // 0..1 (1 = pisado, desacoplado)
-        public float WheelOmegaLeft;    // Ï‰ rueda trasera izquierda (rad/s)
-        public float WheelOmegaRight;   // Ï‰ rueda trasera derecha (rad/s)
+        public float WheelOmegaLeft;    // ω rueda trasera izquierda (rad/s)
+        public float WheelOmegaRight;   // ω rueda trasera derecha (rad/s)
         public float PowerScale;        // potencia / 100
         public float FinalDrive;
         public float DifferentialLock;  // 0..1
@@ -18,7 +18,7 @@ namespace HotLaps.Physics
     {
         public float TorqueLeft;        // Nm en la rueda
         public float TorqueRight;
-        public float WheelInertia;      // kgÂ·mÂ² por rueda motriz (incluye motor reflejado si el embrague estÃ¡ trabado)
+        public float WheelInertia;      // kg·m² por rueda motriz (incluye motor reflejado si el embrague está trabado)
     }
 
     /// <summary>Motor, embrague, caja y diferencial (R3).</summary>
@@ -30,7 +30,7 @@ namespace HotLaps.Physics
         public const float DownshiftMaxRpmAfter = 6000f;
 
         private const float RpmToRad = 2f * MathF.PI / 60f;
-        private const float IdleGovernorBand = 0.05f;   // fracciÃ³n del ralentÃ­ en la que el gobernador abre de 0 a 100 %
+        private const float IdleGovernorBand = 0.05f;   // fracción del ralentí en la que el gobernador abre de 0 a 100 %
         private const float LimiterHysteresisRpm = 100f;
         private const float RevMatchBand = 0.05f;       // fracción de ω_in en la que el punta-taco abre de 0 a 100 %
 
@@ -67,14 +67,14 @@ namespace HotLaps.Physics
             return 0f;
         }
 
-        /// <summary>Cambio pedido (+1 / âˆ’1). Corta embrague y acelerador durante el tiempo de cambio.</summary>
+        /// <summary>Cambio pedido (+1 / −1). Corta embrague y acelerador durante el tiempo de cambio.</summary>
         public bool Shift(int delta, float finalDrive)
         {
             int target = Math.Clamp(Gear + delta, -1, MaxGear);
             if (target == Gear) return false;
             if (target > 0 && Gear > 0)
             {
-                // No bajar si el motor pasarÃ­a el corte.
+                // No bajar si el motor pasaría el corte.
                 float after = InputShaftRpm * GearRatio(target) / GearRatio(Gear);
                 if (after > CarSpecs.RedlineRpm) return false;
             }
@@ -89,11 +89,11 @@ namespace HotLaps.Physics
             ClutchLocked = false;
         }
 
-        /// <summary>Torque del motor (Nm): acelerador Â· curva Â· potencia âˆ’ (1 âˆ’ acelerador) Â· freno motor.</summary>
+        /// <summary>Torque del motor (Nm): acelerador · curva · potencia − (1 − acelerador) · freno motor.</summary>
         public static float EngineTorqueAt(float rpm, float throttle, float powerScale)
         {
             float drive = throttle * CarSpecs.FullLoadTorque(rpm) * powerScale;
-            // Freno motor al soltar: 20 Nm + 0,004 Nm/rpm Â· rpm
+            // Freno motor al soltar: 20 Nm + 0,004 Nm/rpm · rpm
             float brake = (1f - throttle) * (CarSpecs.EngineBrakeBase + CarSpecs.EngineBrakePerRpm * rpm);
             return drive - brake;
         }
@@ -101,7 +101,7 @@ namespace HotLaps.Physics
         public PowertrainOutput Step(in PowertrainInput input, float dt)
         {
             float ratio = GearRatio(Gear) * input.FinalDrive;
-            // Velocidad del lado de la caja reflejada al motor: Ï‰_in = Ï‰_ruedas_media Â· relaciÃ³n total
+            // Velocidad del lado de la caja reflejada al motor: ω_in = ω_ruedas_media · relación total
             float omegaIn = 0.5f * (input.WheelOmegaLeft + input.WheelOmegaRight) * ratio;
             InputShaftRpm = MathF.Abs(omegaIn) / RpmToRad;
 
@@ -114,7 +114,7 @@ namespace HotLaps.Physics
 
             float throttle = (shifting || limiterCut) ? 0f : Math.Clamp(input.Throttle, 0f, 1f);
 
-            // Gobernador de ralentÃ­: abre el acelerador linealmente cuando Ï‰ cae debajo del ralentÃ­.
+            // Gobernador de ralentí: abre el acelerador linealmente cuando ω cae debajo del ralentí.
             float idleOmega = CarSpecs.IdleRpm * RpmToRad;
             float idleThrottle = Math.Clamp((idleOmega - EngineAngularVelocity) / (idleOmega * IdleGovernorBand), 0f, 1f);
             // Punta-taco automático: durante el cambio, con el embrague abierto, el acelerador abre
@@ -128,13 +128,13 @@ namespace HotLaps.Physics
             ClutchEngagement = AutoClutch(shifting, throttle, rpm) * (1f - Math.Clamp(input.ClutchPedal, 0f, 1f));
             StepClutch(omegaIn, dt);
 
-            // Torque en el diferencial = T_embrague Â· relaciÃ³n total Â· eficiencia
+            // Torque en el diferencial = T_embrague · relación total · eficiencia
             float torqueOut = ClutchTorque * ratio * CarSpecs.DrivetrainEfficiency;
 
             float inertia = CarSpecs.WheelInertia;
             if (ClutchLocked)
             {
-                // Con el embrague trabado el motor gira con las ruedas: I_reflejada = I_motor Â· relaciÃ³nÂ² (repartida en 2)
+                // Con el embrague trabado el motor gira con las ruedas: I_reflejada = I_motor · relación² (repartida en 2)
                 inertia += 0.5f * CarSpecs.EngineInertia * ratio * ratio;
             }
 
@@ -147,8 +147,8 @@ namespace HotLaps.Physics
         }
 
         /// <summary>
-        /// Diferencial. Abierto: T/2 a cada rueda. Autoblocante: suma un torque que tiende a igualar Ï‰,
-        /// T_bloqueo = bloqueo Â· I Â· (Ï‰i âˆ’ Ï‰d) / (2Â·dt). Con bloqueo = 1 iguala Ï‰ en un paso sin invertir la diferencia.
+        /// Diferencial. Abierto: T/2 a cada rueda. Autoblocante: suma un torque que tiende a igualar ω,
+        /// T_bloqueo = bloqueo · I · (ωi − ωd) / (2·dt). Con bloqueo = 1 iguala ω en un paso sin invertir la diferencia.
         /// </summary>
         public static (float left, float right) Differential(float torque, float omegaLeft, float omegaRight,
             float lockFraction, float wheelInertia, float dt)
@@ -159,8 +159,8 @@ namespace HotLaps.Physics
         }
 
         /// <summary>
-        /// Embrague automÃ¡tico: en marcha y con el auto andando queda acoplado. Al arrancar acopla
-        /// a medida que sube el rÃ©gimen: e = (rpm âˆ’ 1000) / (1000 + 2500Â·acelerador).
+        /// Embrague automático: en marcha y con el auto andando queda acoplado. Al arrancar acopla
+        /// a medida que sube el régimen: e = (rpm − 1000) / (1000 + 2500·acelerador).
         /// </summary>
         private float AutoClutch(bool shifting, float throttle, float rpm)
         {
@@ -171,8 +171,8 @@ namespace HotLaps.Physics
         }
 
         /// <summary>
-        /// Embrague como fricciÃ³n limitada por capacidad: T = e Â· 220 Nm Â· signo(Ï‰_motor âˆ’ Ï‰_in),
-        /// sin pasar la igualdad de Ï‰ en un paso. Cuando iguala y el torque entra en la capacidad, se traba.
+        /// Embrague como fricción limitada por capacidad: T = e · 220 Nm · signo(ω_motor − ω_in),
+        /// sin pasar la igualdad de ω en un paso. Cuando iguala y el torque entra en la capacidad, se traba.
         /// </summary>
         private void StepClutch(float omegaIn, float dt)
         {
@@ -191,12 +191,12 @@ namespace HotLaps.Physics
 
             float slip = EngineAngularVelocity - omegaIn;
             float clutch = capacity * MathF.Sign(slip);
-            // I_motor Â· dÏ‰/dt = T_motor âˆ’ T_embrague
+            // I_motor · dω/dt = T_motor − T_embrague
             float next = EngineAngularVelocity + dt * (EngineTorque - clutch) / ie;
 
             if (capacity > 0f && MathF.Sign(next - omegaIn) != MathF.Sign(slip))
             {
-                // Torque justo para llegar a Ï‰_in en este paso, limitado por la capacidad.
+                // Torque justo para llegar a ω_in en este paso, limitado por la capacidad.
                 clutch = Math.Clamp(EngineTorque - ie * (omegaIn - EngineAngularVelocity) / dt, -capacity, capacity);
                 next = EngineAngularVelocity + dt * (EngineTorque - clutch) / ie;
                 if (ClutchEngagement >= 0.999f && MathF.Abs(EngineTorque) <= capacity)
