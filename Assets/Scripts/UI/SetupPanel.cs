@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using HotLaps.Logging;
 using HotLaps.Physics;
 using HotLaps.Track;
 using HotLaps.Vehicle;
@@ -18,6 +19,7 @@ namespace HotLaps.UI
     {
         public CarController Car;
         public Pits Pits;
+        public SessionLogger Logger;
 
         private static readonly Color PanelColor = new Color(0f, 0f, 0f, 0.85f);
         private static readonly Color Text = Color.white;
@@ -48,6 +50,7 @@ namespace HotLaps.UI
                 if (!tabs.Contains(d.Tab)) tabs.Add(d.Tab);
             currentTab = tabs[0];
             if (Pits == null) Pits = FindFirstObjectByType<Pits>();
+            if (Logger == null) Logger = FindFirstObjectByType<SessionLogger>();
             Build(GetComponent<UIDocument>().rootVisualElement);
             if (Pits != null) Pits.Changed += OnPitsChanged;
             OnPitsChanged();
@@ -134,8 +137,21 @@ namespace HotLaps.UI
             if (!names.Contains(fileDropdown.value)) fileDropdown.SetValueWithoutNotify(names.Count > 0 ? names[0] : "");
         }
 
+        /// <summary>Registra en cambios.csv lo que cambió desde la última confirmación (R7).</summary>
+        private void Commit()
+        {
+            if (Logger != null) Logger.CommitSetupChanges();
+        }
+
+        private void ExitToTrack()
+        {
+            Commit();
+            Pits?.Exit();
+        }
+
         private void RefreshAll(string status)
         {
+            Commit();
             presetLabel.text = "Setup: " + presetName;
             statusLabel.text = status;
             ShowTab(currentTab);
@@ -163,6 +179,9 @@ namespace HotLaps.UI
             panel.style.paddingTop = panel.style.paddingBottom = 16;
             SetRadius(panel, 12);
             root.Add(panel);
+            // Al soltar un slider: el valor se registra recién ahí, no mientras se arrastra.
+            panel.RegisterCallback<PointerCaptureOutEvent>(_ => Commit(), TrickleDown.TrickleDown);
+            panel.RegisterCallback<PointerUpEvent>(_ => Commit(), TrickleDown.TrickleDown);
 
             var left = new VisualElement();
             left.style.width = 320;
@@ -215,7 +234,7 @@ namespace HotLaps.UI
 
             left.Add(new VisualElement { style = { flexGrow = 1 } });
             left.Add(MakeLabel("En pista, Tab vuelve a boxes y descarta la vuelta.", 16, Dim, false));
-            Button go = MakeButton("SALIR A PISTA", () => Pits?.Exit());
+            Button go = MakeButton("SALIR A PISTA", ExitToTrack);
             go.style.fontSize = 28;
             go.style.height = 64;
             go.style.marginRight = 0;
@@ -312,6 +331,7 @@ namespace HotLaps.UI
                         Setup.Set(d.Id, e.newValue ? 1f : 0f);
                         valueLabel.text = FormatValue(d, Setup.Get(d.Id));
                         MarkFree();
+                        Commit();
                     });
                     row.Add(toggle);
                     break;
@@ -324,6 +344,7 @@ namespace HotLaps.UI
                         Setup.Set(d.Id, dropdown.index);
                         valueLabel.text = FormatValue(d, Setup.Get(d.Id));
                         MarkFree();
+                        Commit();
                         UpdateEnabled();
                     });
                     row.Add(dropdown);

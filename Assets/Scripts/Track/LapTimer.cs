@@ -35,6 +35,11 @@ namespace HotLaps.Track
         public float[] BestSectors { get; } = { float.NaN, float.NaN, float.NaN };
         public float LapDistance { get; private set; }      // m recorridos en la vuelta en curso
 
+        /// <summary>Se cerró una vuelta al cruzar meta (válida o no). Se avisa antes de abrir la siguiente.</summary>
+        public event Action<LapResult> LapCompleted;
+        /// <summary>Arrancó una vuelta: número y tiempo de simulación del cruce (s).</summary>
+        public event Action<int, float> LapStarted;
+
         private int nextGate;
         private float lastSplitTime;
         private float[] profile;        // tiempo de vuelta en cada metro de la vuelta en curso
@@ -152,6 +157,7 @@ namespace HotLaps.Track
                     bestProfile = (float[])profile.Clone();
                 }
             }
+            LapCompleted?.Invoke(lap);
             StartLap(time, LapNumber + 1);
         }
 
@@ -168,6 +174,7 @@ namespace HotLaps.Track
             lapDistanceTime = 0f;
             profile[0] = 0f;
             profileFilled = 0;
+            LapStarted?.Invoke(number, time);
         }
 
         /// <summary>

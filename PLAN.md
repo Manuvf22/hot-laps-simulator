@@ -6,7 +6,7 @@
 - [x] Fase 2: Auto manejable
 - [x] Fase 3: Circuito y cronometraje
 - [x] Fase 4: Panel de setup y HUD
-- [ ] Fase 5: Registro y resultados
+- [x] Fase 5: Registro y resultados
 - [ ] Fase 6: Validación y build
 - [ ] Fase 7: Modelo 3D del MX-5 (se puede hacer en cualquier momento después de la 2)
 - [ ] Fase 8: Volante Moza R5 (solo con la 6 terminada y el volante a mano)

@@ -1,8 +1,12 @@
+using System.IO;
+using HotLaps.Logging;
 using HotLaps.Physics;
+using HotLaps.UI;
 using HotLaps.Track;
 using HotLaps.Vehicle;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.UIElements;
 
 namespace HotLaps.Tests
 {
@@ -237,6 +241,115 @@ namespace HotLaps.Tests
             Debug.Log($"[Límites 2 ruedas] lateral {session.Lateral:F1} m, 2 afuera {twoOff}, inválida {session.Timer.CurrentInvalid}");
             Assert.IsTrue(twoOff, "nunca quedaron justo 2 ruedas afuera");
             Assert.IsFalse(session.Timer.CurrentInvalid, session.Timer.InvalidReason);
+        }
+
+        [Test]
+        public void TwoLapsWithAChangeWriteAllFilesAndShowResults()
+        {
+            string root = Path.Combine(Path.GetTempPath(), "HotLapsTest_" + System.Guid.NewGuid().ToString("N"));
+            SessionLogger logger = sessionGo.AddComponent<SessionLogger>();
+            logger.RootFolder = root;
+
+            var uiGo = new GameObject("Results");
+            uiGo.SetActive(false);
+            var panelSettings = ScriptableObject.CreateInstance<PanelSettings>();
+            uiGo.AddComponent<UIDocument>().panelSettings = panelSettings;
+            ResultsScreen results = uiGo.AddComponent<ResultsScreen>();
+            results.Logger = logger;
+            uiGo.SetActive(true);
+            try
+            {
+                // Vuelta 1 con el setup inicial.
+                while (logger.Current == null || logger.Current.Laps.Count < 1)
+                {
+                    Assert.Less(time, 300f, "no terminó la vuelta 1");
+                    car.ExternalControls = Autopilot();
+                    Step();
+                }
+                // Cambio al empezar la vuelta 2: preset Pista (lo que haría el panel) y se confirma.
+                var changed = new CarSetup();
+                changed.ApplyPreset(SetupPreset.Track);
+                changed.Set(ParamId.Abs, 1f);
+                changed.Set(ParamId.TractionControl, 1f);
+                car.Setup.CopyFrom(changed);
+                logger.CommitSetupChanges();
+                while (logger.Current.Laps.Count < 2)
+                {
+                    Assert.Less(time, 600f, "no terminó la vuelta 2");
+                    car.ExternalControls = Autopilot();
+                    Step();
+                }
+
+                SessionLog log = logger.Current;
+                Debug.Log($"[Registro] {log.Folder}");
+
+                // cambios.csv: una línea por parámetro que cambió (8 del preset Pista), vuelta 2.
+                string[] changes = File.ReadAllLines(log.ChangesFile);
+                Assert.AreEqual(SessionLog.ChangesHeader, changes[0]);
+                Assert.AreEqual(1 + 8, changes.Length, string.Join("\n", changes));
+                for (int i = 1; i < changes.Length; i++)
+                {
+                    string[] f = changes[i].Split(',');
+                    Assert.AreEqual(5, f.Length, changes[i]);
+                    Assert.AreEqual("2", f[1]);
+                    Assert.IsTrue(float.TryParse(f[3], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out _));
+                    Assert.IsTrue(float.TryParse(f[4], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out _));
+                }
+
+                // vueltas.csv: dos vueltas con setups distintos.
+                string[] laps = File.ReadAllLines(log.LapsFile);
+                Assert.AreEqual(SessionLog.LapsHeader, laps[0]);
+                Assert.AreEqual(3, laps.Length, string.Join("\n", laps));
+                string[] l1 = laps[1].Split(','), l2 = laps[2].Split(',');
+                Assert.AreEqual(8, l1.Length);
+                Assert.AreEqual(8, l2.Length);
+                Assert.AreEqual("1", l1[0]);
+                Assert.AreEqual("2", l2[0]);
+                StringAssert.IsMatch(@"^\d\d:\d\d\.\d{3}$", l1[1]);
+                Assert.AreNotEqual(l1[7], l2[7], "el cambio no generó un setup nuevo");
+
+                // setups/<id>.json de cada setup usado.
+                foreach (string[] l in new[] { l1, l2 })
+                    Assert.IsTrue(File.Exists(Path.Combine(log.SetupsFolder, l[7] + ".json")), l[7]);
+                CarSetup fromJson = CarSetup.FromJson(File.ReadAllText(Path.Combine(log.SetupsFolder, l2[7] + ".json")));
+                Assert.IsTrue(SessionLog.SameValues(changed, fromJson));
+
+                // telemetria_vuelta_N.csv: 10 columnas, 20 Hz, tiempo creciente.
+                for (int n = 1; n <= 2; n++)
+                {
+                    string[] tel = File.ReadAllLines(log.TelemetryFile(n));
+                    Assert.AreEqual(TelemetryRecorder.Header, tel[0]);
+                    float lapTime = log.Laps[n - 1].Time;
+                    Assert.AreEqual(lapTime * TelemetryRecorder.SampleRate, tel.Length - 1, 2f, $"vuelta {n}: no son 20 Hz");
+                    float previous = -1f;
+                    for (int i = 1; i < tel.Length; i++)
+                    {
+                        string[] f = tel[i].Split(',');
+                        Assert.AreEqual(10, f.Length, tel[i]);
+                        float t = float.Parse(f[0], System.Globalization.CultureInfo.InvariantCulture);
+                        Assert.Greater(t, previous);
+                        previous = t;
+                    }
+                }
+
+                // Pantalla: abierta, con la diferencia total y por sector y los cambios.
+                Assert.IsTrue(results.IsOpen, "no se abrió al terminar la vuelta");
+                VisualElement ui = uiGo.GetComponent<UIDocument>().rootVisualElement;
+                Assert.IsNotNull(ui.Q("diff-total"), "no muestra la diferencia total");
+                for (int i = 1; i <= 3; i++) Assert.IsNotNull(ui.Q($"diff-s{i}"), $"no muestra la diferencia de S{i}");
+                string expectedDelta = ResultsScreen.FormatDelta(log.Laps[1].Time - log.Laps[0].Time);
+                Assert.AreEqual(expectedDelta, ((Label)ui.Q("diff-total").ElementAt(1)).text);
+                Label spring = ui.Q<Label>("change-springFront");
+                Assert.IsNotNull(spring, "no muestra el cambio del resorte");
+                StringAssert.Contains("28 N/mm → 45 N/mm", spring.text);
+                Debug.Log($"[Resultados] {ui.Q<Label>("results-title").text} {expectedDelta}, {spring.text}");
+            }
+            finally
+            {
+                Object.DestroyImmediate(uiGo);
+                Object.DestroyImmediate(panelSettings);
+                if (Directory.Exists(root)) Directory.Delete(root, true);
+            }
         }
     }
 }

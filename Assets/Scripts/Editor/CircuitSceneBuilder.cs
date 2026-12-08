@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using HotLaps.Logging;
 using HotLaps.Track;
 using HotLaps.UI;
 using HotLaps.Vehicle;
@@ -63,7 +64,11 @@ namespace HotLaps.EditorTools
                 TestSceneBuilder.GetFrictionlessPhysicsMaterial());
 
             var sessionGo = new GameObject("TrackSession");
-            sessionGo.AddComponent<TrackSession>().Car = car;
+            TrackSession session = sessionGo.AddComponent<TrackSession>();
+            session.Car = car;
+            SessionLogger logger = sessionGo.AddComponent<SessionLogger>();
+            logger.Car = car;
+            logger.Session = session;
 
             var camGo = new GameObject("Main Camera") { tag = "MainCamera" };
             var cam = camGo.AddComponent<Camera>();
@@ -74,6 +79,13 @@ namespace HotLaps.EditorTools
             camGo.AddComponent<CameraRig>().Target = car;
 
             TestSceneBuilder.AddUi(car);
+            Object.FindFirstObjectByType<SetupPanel>().Logger = logger;
+
+            var resultsGo = new GameObject("Results");
+            var resultsDoc = resultsGo.AddComponent<UIDocument>();
+            resultsDoc.panelSettings = TestSceneBuilder.GetPanelSettings();
+            resultsDoc.sortingOrder = 2;
+            resultsGo.AddComponent<ResultsScreen>().Logger = logger;
 
             EditorSceneManager.SaveScene(scene, ScenePath);
             Debug.Log($"Circuito guardado en {ScenePath}: {path.Length:F0} m");

@@ -20,6 +20,8 @@ namespace HotLaps.Track
         /// <summary>Las 4 ruedas fuera de asfalto o piano en este instante.</summary>
         public bool OffTrack { get; private set; }
         public float Time { get; private set; }
+        /// <summary>Terminó un paso de cronometraje (el registro muestrea acá).</summary>
+        public event System.Action Stepped;
 
         private int index = -1;
         private const int SearchWindow = 40;   // puntos (≈ m) a cada lado del último
@@ -63,6 +65,7 @@ namespace HotLaps.Track
 
             OffTrack = AllWheelsOff();
             if (OffTrack) Timer.Invalidate("4 ruedas afuera");
+            Stepped?.Invoke();
         }
 
         private bool AllWheelsOff()
