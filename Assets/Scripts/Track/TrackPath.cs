@@ -1,0 +1,150 @@
+using Unity.Mathematics;
+using UnityEngine;
+using UnityEngine.Splines;
+
+namespace HotLaps.Track
+{
+    /// <summary>
+    /// Línea central del circuito muestreada cada ~1 m sobre el spline cerrado. La usan la malla,
+    /// el cronometraje (distancia recorrida) y el delta. Distancia s en m desde el primer punto.
+    /// </summary>
+    public sealed class TrackPath
+    {
+        public int Count { get; }
+        public float Length { get; }
+        public float Step { get; }
+
+        private readonly Vector3[] points;
+        private readonly Vector3[] forwards;
+        private readonly float[] curvature;   // 1/m, positiva = curva a la derecha
+
+        public TrackPath(Spline spline, float targetStep = 1f)
+        {
+            // 1) Muestreo fino en t para medir el largo de arco.
+            const int fine = 40000;
+            var finePoints = new Vector3[fine + 1];
+            var fineDist = new float[fine + 1];
+            for (int i = 0; i <= fine; i++)
+            {
+                float3 p = spline.EvaluatePosition(i / (float)fine);
+                finePoints[i] = new Vector3(p.x, p.y, p.z);
+                if (i > 0) fineDist[i] = fineDist[i - 1] + Vector3.Distance(finePoints[i], finePoints[i - 1]);
+            }
+            Length = fineDist[fine];
+
+            // 2) Remuestreo a paso constante en distancia.
+            Count = Mathf.RoundToInt(Length / targetStep);
+            Step = Length / Count;
+            points = new Vector3[Count];
+            int j = 0;
+            for (int i = 0; i < Count; i++)
+            {
+                float s = i * Step;
+                while (j < fine - 1 && fineDist[j + 1] < s) j++;
+                float u = Mathf.InverseLerp(fineDist[j], fineDist[j + 1], s);
+                points[i] = Vector3.Lerp(finePoints[j], finePoints[j + 1], u);
+            }
+
+            // 3) Dirección y curvatura: κ = Δrumbo/Δs con puntos a ±3 m.
+            forwards = new Vector3[Count];
+            curvature = new float[Count];
+            int k = Mathf.Max(1, Mathf.RoundToInt(3f / Step));
+            for (int i = 0; i < Count; i++)
+            {
+                Vector3 a = points[Wrap(i - 1)], b = points[Wrap(i + 1)];
+                forwards[i] = (b - a).normalized;
+                Vector3 back = (points[i] - points[Wrap(i - k)]);
+                Vector3 ahead = (points[Wrap(i + k)] - points[i]);
+                float turn = Vector3.SignedAngle(back, ahead, Vector3.up) * Mathf.Deg2Rad;
+                curvature[i] = turn / (back.magnitude * 0.5f + ahead.magnitude * 0.5f);
+            }
+        }
+
+        public static TrackPath FromLayout(TrackLayout layout) => new TrackPath(layout.BuildSpline());
+
+        public int Wrap(int i) => ((i % Count) + Count) % Count;
+        public float WrapDistance(float s) => ((s % Length) + Length) % Length;
+        /// <summary>Diferencia b − a llevada a (−L/2, L/2].</summary>
+        public float DeltaDistance(float a, float b)
+        {
+            float d = WrapDistance(b - a);
+            return d > Length * 0.5f ? d - Length : d;
+        }
+
+        public Vector3 Point(int i) => points[Wrap(i)];
+        public Vector3 Forward(int i) => forwards[Wrap(i)];
+        /// <summary>Derecha en el plano mirando hacia adelante: arriba × adelante.</summary>
+        public Vector3 Right(int i) => Vector3.Cross(Vector3.up, forwards[Wrap(i)]);
+        public float Curvature(int i) => curvature[Wrap(i)];
+
+        public Vector3 PositionAt(float s)
+        {
+            float f = WrapDistance(s) / Step;
+            int i = Mathf.FloorToInt(f);
+            return Vector3.Lerp(Point(i), Point(i + 1), f - i);
+        }
+
+        public Vector3 ForwardAt(float s)
+        {
+            float f = WrapDistance(s) / Step;
+            int i = Mathf.FloorToInt(f);
+            return Vector3.Slerp(Forward(i), Forward(i + 1), f - i).normalized;
+        }
+
+        /// <summary>
+        /// Proyecta una posición sobre la línea central. Con hint ≥ 0 busca solo ±window puntos alrededor
+        /// (así la horquilla no salta a la recta vecina); con hint &lt; 0 busca en todo el circuito.
+        /// Devuelve la distancia s y el desplazamiento lateral (m, positivo a la derecha).
+        /// </summary>
+        public float Project(Vector3 position, int hint, int window, out float lateral, out int index)
+        {
+            int from = hint >= 0 ? hint - window : 0;
+            int to = hint >= 0 ? hint + window : Count - 1;
+            float best = float.MaxValue;
+            index = 0;
+            for (int i = from; i <= to; i++)
+            {
+                Vector3 d = position - points[Wrap(i)];
+                float sq = d.x * d.x + d.z * d.z;
+                if (sq < best) { best = sq; index = Wrap(i); }
+            }
+
+            // Proyección sobre el segmento que va al punto siguiente o al anterior.
+            float s = ProjectOnSegment(position, index, out lateral);
+            return s;
+        }
+
+        private float ProjectOnSegment(Vector3 position, int i, out float lateral)
+        {
+            Vector3 p = Flat(position);
+            Vector3 a = Flat(points[i]);
+            Vector3 fwd = forwards[i];
+            float along = Vector3.Dot(p - a, fwd);
+            lateral = Vector3.Dot(p - a, Vector3.Cross(Vector3.up, fwd));
+            return WrapDistance(i * Step + along);
+        }
+
+        private static Vector3 Flat(Vector3 v) => new Vector3(v.x, 0f, v.z);
+
+        /// <summary>
+        /// Menor distancia entre dos puntos de la línea central separados más de minArc metros por la pista.
+        /// Si es mayor que el ancho más un margen, no hay cruces ni autointersecciones.
+        /// </summary>
+        public float MinSeparation(float minArc, out float atA, out float atB)
+        {
+            float best = float.MaxValue;
+            atA = atB = 0f;
+            int skip = Mathf.CeilToInt(minArc / Step);
+            for (int i = 0; i < Count; i++)
+            {
+                for (int j = i + skip; j < Count; j++)
+                {
+                    if (Count - (j - i) < skip) break;
+                    float d = Vector3.Distance(points[i], points[j]);
+                    if (d < best) { best = d; atA = i * Step; atB = j * Step; }
+                }
+            }
+            return best;
+        }
+    }
+}

@@ -18,6 +18,14 @@ namespace HotLaps.Track
             _ => 1.0f
         };
 
+        public static SurfaceType TypeOf(Collider collider)
+        {
+            return collider != null && collider.TryGetComponent(out Surface s) ? s.Type : SurfaceType.Asphalt;
+        }
+
+        /// <summary>Asfalto y piano son pista; tierra y pasto, afuera (R5).</summary>
+        public static bool IsTrack(SurfaceType type) => type == SurfaceType.Asphalt || type == SurfaceType.Curb;
+
         public static float GripFactorOf(Collider collider)
         {
             return collider != null && collider.TryGetComponent(out Surface s) ? GripFactor(s.Type) : 1.0f;

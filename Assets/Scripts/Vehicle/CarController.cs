@@ -20,6 +20,7 @@ namespace HotLaps.Vehicle
         public float Fz, Fx, Fy;             // N
         public float Vx, Vy;                 // m/s en el contacto
         public float Grip;                   // μ · superficie · condición
+        public SurfaceType Surface;          // superficie bajo la rueda (vale solo si Grounded)
         public float SpinAngle;              // grados, solo para el visual
         public Vector3 ContactPoint, Normal, Forward, Right;
     }
@@ -138,11 +139,18 @@ namespace HotLaps.Vehicle
             spawnRotation = rotation;
         }
 
-        public void ResetToSpawn()
+        /// <summary>Si está, R devuelve el auto a esta pose (en el circuito: el punto de la pista más cercano).</summary>
+        public Func<(Vector3 position, Quaternion rotation)> ResetPoseProvider;
+        /// <summary>Se dispara cuando el jugador vuelve el auto a la pista (invalida la vuelta, R4).</summary>
+        public event Action ResetByPlayer;
+
+        public void ResetToSpawn() => ResetTo(spawnPosition, spawnRotation);
+
+        public void ResetTo(Vector3 position, Quaternion rotation)
         {
-            transform.SetPositionAndRotation(spawnPosition, spawnRotation);
-            rb.position = spawnPosition;
-            rb.rotation = spawnRotation;
+            transform.SetPositionAndRotation(position, rotation);
+            rb.position = position;
+            rb.rotation = rotation;
             rb.linearVelocity = Vector3.zero;
             rb.angularVelocity = Vector3.zero;
             foreach (WheelData w in Wheels)
@@ -179,7 +187,16 @@ namespace HotLaps.Vehicle
             if (c.ShiftUp) Powertrain.Shift(+1, Setup.FinalDrive);
             if (c.ShiftDown) Powertrain.Shift(-1, Setup.FinalDrive);
             if (c.ToggleDebug) ShowDebug = !ShowDebug;
-            if (c.ResetCar) ResetToSpawn();
+            if (c.ResetCar)
+            {
+                if (ResetPoseProvider != null)
+                {
+                    (Vector3 position, Quaternion rotation) = ResetPoseProvider();
+                    ResetTo(position, rotation);
+                }
+                else ResetToSpawn();
+                ResetByPlayer?.Invoke();
+            }
         }
 
         /// <summary>
@@ -231,7 +248,8 @@ namespace HotLaps.Vehicle
                     w.Compression = travel - (hit.distance - radius);
                     w.ContactPoint = hit.point;
                     w.Normal = hit.normal;
-                    w.Grip = Setup.TireGrip * Surface.GripFactorOf(hit.collider) * Setup.ConditionFactor;
+                    w.Surface = Surface.TypeOf(hit.collider);
+                    w.Grip = Setup.TireGrip * Surface.GripFactor(w.Surface) * Setup.ConditionFactor;
                     // Al aterrizar se usa la velocidad real del punto para no generar un pico en el amortiguador.
                     w.CompressionSpeed = wasGrounded
                         ? (w.Compression - previous) / dt

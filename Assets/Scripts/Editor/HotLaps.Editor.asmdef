@@ -5,7 +5,8 @@
         "HotLaps.Physics",
         "HotLaps.Game",
         "Unity.InputSystem",
-        "Unity.Splines"
+        "Unity.Splines",
+        "Unity.Mathematics"
     ],
     "includePlatforms": [
         "Editor"

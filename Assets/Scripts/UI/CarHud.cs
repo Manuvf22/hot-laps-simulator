@@ -1,4 +1,5 @@
 using HotLaps.Physics;
+using HotLaps.Track;
 using HotLaps.Vehicle;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -7,7 +8,7 @@ using UnityEngine.UIElements;
 namespace HotLaps.UI
 {
     /// <summary>
-    /// HUD de R6 con UI Toolkit (sin tiempos de vuelta, que llegan en la Fase 3).
+    /// HUD de R6 con UI Toolkit. Los tiempos de vuelta aparecen solo si hay un TrackSession (circuito).
     /// Solo lee la física; nunca escribe en el auto. H lo muestra u oculta.
     /// </summary>
     [RequireComponent(typeof(UIDocument))]
@@ -37,6 +38,12 @@ namespace HotLaps.UI
         private readonly Label[] wheelSlip = new Label[4];
         private readonly Label[] wheelTag = new Label[4];
 
+        // Vuelta (solo si hay un TrackSession en la escena)
+        private TrackSession session;
+        private VisualElement lapPanel;
+        private Label lapNumberLabel, lapTimeLabel, deltaLabel, bestLabel, lastLabel, invalidLabel;
+        private readonly Label[] sectorLabels = new Label[3];
+
         private readonly BalanceDetector balance = new BalanceDetector();
         private Vector3 lastVelocity;
         private bool hasLastVelocity;
@@ -46,6 +53,7 @@ namespace HotLaps.UI
         private void OnEnable()
         {
             if (Car == null) Car = FindFirstObjectByType<CarController>();
+            session = FindFirstObjectByType<TrackSession>();
             root = GetComponent<UIDocument>().rootVisualElement;
             Build(root);
         }
@@ -132,10 +140,74 @@ namespace HotLaps.UI
                     : condition == WheelCondition.Spinning ? "PATINA" : "";
             }
 
+            UpdateLap();
+
             balanceLabel.text = balance.Current == Balance.Understeer ? "SUBVIRAJE"
                 : balance.Current == Balance.Oversteer ? "SOBREVIRAJE" : "";
             balanceLabel.style.visibility = balance.Current == Balance.Neutral ? Visibility.Hidden : Visibility.Visible;
             balanceLabel.style.color = balance.Current == Balance.Oversteer ? Red : Yellow;
+        }
+
+        private void UpdateLap()
+        {
+            if (session == null || session.Timer == null)
+            {
+                lapPanel.style.display = DisplayStyle.None;
+                return;
+            }
+            lapPanel.style.display = DisplayStyle.Flex;
+            LapTimer timer = session.Timer;
+            float now = session.Time;
+
+            if (!timer.Running)
+            {
+                lapNumberLabel.text = "Vuelta de salida";
+                lapTimeLabel.text = "--:--.---";
+            }
+            else
+            {
+                lapNumberLabel.text = $"Vuelta {timer.LapNumber}";
+                lapTimeLabel.text = FormatTime(timer.CurrentLapTime(now));
+            }
+
+            float delta = timer.Delta(now);
+            deltaLabel.text = float.IsNaN(delta) ? "" : delta.ToString("+0.000;-0.000", Inv);
+            deltaLabel.style.color = delta <= 0f ? Green : Red;
+
+            bestLabel.text = "Mejor  " + (timer.BestLap.HasValue ? FormatTime(timer.BestLap.Value.Time) : "--:--.---");
+            if (timer.LastLap.HasValue)
+            {
+                LapResult last = timer.LastLap.Value;
+                lastLabel.text = "Última " + FormatTime(last.Time) + (last.Valid ? "" : " (inválida)");
+            }
+            else lastLabel.text = "Última --:--.---";
+
+            for (int i = 0; i < 3; i++)
+            {
+                float current = timer.CurrentSectors[i];
+                // Sector en curso vacío: se muestra el de la última vuelta en gris.
+                bool fromLast = float.IsNaN(current) && timer.LastLap.HasValue;
+                float value = fromLast ? timer.LastLap.Value.Sectors[i] : current;
+                float best = timer.BestSectors[i];
+                sectorLabels[i].text = $"S{i + 1} " + (float.IsNaN(value) ? "--.---" : value.ToString("0.000", Inv));
+                sectorLabels[i].style.color = fromLast || float.IsNaN(value) ? Dim
+                    : !float.IsNaN(best) && value <= best ? Green : Text;
+            }
+
+            bool invalid = timer.Running && timer.CurrentInvalid;
+            invalidLabel.style.display = invalid || session.OffTrack ? DisplayStyle.Flex : DisplayStyle.None;
+            invalidLabel.text = invalid ? $"VUELTA INVÁLIDA: {timer.InvalidReason}" : "FUERA DE PISTA";
+        }
+
+        /// <summary>Tiempos con punto decimal (m:ss.fff) aunque Windows esté en español.</summary>
+        private static readonly System.Globalization.CultureInfo Inv = System.Globalization.CultureInfo.InvariantCulture;
+
+        /// <summary>m:ss.fff</summary>
+        private static string FormatTime(float seconds)
+        {
+            if (float.IsNaN(seconds) || seconds < 0f) return "--:--.---";
+            int minutes = (int)(seconds / 60f);
+            return minutes + ":" + (seconds - minutes * 60f).ToString("00.000", Inv);
         }
 
         /// <summary>Verde con ρ = 0, amarillo con ρ = 0,5 y rojo desde ρ = 1 (pico de agarre).</summary>
@@ -165,6 +237,39 @@ namespace HotLaps.UI
             balanceLabel.style.unityTextOutlineWidth = 1f;
             balanceLabel.style.unityTextOutlineColor = Color.black;
             r.Add(balanceLabel);
+
+            // Arriba a la izquierda: vuelta, tiempo, delta, mejor, última, sectores y aviso de vuelta inválida
+            lapPanel = MakePanel();
+            lapPanel.style.position = Position.Absolute;
+            lapPanel.style.top = 20;
+            lapPanel.style.left = 20;
+            lapPanel.style.width = 330;
+            r.Add(lapPanel);
+            lapNumberLabel = MakeLabel("", 20, Dim, true);
+            lapPanel.Add(lapNumberLabel);
+            var timeRow = new VisualElement { style = { flexDirection = FlexDirection.Row, alignItems = Align.FlexEnd, justifyContent = Justify.SpaceBetween } };
+            lapPanel.Add(timeRow);
+            lapTimeLabel = MakeLabel("", 40, Text, true);
+            timeRow.Add(lapTimeLabel);
+            deltaLabel = MakeLabel("", 26, Green, true, 0, 4);
+            timeRow.Add(deltaLabel);
+            bestLabel = MakeLabel("", 22, Text, false);
+            lapPanel.Add(bestLabel);
+            lastLabel = MakeLabel("", 22, Text, false);
+            lapPanel.Add(lastLabel);
+            var sectorRow = new VisualElement { style = { flexDirection = FlexDirection.Row, justifyContent = Justify.SpaceBetween, marginTop = 4 } };
+            lapPanel.Add(sectorRow);
+            for (int i = 0; i < 3; i++)
+            {
+                sectorLabels[i] = MakeLabel("", 18, Dim, true);
+                sectorRow.Add(sectorLabels[i]);
+            }
+            invalidLabel = MakeLabel("", 22, Color.white, true);
+            invalidLabel.style.backgroundColor = Red;
+            invalidLabel.style.marginTop = 6;
+            invalidLabel.style.paddingLeft = invalidLabel.style.paddingRight = 6;
+            invalidLabel.style.whiteSpace = WhiteSpace.Normal;
+            lapPanel.Add(invalidLabel);
 
             // Abajo al centro: velocidad, marcha, caja, rpm
             VisualElement center = MakePanel();

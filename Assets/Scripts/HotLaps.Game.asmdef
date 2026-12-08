@@ -4,7 +4,8 @@
     "references": [
         "HotLaps.Physics",
         "Unity.InputSystem",
-        "Unity.Splines"
+        "Unity.Splines",
+        "Unity.Mathematics"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

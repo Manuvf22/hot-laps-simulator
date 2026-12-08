@@ -157,7 +157,7 @@ namespace HotLaps.EditorTools
 
         private const string UiFolder = "Assets/UI";
 
-        private static PanelSettings GetPanelSettings()
+        internal static PanelSettings GetPanelSettings()
         {
             if (!AssetDatabase.IsValidFolder(UiFolder)) AssetDatabase.CreateFolder("Assets", "UI");
 
@@ -196,7 +196,7 @@ namespace HotLaps.EditorTools
             return go;
         }
 
-        private static Material GetMaterial(string name, Color color)
+        internal static Material GetMaterial(string name, Color color)
         {
             EnsureFolder();
             string path = $"{MaterialFolder}/{name}.mat";
@@ -211,7 +211,7 @@ namespace HotLaps.EditorTools
             return material;
         }
 
-        private static PhysicsMaterial GetFrictionlessPhysicsMaterial()
+        internal static PhysicsMaterial GetFrictionlessPhysicsMaterial()
         {
             EnsureFolder();
             string path = $"{MaterialFolder}/CarBody.physicMaterial";

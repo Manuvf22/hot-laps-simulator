@@ -4,7 +4,7 @@
 - [x] Fase 0: Proyecto y conexiÃ³n
 - [x] Fase 1: FÃ­sica pura y tests
 - [x] Fase 2: Auto manejable
-- [ ] Fase 3: Circuito y cronometraje
+- [x] Fase 3: Circuito y cronometraje
 - [ ] Fase 4: Panel de setup y HUD
 - [ ] Fase 5: Registro y resultados
 - [ ] Fase 6: ValidaciÃ³n y build
