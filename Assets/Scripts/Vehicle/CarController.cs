@@ -349,11 +349,12 @@ namespace HotLaps.Vehicle
 
         private void ApplyWheelForces()
         {
-            Vector3 up = transform.up;
             foreach (WheelData w in Wheels)
             {
                 if (!w.Grounded) continue;
-                rb.AddForceAtPosition(up * w.Fz, w.ContactPoint);
+                // El piso solo empuja según su normal (Fz) y en su plano (Fx, Fy). Con transform.up, al cabecear el
+                // chasis la fuerza se inclinaba: a fondo, 9370 N · sin(0,55°) ≈ 90 N frenando (Fase 6).
+                rb.AddForceAtPosition(w.Normal * w.Fz, w.ContactPoint);
                 rb.AddForceAtPosition(w.Forward * w.Fx + w.Right * w.Fy, w.ContactPoint);
             }
         }
