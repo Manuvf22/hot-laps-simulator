@@ -1,0 +1,412 @@
+using System;
+using HotLaps.Physics;
+using HotLaps.Track;
+using HotLaps.Wheel;
+using UnityEngine;
+
+namespace HotLaps.Vehicle
+{
+    /// <summary>Estado de una rueda en el mundo (lo lee CarVisual y los gizmos).</summary>
+    public sealed class WheelData
+    {
+        public string Name;
+        public bool Front;
+        public bool Left;
+        public Vector3 LocalCenter;          // centro de la rueda a altura estática, en el espacio del auto
+        public readonly TireState Tire = new TireState();
+        public bool Grounded;
+        public float Compression;            // m, positiva al comprimir
+        public float CompressionSpeed;       // m/s
+        public float Fz, Fx, Fy;             // N
+        public float Vx, Vy;                 // m/s en el contacto
+        public float Grip;                   // μ · superficie · condición
+        public float SpinAngle;              // grados, solo para el visual
+        public Vector3 ContactPoint, Normal, Forward, Right;
+    }
+
+    /// <summary>
+    /// Conecta la física con Unity: raycasts, suspensión, tren motriz y neumáticos aplicados con AddForceAtPosition.
+    /// Orden (R3): raycasts → suspensión y barras → tren motriz y frenos → neumáticos y giro → fuerzas → aire.
+    /// </summary>
+    [RequireComponent(typeof(Rigidbody))]
+    public sealed class CarController : MonoBehaviour
+    {
+        public const int SubSteps = 4;
+        public const float ReverseSpeedThreshold = 0.5f;   // m/s
+        public const float ReverseHoldTime = 0.25f;        // s con el pedal pisado y detenido
+        public const int IgnoreRaycastLayer = 2;
+        public static readonly string[] WheelNames = { "FL", "FR", "RL", "RR" };
+
+        public CarInput Input;
+        public bool UseExternalControls;
+        public CarControls ExternalControls;
+        public bool ShowDebug;
+        public bool DrawGizmos = true;
+
+        public CarSetup Setup { get; set; } = new CarSetup();
+        public IForceFeedback ForceFeedback { get; set; } = new NullForceFeedback();
+        public WheelSettings WheelSettings { get; set; }
+        public Powertrain Powertrain { get; } = new Powertrain();
+        public SteeringFeel Feel { get; } = new SteeringFeel();
+        public WheelData[] Wheels { get; } = new WheelData[4];
+        public float SteerAngle { get; private set; }      // rad, positivo = derecha
+        public float FeedbackOutput { get; private set; }  // −1..1
+        public Rigidbody Body => rb;
+        public float Speed => rb != null ? rb.linearVelocity.magnitude : 0f;
+        public float ForwardSpeed => rb != null ? Vector3.Dot(rb.linearVelocity, transform.forward) : 0f;
+
+        private Rigidbody rb;
+        private Vector3 spawnPosition;
+        private Quaternion spawnRotation;
+        private float reverseTimer;
+        private float lastSteer;
+
+        public static Vector3 WheelLocalCenter(int index)
+        {
+            bool front = index < 2;
+            bool left = index % 2 == 0;
+            float track = front ? CarSpecs.TrackFront : CarSpecs.TrackRear;
+            float x = (left ? -0.5f : 0.5f) * track;
+            float z = (front ? 0.5f : -0.5f) * CarSpecs.Wheelbase;
+            return new Vector3(x, CarSpecs.WheelRadius, z);
+        }
+
+        private void Awake()
+        {
+            rb = GetComponent<Rigidbody>();
+            if (Input == null) Input = GetComponent<CarInput>();
+            WheelSettings ??= WheelSettings.Load();
+            ForceFeedback.Connect();
+
+            rb.automaticCenterOfMass = false;
+            rb.automaticInertiaTensor = false;
+            rb.linearDamping = 0f;
+            rb.angularDamping = 0f;
+            rb.interpolation = RigidbodyInterpolation.Interpolate;
+            rb.sleepThreshold = 0f;
+            rb.maxAngularVelocity = 50f;
+
+            for (int i = 0; i < 4; i++)
+            {
+                Wheels[i] = new WheelData
+                {
+                    Name = WheelNames[i], Front = i < 2, Left = i % 2 == 0, LocalCenter = WheelLocalCenter(i)
+                };
+            }
+
+            spawnPosition = transform.position;
+            spawnRotation = transform.rotation;
+            ApplySetupToBody();
+        }
+
+        private void OnDisable() => ForceFeedback?.Stop();
+
+        private void FixedUpdate()
+        {
+            if (UnityEngine.Physics.simulationMode == SimulationMode.FixedUpdate) Step(Time.fixedDeltaTime);
+        }
+
+        /// <summary>Un paso de física del auto. Los tests lo llaman a mano antes de Physics.Simulate.</summary>
+        public void Step(float dt)
+        {
+            ApplySetupToBody();
+
+            CarControls c = UseExternalControls ? ExternalControls : (Input != null ? Input.Consume() : default);
+            if (Input != null) Input.Speed = Speed;
+            HandleButtons(c);
+
+            (float throttle, float brake) = MapPedals(c, dt);
+            SteerAngle = Mathf.Clamp(c.Steer, -1f, 1f) * CarSpecs.MaxSteerAngle;
+
+            UpdateSuspension(dt);
+            UpdateWheelFrames();
+            if (Setup.TractionControl)
+                throttle = BrakeModel.TractionControl(throttle, Wheels[2].Tire.SlipRatio, Wheels[3].Tire.SlipRatio);
+            SimulateWheels(throttle, brake, c.Handbrake, c.Clutch, dt);
+            ApplyWheelForces();
+            ApplyDrag();
+            UpdateSteeringFeel(c.Steer, dt);
+        }
+
+        public void SetSpawn(Vector3 position, Quaternion rotation)
+        {
+            spawnPosition = position;
+            spawnRotation = rotation;
+        }
+
+        public void ResetToSpawn()
+        {
+            transform.SetPositionAndRotation(spawnPosition, spawnRotation);
+            rb.position = spawnPosition;
+            rb.rotation = spawnRotation;
+            rb.linearVelocity = Vector3.zero;
+            rb.angularVelocity = Vector3.zero;
+            foreach (WheelData w in Wheels)
+            {
+                w.Tire.Reset();
+                w.Compression = w.CompressionSpeed = 0f;
+            }
+            Powertrain.Reset();
+            Feel.Reset();
+        }
+
+        /// <summary>Pone el auto andando derecho a una velocidad, con las ruedas girando acompañando (para tests).</summary>
+        public void SetInitialSpeed(float speed, int gear)
+        {
+            rb.linearVelocity = transform.forward * speed;
+            foreach (WheelData w in Wheels) w.Tire.AngularVelocity = speed / CarSpecs.WheelRadius;
+            Powertrain.SetGear(gear);
+        }
+
+        private void ApplySetupToBody()
+        {
+            rb.mass = Setup.Mass;
+            // CG: el reparto delantero define la distancia al eje delantero, a = L · (1 − reparto)
+            float distanceFromFront = CarSpecs.Wheelbase * (1f - Setup.FrontWeightFraction);
+            rb.centerOfMass = new Vector3(0f, Setup.CgHeight, 0.5f * CarSpecs.Wheelbase - distanceFromFront);
+            (float pitch, float yaw, float roll) = Setup.Inertia;
+            rb.inertiaTensor = new Vector3(pitch, yaw, roll);
+            rb.inertiaTensorRotation = Quaternion.identity;
+        }
+
+        private void HandleButtons(in CarControls c)
+        {
+            if (c.ToggleAutomatic) Powertrain.Automatic = !Powertrain.Automatic;
+            if (c.ShiftUp) Powertrain.Shift(+1, Setup.FinalDrive);
+            if (c.ShiftDown) Powertrain.Shift(-1, Setup.FinalDrive);
+            if (c.ToggleDebug) ShowDebug = !ShowDebug;
+            if (c.ResetCar) ResetToSpawn();
+        }
+
+        /// <summary>Caja automática: la marcha atrás entra con el freno pisado y el auto detenido; en reversa se invierten los pedales.</summary>
+        private (float throttle, float brake) MapPedals(in CarControls c, float dt)
+        {
+            float throttle = c.Throttle, brake = c.Brake;
+            if (!Powertrain.Automatic) return (throttle, brake);
+
+            bool stopped = Mathf.Abs(ForwardSpeed) < ReverseSpeedThreshold;
+            bool wantsReverse = Powertrain.Gear >= 1 && stopped && c.Brake > 0.5f && c.Throttle < 0.05f;
+            bool wantsForward = Powertrain.Gear == -1 && stopped && c.Throttle > 0.5f && c.Brake < 0.05f;
+            reverseTimer = (wantsReverse || wantsForward) ? reverseTimer + dt : 0f;
+            if (reverseTimer > ReverseHoldTime)
+            {
+                Powertrain.SetGear(wantsReverse ? -1 : 1);
+                reverseTimer = 0f;
+            }
+
+            return Powertrain.Gear == -1 ? (brake, throttle) : (throttle, brake);
+        }
+
+        private void UpdateSuspension(float dt)
+        {
+            float travel = CarSpecs.SuspensionTravel;
+            float radius = CarSpecs.WheelRadius;
+            float length = 2f * travel + radius;
+            Vector3 up = transform.up;
+
+            foreach (WheelData w in Wheels)
+            {
+                bool wasGrounded = w.Grounded;
+                float previous = w.Compression;
+                Vector3 origin = transform.TransformPoint(w.LocalCenter + Vector3.up * travel);
+
+                if (UnityEngine.Physics.Raycast(origin, -up, out RaycastHit hit, length,
+                        UnityEngine.Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                {
+                    w.Grounded = true;
+                    // x = recorrido − (distancia − R): 0 a la altura estática, positiva al comprimir
+                    w.Compression = travel - (hit.distance - radius);
+                    w.ContactPoint = hit.point;
+                    w.Normal = hit.normal;
+                    w.Grip = Setup.TireGrip * Surface.GripFactorOf(hit.collider) * Setup.ConditionFactor;
+                    // Al aterrizar se usa la velocidad real del punto para no generar un pico en el amortiguador.
+                    w.CompressionSpeed = wasGrounded
+                        ? (w.Compression - previous) / dt
+                        : -Vector3.Dot(rb.GetPointVelocity(hit.point), up);
+                }
+                else
+                {
+                    w.Grounded = false;
+                    w.Compression = -travel;
+                    w.CompressionSpeed = 0f;
+                    w.ContactPoint = origin - up * length;
+                    w.Normal = up;
+                }
+            }
+
+            SolveAxle(Wheels[0], Wheels[1], Setup.StaticWheelLoad(true), Setup.WheelRateFront,
+                Setup.DamperRateFront, Setup.AntiRollRateFront);
+            SolveAxle(Wheels[2], Wheels[3], Setup.StaticWheelLoad(false), Setup.WheelRateRear,
+                Setup.DamperRateRear, Setup.AntiRollRateRear);
+        }
+
+        private static void SolveAxle(WheelData left, WheelData right, float preload, float rate, float damper, float antiRoll)
+        {
+            float bar = SuspensionModel.AntiRollForce(antiRoll, left.Compression, right.Compression);
+            left.Fz = left.Grounded
+                ? SuspensionModel.WheelLoad(preload, rate, damper, left.Compression, left.CompressionSpeed, bar) : 0f;
+            right.Fz = right.Grounded
+                ? SuspensionModel.WheelLoad(preload, rate, damper, right.Compression, right.CompressionSpeed, -bar) : 0f;
+        }
+
+        private void UpdateWheelFrames()
+        {
+            Quaternion steer = Quaternion.AngleAxis(SteerAngle * Mathf.Rad2Deg, transform.up);
+            foreach (WheelData w in Wheels)
+            {
+                Vector3 heading = w.Front ? steer * transform.forward : transform.forward;
+                w.Forward = Vector3.ProjectOnPlane(heading, w.Normal).normalized;
+                w.Right = Vector3.Cross(w.Normal, w.Forward);
+                Vector3 v = rb.GetPointVelocity(w.ContactPoint);
+                w.Vx = Vector3.Dot(v, w.Forward);
+                w.Vy = Vector3.Dot(v, w.Right);
+            }
+        }
+
+        private void SimulateWheels(float throttle, float brake, float handbrake, float clutch, float dt)
+        {
+            float sub = dt / SubSteps;
+            TireModel tire = TireModel.Default;
+            Span<float> fx = stackalloc float[4];
+            Span<float> fy = stackalloc float[4];
+
+            for (int s = 0; s < SubSteps; s++)
+            {
+                PowertrainOutput drive = Powertrain.Step(new PowertrainInput
+                {
+                    Throttle = throttle,
+                    ClutchPedal = clutch,
+                    WheelOmegaLeft = Wheels[2].Tire.AngularVelocity,
+                    WheelOmegaRight = Wheels[3].Tire.AngularVelocity,
+                    PowerScale = Setup.PowerScale,
+                    FinalDrive = Setup.FinalDrive,
+                    DifferentialLock = Setup.DifferentialLock
+                }, sub);
+
+                for (int i = 0; i < 4; i++)
+                {
+                    WheelData w = Wheels[i];
+                    float brakeTorque = BrakeModel.WheelBrakeTorque(Setup.BrakeTorqueTotal, Setup.BrakeBiasFront,
+                        w.Front, brake, Setup.Abs, w.Tire.SlipRatio);
+                    if (!w.Front) brakeTorque += BrakeModel.HandbrakeTorque(handbrake);
+
+                    tire.Step(w.Tire, new TireInput
+                    {
+                        Fz = w.Fz,
+                        Vx = w.Vx,
+                        Vy = w.Vy,
+                        DriveTorque = w.Front ? 0f : (i == 2 ? drive.TorqueLeft : drive.TorqueRight),
+                        BrakeTorque = brakeTorque,
+                        Inertia = w.Front ? CarSpecs.WheelInertia : drive.WheelInertia,
+                        Grip = w.Grip
+                    }, sub);
+
+                    fx[i] += w.Tire.Fx / SubSteps;
+                    fy[i] += w.Tire.Fy / SubSteps;
+                }
+            }
+
+            for (int i = 0; i < 4; i++)
+            {
+                WheelData w = Wheels[i];
+                w.Fx = fx[i];
+                w.Fy = fy[i];
+                w.SpinAngle = Mathf.Repeat(w.SpinAngle + w.Tire.AngularVelocity * dt * Mathf.Rad2Deg, 360f);
+            }
+        }
+
+        private void ApplyWheelForces()
+        {
+            Vector3 up = transform.up;
+            foreach (WheelData w in Wheels)
+            {
+                if (!w.Grounded) continue;
+                rb.AddForceAtPosition(up * w.Fz, w.ContactPoint);
+                rb.AddForceAtPosition(w.Forward * w.Fx + w.Right * w.Fy, w.ContactPoint);
+            }
+        }
+
+        private void ApplyDrag()
+        {
+            Vector3 v = rb.linearVelocity;
+            float speed = v.magnitude;
+            if (speed < 0.01f) return;
+            // F = ½·ρ·CdA·v², opuesta a la velocidad, en el centro de masa
+            rb.AddForce(-v / speed * AeroModel.DragForce(Setup.DragArea, speed));
+        }
+
+        private void UpdateSteeringFeel(float steer, float dt)
+        {
+            float steerRate = (steer - lastSteer) / dt;
+            lastSteer = steer;
+            TireModel tire = TireModel.Default;
+            WheelData fl = Wheels[0], fr = Wheels[1];
+            float output = Feel.Update(
+                fl.Fy, tire.NormalizedSlipAngle(fl.Tire.TanSlipAngle),
+                fr.Fy, tire.NormalizedSlipAngle(fr.Tire.TanSlipAngle),
+                WheelSettings.totalDegrees, WheelSettings.force, Speed, steerRate, dt);
+            FeedbackOutput = WheelSettings.invertForce ? -output : output;
+            ForceFeedback.SetTorque(FeedbackOutput);
+        }
+
+        public string GearLabel => Powertrain.Gear switch { -1 => "R", 0 => "N", _ => Powertrain.Gear.ToString() };
+
+        private void OnGUI()
+        {
+            if (!ShowDebug) return;
+            string text =
+                $"Volante: {Feel.ColumnTorque:F2} Nm en la columna | salida {FeedbackOutput:+0.00;-0.00}\n" +
+                $"{Speed * 3.6f:F0} km/h | marcha {GearLabel} | {Powertrain.EngineRpm:F0} rpm | " +
+                $"{(Powertrain.Automatic ? "automática" : "manual")}";
+            GUI.Box(new Rect(10, 10, 460, 46), GUIContent.none);
+            GUI.Label(new Rect(16, 12, 450, 44), text);
+        }
+
+        private void OnDrawGizmos()
+        {
+            if (!DrawGizmos || Wheels[0] == null) return;
+            const float scale = 1f / 4000f;   // m por N
+            foreach (WheelData w in Wheels)
+            {
+                if (!w.Grounded) continue;
+                Vector3 p = w.ContactPoint;
+                Gizmos.color = Color.green;
+                Gizmos.DrawLine(p, p + transform.up * (w.Fz * scale));
+                Gizmos.color = Color.blue;
+                Gizmos.DrawLine(p, p + w.Forward * (w.Fx * scale));
+                Gizmos.color = Color.red;
+                Gizmos.DrawLine(p, p + w.Right * (w.Fy * scale));
+            }
+        }
+
+        /// <summary>Arma un auto con primitivas: Rigidbody, carrocería sin fricción en la capa que los raycasts ignoran.</summary>
+        public static CarController CreatePrimitiveCar(Vector3 position, Quaternion rotation,
+            Material bodyMaterial = null, Material wheelMaterial = null, PhysicsMaterial bodyPhysics = null)
+        {
+            var root = new GameObject("MX5");
+            root.transform.SetPositionAndRotation(position, rotation);
+            root.AddComponent<Rigidbody>();
+            var collider = root.AddComponent<BoxCollider>();
+            collider.center = new Vector3(0f, 0.5f, 0f);
+            collider.size = new Vector3(1.65f, 0.7f, 3.95f);
+            collider.sharedMaterial = bodyPhysics != null ? bodyPhysics : CreateFrictionlessMaterial();
+            root.AddComponent<CarInput>();
+            var car = root.AddComponent<CarController>();
+            var visual = root.AddComponent<CarVisual>();
+            visual.Car = car;
+            CarVisual.BuildPrimitiveModel(root.transform, bodyMaterial, wheelMaterial);
+            visual.AutoAssign();
+            foreach (Transform t in root.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = IgnoreRaycastLayer;
+            return car;
+        }
+
+        public static PhysicsMaterial CreateFrictionlessMaterial() => new PhysicsMaterial("CarBody")
+        {
+            dynamicFriction = 0f,
+            staticFriction = 0f,
+            bounciness = 0f,
+            frictionCombine = PhysicsMaterialCombine.Minimum,
+            bounceCombine = PhysicsMaterialCombine.Minimum
+        };
+    }
+}

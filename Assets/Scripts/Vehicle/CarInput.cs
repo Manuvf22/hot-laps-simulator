@@ -1,0 +1,118 @@
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace HotLaps.Vehicle
+{
+    /// <summary>Lo mismo para cualquier dispositivo (R9.1). El controlador nunca sabe de dónde viene.</summary>
+    public struct CarControls
+    {
+        public float Steer;       // −1..1 (positivo = derecha)
+        public float Throttle;    // 0..1
+        public float Brake;       // 0..1
+        public float Clutch;      // 0..1
+        public float Handbrake;   // 0..1
+        public bool ShiftUp;
+        public bool ShiftDown;
+        public bool ToggleAutomatic;
+        public bool ResetCar;
+        public bool ToggleDebug;
+    }
+
+    /// <summary>Lee teclado y joystick (R4). Suaviza y limita el giro por velocidad solo con teclado.</summary>
+    public sealed class CarInput : MonoBehaviour
+    {
+        // Teclado: velocidades de las rampas (1/s)
+        public float SteerRate = 2.5f;
+        public float SteerReturnRate = 4f;
+        public float PedalRate = 4f;
+        public float PedalReleaseRate = 6f;
+        // Límite de giro con teclado: fracción = 1 / (1 + v / v_ref)
+        public float SteerLimitSpeed = 12f;   // m/s
+
+        /// <summary>Velocidad del auto (m/s), la escribe el controlador.</summary>
+        public float Speed { get; set; }
+
+        private float keyboardSteer, keyboardThrottle, keyboardBrake;
+        private bool shiftUp, shiftDown, toggleAutomatic, resetCar, cycleCamera, toggleDebug;
+
+        private void Update()
+        {
+            float dt = Time.deltaTime;
+            Keyboard kb = Keyboard.current;
+            Gamepad gp = Gamepad.current;
+
+            float steerTarget = 0f, throttleTarget = 0f, brakeTarget = 0f;
+            if (kb != null)
+            {
+                steerTarget = (kb.dKey.isPressed ? 1f : 0f) - (kb.aKey.isPressed ? 1f : 0f);
+                throttleTarget = kb.wKey.isPressed ? 1f : 0f;
+                brakeTarget = kb.sKey.isPressed ? 1f : 0f;
+
+                shiftUp |= kb.eKey.wasPressedThisFrame;
+                shiftDown |= kb.qKey.wasPressedThisFrame;
+                toggleAutomatic |= kb.tKey.wasPressedThisFrame;
+                cycleCamera |= kb.cKey.wasPressedThisFrame;
+                resetCar |= kb.rKey.wasPressedThisFrame;
+                toggleDebug |= kb.f3Key.wasPressedThisFrame;
+            }
+
+            bool returning = Mathf.Abs(steerTarget) < Mathf.Abs(keyboardSteer) || steerTarget * keyboardSteer < 0f;
+            keyboardSteer = Mathf.MoveTowards(keyboardSteer, steerTarget, (returning ? SteerReturnRate : SteerRate) * dt);
+            keyboardThrottle = Mathf.MoveTowards(keyboardThrottle, throttleTarget,
+                (throttleTarget > keyboardThrottle ? PedalRate : PedalReleaseRate) * dt);
+            keyboardBrake = Mathf.MoveTowards(keyboardBrake, brakeTarget,
+                (brakeTarget > keyboardBrake ? PedalRate : PedalReleaseRate) * dt);
+
+            if (gp != null)
+            {
+                shiftUp |= gp.buttonEast.wasPressedThisFrame;
+                shiftDown |= gp.buttonWest.wasPressedThisFrame;
+                cycleCamera |= gp.buttonNorth.wasPressedThisFrame;
+                resetCar |= gp.selectButton.wasPressedThisFrame;
+            }
+        }
+
+        /// <summary>Devuelve los controles actuales y limpia los botones ya leídos.</summary>
+        public CarControls Consume()
+        {
+            Keyboard kb = Keyboard.current;
+            Gamepad gp = Gamepad.current;
+
+            // Teclado: límite de giro por velocidad.
+            float limit = 1f / (1f + Mathf.Abs(Speed) / SteerLimitSpeed);
+            var c = new CarControls
+            {
+                Steer = keyboardSteer * limit,
+                Throttle = keyboardThrottle,
+                Brake = keyboardBrake,
+                Handbrake = kb != null && kb.spaceKey.isPressed ? 1f : 0f
+            };
+
+            if (gp != null)
+            {
+                // Joystick: directo, sin suavizado.
+                float steer = gp.leftStick.x.ReadValue();
+                if (Mathf.Abs(steer) > Mathf.Abs(c.Steer)) c.Steer = steer;
+                c.Throttle = Mathf.Max(c.Throttle, gp.rightTrigger.ReadValue());
+                c.Brake = Mathf.Max(c.Brake, gp.leftTrigger.ReadValue());
+                c.Handbrake = Mathf.Max(c.Handbrake, gp.buttonSouth.isPressed ? 1f : 0f);
+            }
+
+            c.ShiftUp = shiftUp;
+            c.ShiftDown = shiftDown;
+            c.ToggleAutomatic = toggleAutomatic;
+            c.ResetCar = resetCar;
+            c.ToggleDebug = toggleDebug;
+            shiftUp = shiftDown = toggleAutomatic = resetCar = toggleDebug = false;
+            return c;
+        }
+
+        /// <summary>La cámara lee su botón aparte (se consume en Update, no en FixedUpdate).</summary>
+        public bool ConsumeCameraToggle()
+        {
+            bool v = cycleCamera;
+            cycleCamera = false;
+            return v;
+        }
+    }
+}
