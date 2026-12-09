@@ -22,17 +22,25 @@ namespace HotLaps.UI
         /// <summary>Desde acá la barra de rpm se pone amarilla; en el corte, roja y titila.</summary>
         public float ShiftLightRpm = 6500f;
 
-        private static readonly Color Panel = new Color(0f, 0f, 0f, 0.72f);
-        private static readonly Color Text = Color.white;
-        private static readonly Color Dim = new Color(0.7f, 0.7f, 0.7f);
-        private static readonly Color Green = new Color(0.15f, 0.85f, 0.25f);
-        private static readonly Color Yellow = new Color(1f, 0.85f, 0.1f);
-        private static readonly Color Red = new Color(1f, 0.15f, 0.1f);
+        private static readonly Color Text = HudStyle.Text;
+        private static readonly Color Dim = HudStyle.Dim;
+        private static readonly Color Green = HudStyle.Green;
+        private static readonly Color Yellow = HudStyle.Yellow;
+        private static readonly Color Red = HudStyle.Red;
+        private static readonly Color LedOff = new Color(1f, 1f, 1f, 0.08f);
         private static readonly string[] WheelTitles = { "DI", "DD", "TI", "TD" };
+        private const int LedCount = 15;
+        private const float LedSpanRpm = 2500f;   // las luces se encienden en los 2500 rpm antes del cambio
+        private const int TrailLength = 24;
 
         private VisualElement root;
-        private Label speedLabel, gearLabel, modeLabel, rpmLabel, limiterLabel, balanceLabel, gLabel;
-        private VisualElement rpmFill, throttleFill, brakeFill, steerFill, gDot;
+        private Label speedLabel, gearLabel, modeLabel, rpmLabel, limiterLabel, balanceLabel, gLatLabel, gLongLabel;
+        private VisualElement rpmFill, throttleFill, brakeFill, steerFill, gDot, gCircle;
+        private readonly VisualElement[] leds = new VisualElement[LedCount];
+        private readonly VisualElement[] trail = new VisualElement[TrailLength];
+        private readonly Vector2[] trailPoints = new Vector2[TrailLength];
+        private int trailHead;
+        private float nextTrailTime;
         private readonly VisualElement[] wheelBoxes = new VisualElement[4];
         private readonly Label[] wheelLoad = new Label[4];
         private readonly Label[] wheelSlip = new Label[4];
@@ -41,9 +49,10 @@ namespace HotLaps.UI
         // Vuelta (solo si hay un TrackSession en la escena)
         private TrackSession session;
         private Pits pits;
-        private VisualElement lapPanel;
+        private VisualElement lapPanel, deltaBox;
         private Label lapNumberLabel, lapTimeLabel, deltaLabel, bestLabel, lastLabel, invalidLabel;
         private readonly Label[] sectorLabels = new Label[3];
+        private readonly VisualElement[] sectorBars = new VisualElement[3];
 
         private readonly BalanceDetector balance = new BalanceDetector();
         private Vector3 lastVelocity;
@@ -57,6 +66,7 @@ namespace HotLaps.UI
             session = FindFirstObjectByType<TrackSession>();
             pits = FindFirstObjectByType<Pits>();
             root = GetComponent<UIDocument>().rootVisualElement;
+            HudStyle.ApplyFont(root);
             Build(root);
         }
 
@@ -102,28 +112,52 @@ namespace HotLaps.UI
             gearLabel.text = gear == -1 ? "R" : gear == 0 ? "N" : gear.ToString();
             modeLabel.text = Car.Powertrain.Automatic ? "AUTO" : "MANUAL";
             float rpm = Car.Powertrain.EngineRpm;
-            rpmLabel.text = $"{Mathf.RoundToInt(rpm / 10f) * 10} rpm";
+            rpmLabel.text = (Mathf.RoundToInt(rpm / 10f) * 10).ToString();
             float rpmFraction = Mathf.Clamp01(rpm / CarSpecs.RedlineRpm);
             rpmFill.style.width = Length.Percent(rpmFraction * 100f);
             bool atLimiter = rpm >= CarSpecs.RedlineRpm - 50f;
             bool blink = Mathf.Repeat(Time.unscaledTime, 0.2f) < 0.1f;
-            rpmFill.style.backgroundColor = atLimiter ? (blink ? Red : Yellow) : rpm >= ShiftLightRpm ? Yellow : Green;
+            rpmFill.style.backgroundColor = atLimiter ? Red : rpm >= ShiftLightRpm ? Yellow : Text;
             limiterLabel.style.visibility = atLimiter ? Visibility.Visible : Visibility.Hidden;
+
+            // Luces de cambio: la luz i se prende en ShiftLightRpm − LedSpanRpm + i·LedSpanRpm/(LedCount − 1);
+            // en el corte titilan todas en azul.
+            for (int i = 0; i < LedCount; i++)
+            {
+                float on = ShiftLightRpm - LedSpanRpm + i * LedSpanRpm / (LedCount - 1);
+                Color lit = atLimiter ? HudStyle.Blue : LedColor(i);
+                leds[i].style.backgroundColor = atLimiter ? (blink ? lit : LedOff) : rpm >= on ? lit : LedOff;
+            }
 
             // Pedales y dirección que recibe el auto
             CarControls c = Car.LastControls;
-            throttleFill.style.width = Length.Percent(Mathf.Clamp01(c.Throttle) * 100f);
-            brakeFill.style.width = Length.Percent(Mathf.Clamp01(c.Brake) * 100f);
+            throttleFill.style.height = Length.Percent(Mathf.Clamp01(c.Throttle) * 100f);
+            brakeFill.style.height = Length.Percent(Mathf.Clamp01(c.Brake) * 100f);
             float steer = Mathf.Clamp(c.Steer, -1f, 1f);
             steerFill.style.left = Length.Percent(50f + Mathf.Min(0f, steer) * 50f);
             steerFill.style.width = Length.Percent(Mathf.Abs(steer) * 50f);
 
-            // Medidor de G: punto dentro del círculo (derecha = G lateral positiva, arriba = aceleración)
+            // Medidor de G: punto dentro del círculo (derecha = G lateral positiva, arriba = aceleración),
+            // con un rastro de los últimos 1,2 s (una marca cada 50 ms).
             float gx = Mathf.Clamp(gLateral / GMeterRange, -1f, 1f);
             float gy = Mathf.Clamp(gLongitudinal / GMeterRange, -1f, 1f);
             gDot.style.left = Length.Percent(50f + gx * 50f);
             gDot.style.top = Length.Percent(50f - gy * 50f);
-            gLabel.text = $"Lat {Mathf.Abs(gLateral):0.00} g\nLong {gLongitudinal:+0.00;-0.00} g";
+            if (Time.unscaledTime >= nextTrailTime)
+            {
+                nextTrailTime = Time.unscaledTime + 0.05f;
+                trailHead = (trailHead + 1) % TrailLength;
+                trailPoints[trailHead] = new Vector2(gx, gy);
+                for (int i = 0; i < TrailLength; i++)
+                {
+                    Vector2 p = trailPoints[(trailHead - i + TrailLength) % TrailLength];
+                    trail[i].style.left = Length.Percent(50f + p.x * 50f);
+                    trail[i].style.top = Length.Percent(50f - p.y * 50f);
+                    trail[i].style.opacity = 0.55f * (1f - (float)i / TrailLength);
+                }
+            }
+            gLatLabel.text = Mathf.Abs(gLateral).ToString("0.00", Inv);
+            gLongLabel.text = gLongitudinal.ToString("+0.00;-0.00", Inv);
 
             // Cubiertas
             TireModel tire = TireModel.Default;
@@ -138,6 +172,7 @@ namespace HotLaps.UI
                     w.Tire.SlipRatio, tire.PeakSlipRatio);
                 wheelTag[i].text = !w.Grounded ? "AIRE" : condition == WheelCondition.Locked ? "BLOQ"
                     : condition == WheelCondition.Spinning ? "PATINA" : "";
+                wheelTag[i].style.display = wheelTag[i].text.Length > 0 ? DisplayStyle.Flex : DisplayStyle.None;
             }
 
             UpdateLap();
@@ -145,7 +180,8 @@ namespace HotLaps.UI
             balanceLabel.text = balance.Current == Balance.Understeer ? "SUBVIRAJE"
                 : balance.Current == Balance.Oversteer ? "SOBREVIRAJE" : "";
             balanceLabel.style.visibility = balance.Current == Balance.Neutral ? Visibility.Hidden : Visibility.Visible;
-            balanceLabel.style.color = balance.Current == Balance.Oversteer ? Red : Yellow;
+            balanceLabel.style.backgroundColor = balance.Current == Balance.Oversteer ? Red : Yellow;
+            balanceLabel.style.color = balance.Current == Balance.Oversteer ? Color.white : Color.black;
         }
 
         private void UpdateLap()
@@ -161,26 +197,28 @@ namespace HotLaps.UI
 
             if (!timer.Running)
             {
-                lapNumberLabel.text = "Vuelta de salida";
+                lapNumberLabel.text = "VUELTA DE SALIDA";
                 lapTimeLabel.text = "--:--.---";
             }
             else
             {
-                lapNumberLabel.text = $"Vuelta {timer.LapNumber}";
+                lapNumberLabel.text = $"VUELTA {timer.LapNumber}";
                 lapTimeLabel.text = FormatTime(timer.CurrentLapTime(now));
             }
 
             float delta = timer.Delta(now);
-            deltaLabel.text = float.IsNaN(delta) ? "" : delta.ToString("+0.000;-0.000", Inv);
-            deltaLabel.style.color = delta <= 0f ? Green : Red;
+            // Delta contra la mejor vuelta: caja verde si se va ganando, roja si se pierde.
+            deltaLabel.text = float.IsNaN(delta) ? "--.---" : delta.ToString("+0.000;-0.000", Inv);
+            deltaBox.style.backgroundColor = float.IsNaN(delta) ? HudStyle.Strip : delta <= 0f ? Green : Red;
+            deltaLabel.style.color = float.IsNaN(delta) ? Dim : delta <= 0f ? Color.black : Color.white;
 
-            bestLabel.text = "Mejor  " + (timer.BestLap.HasValue ? FormatTime(timer.BestLap.Value.Time) : "--:--.---");
+            bestLabel.text = timer.BestLap.HasValue ? FormatTime(timer.BestLap.Value.Time) : "--:--.---";
             if (timer.LastLap.HasValue)
             {
                 LapResult last = timer.LastLap.Value;
-                lastLabel.text = "Última " + FormatTime(last.Time) + (last.Valid ? "" : " (inválida)");
+                lastLabel.text = FormatTime(last.Time) + (last.Valid ? "" : " ✕");
             }
-            else lastLabel.text = "Última --:--.---";
+            else lastLabel.text = "--:--.---";
 
             for (int i = 0; i < 3; i++)
             {
@@ -189,9 +227,18 @@ namespace HotLaps.UI
                 bool fromLast = float.IsNaN(current) && timer.LastLap.HasValue;
                 float value = fromLast ? timer.LastLap.Value.Sectors[i] : current;
                 float best = timer.BestSectors[i];
-                sectorLabels[i].text = $"S{i + 1} " + (float.IsNaN(value) ? "--.---" : value.ToString("0.000", Inv));
-                sectorLabels[i].style.color = fromLast || float.IsNaN(value) ? Dim
-                    : !float.IsNaN(best) && value <= best ? Green : Text;
+                sectorLabels[i].text = float.IsNaN(value) ? "--.---" : value.ToString("0.000", Inv);
+                // Colores de transmisión: violeta = mejor de la sesión, verde = mejor que la vuelta anterior,
+                // amarillo = más lento. Gris si es el de la vuelta anterior o todavía no se cerró.
+                Color color = HudStyle.Strip;
+                if (!fromLast && !float.IsNaN(value))
+                {
+                    float previous = timer.LastLap.HasValue ? timer.LastLap.Value.Sectors[i] : float.NaN;
+                    color = float.IsNaN(best) || value <= best ? HudStyle.Purple
+                        : !float.IsNaN(previous) && value < previous ? Green : Yellow;
+                }
+                sectorBars[i].style.backgroundColor = color;
+                sectorLabels[i].style.color = fromLast || float.IsNaN(value) ? Dim : Text;
             }
 
             bool invalid = timer.Running && timer.CurrentInvalid;
@@ -218,6 +265,8 @@ namespace HotLaps.UI
             return c;
         }
 
+        private static Color LedColor(int i) => i < 5 ? Green : i < 10 ? Red : HudStyle.Purple;
+
         // ---------- Armado de la interfaz ----------
 
         private void Build(VisualElement r)
@@ -227,242 +276,364 @@ namespace HotLaps.UI
             r.style.position = Position.Absolute;
             r.style.left = r.style.right = r.style.top = r.style.bottom = 0;
 
-            // Aviso de balance arriba al centro
-            balanceLabel = MakeLabel("", 44, Yellow, true);
+            // Aviso de balance arriba al centro, en una placa de color
+            balanceLabel = HudStyle.Label("", 30, Color.black, true);
             balanceLabel.style.position = Position.Absolute;
-            balanceLabel.style.top = 40;
-            balanceLabel.style.left = 0;
-            balanceLabel.style.right = 0;
-            balanceLabel.style.unityTextAlign = TextAnchor.MiddleCenter;
-            balanceLabel.style.unityTextOutlineWidth = 1f;
-            balanceLabel.style.unityTextOutlineColor = Color.black;
+            balanceLabel.style.top = 24;
+            balanceLabel.style.left = Length.Percent(50);
+            balanceLabel.style.translate = new Translate(Length.Percent(-50), 0);
+            balanceLabel.style.paddingLeft = balanceLabel.style.paddingRight = 22;
+            balanceLabel.style.paddingTop = balanceLabel.style.paddingBottom = 6;
+            balanceLabel.style.letterSpacing = 3f;
             r.Add(balanceLabel);
 
-            // Arriba a la izquierda: vuelta, tiempo, delta, mejor, última, sectores y aviso de vuelta inválida
-            lapPanel = MakePanel();
+            BuildTimingTower(r);
+            BuildDash(r);
+            BuildRightCluster(r);
+        }
+
+        /// <summary>Arriba a la izquierda: torre de tiempos como en la transmisión.</summary>
+        private void BuildTimingTower(VisualElement r)
+        {
+            lapPanel = new VisualElement { pickingMode = PickingMode.Ignore };
             lapPanel.style.position = Position.Absolute;
-            lapPanel.style.top = 20;
-            lapPanel.style.left = 20;
-            lapPanel.style.width = 330;
+            lapPanel.style.top = 24;
+            lapPanel.style.left = 24;
+            lapPanel.style.width = 380;
             r.Add(lapPanel);
-            lapNumberLabel = MakeLabel("", 20, Dim, true);
-            lapPanel.Add(lapNumberLabel);
-            var timeRow = new VisualElement { style = { flexDirection = FlexDirection.Row, alignItems = Align.FlexEnd, justifyContent = Justify.SpaceBetween } };
-            lapPanel.Add(timeRow);
-            lapTimeLabel = MakeLabel("", 40, Text, true);
-            timeRow.Add(lapTimeLabel);
-            deltaLabel = MakeLabel("", 26, Green, true, 0, 4);
-            timeRow.Add(deltaLabel);
-            bestLabel = MakeLabel("", 22, Text, false);
-            lapPanel.Add(bestLabel);
-            lastLabel = MakeLabel("", 22, Text, false);
-            lapPanel.Add(lastLabel);
-            var sectorRow = new VisualElement { style = { flexDirection = FlexDirection.Row, justifyContent = Justify.SpaceBetween, marginTop = 4 } };
-            lapPanel.Add(sectorRow);
+
+            lapPanel.Add(HudStyle.Header("", out lapNumberLabel));
+
+            VisualElement timeBox = HudStyle.Box(HudStyle.Panel, 14, 6);
+            timeBox.style.flexDirection = FlexDirection.Row;
+            timeBox.style.alignItems = Align.Center;
+            timeBox.style.justifyContent = Justify.SpaceBetween;
+            lapPanel.Add(timeBox);
+            lapTimeLabel = HudStyle.Label("", 46, Text, true);
+            timeBox.Add(lapTimeLabel);
+            deltaBox = HudStyle.Box(HudStyle.Strip, 10, 4);
+            deltaBox.style.minWidth = 112;
+            deltaBox.style.alignItems = Align.Center;
+            timeBox.Add(deltaBox);
+            deltaLabel = HudStyle.Label("", 26, Text, true);
+            deltaBox.Add(deltaLabel);
+
+            // Sectores: celda con barra de color arriba
+            VisualElement sectors = HudStyle.Row(Justify.SpaceBetween, Align.Stretch);
+            sectors.style.backgroundColor = HudStyle.PanelDark;
+            sectors.style.paddingLeft = sectors.style.paddingRight = 6;
+            sectors.style.paddingTop = sectors.style.paddingBottom = 6;
+            lapPanel.Add(sectors);
             for (int i = 0; i < 3; i++)
             {
-                sectorLabels[i] = MakeLabel("", 18, Dim, true);
-                sectorRow.Add(sectorLabels[i]);
+                VisualElement cell = HudStyle.Box(HudStyle.Strip, 8, 0);
+                cell.style.paddingBottom = 4;
+                cell.style.flexGrow = 1;
+                cell.style.flexBasis = 0;
+                cell.style.marginLeft = cell.style.marginRight = 3;
+                sectors.Add(cell);
+                sectorBars[i] = HudStyle.Box(HudStyle.Strip);
+                sectorBars[i].style.height = 5;
+                sectorBars[i].style.marginBottom = 4;
+                sectorBars[i].style.marginLeft = sectorBars[i].style.marginRight = -8;
+                cell.Add(sectorBars[i]);
+                VisualElement line = HudStyle.Row(Justify.SpaceBetween, Align.FlexEnd);
+                cell.Add(line);
+                line.Add(HudStyle.Caption($"S{i + 1}", 13));
+                sectorLabels[i] = HudStyle.Label("", 19, Dim, true);
+                line.Add(sectorLabels[i]);
             }
-            invalidLabel = MakeLabel("", 22, Color.white, true);
+
+            VisualElement refs = HudStyle.Box(HudStyle.Panel, 14, 6);
+            lapPanel.Add(refs);
+            refs.Add(RefRow("Mejor", out bestLabel, HudStyle.Purple));
+            refs.Add(RefRow("Última", out lastLabel, Dim));
+
+            invalidLabel = HudStyle.Label("", 18, Color.white, true);
             invalidLabel.style.backgroundColor = Red;
-            invalidLabel.style.marginTop = 6;
-            invalidLabel.style.paddingLeft = invalidLabel.style.paddingRight = 6;
+            invalidLabel.style.paddingLeft = invalidLabel.style.paddingRight = 14;
+            invalidLabel.style.paddingTop = invalidLabel.style.paddingBottom = 5;
+            invalidLabel.style.letterSpacing = 1f;
             invalidLabel.style.whiteSpace = WhiteSpace.Normal;
             lapPanel.Add(invalidLabel);
+        }
 
-            // Abajo al centro: velocidad, marcha, caja, rpm
-            VisualElement center = MakePanel();
-            center.style.position = Position.Absolute;
-            center.style.bottom = 20;
-            center.style.left = Length.Percent(50);
-            center.style.translate = new Translate(Length.Percent(-50), 0);
-            center.style.width = 460;
-            center.style.alignItems = Align.Center;
-            r.Add(center);
+        private static VisualElement RefRow(string caption, out Label value, Color mark)
+        {
+            VisualElement row = HudStyle.Row(Justify.SpaceBetween);
+            row.style.height = 28;
+            VisualElement left = HudStyle.Row();
+            var dot = HudStyle.Box(mark);
+            dot.style.width = 4;
+            dot.style.height = 16;
+            dot.style.marginRight = 8;
+            left.Add(dot);
+            left.Add(HudStyle.Caption(caption, 14));
+            row.Add(left);
+            value = HudStyle.Label("", 22, Text, true);
+            row.Add(value);
+            return row;
+        }
 
-            var topRow = new VisualElement { style = { flexDirection = FlexDirection.Row, alignItems = Align.FlexEnd } };
-            center.Add(topRow);
-            speedLabel = MakeLabel("0", 76, Text, true);
-            topRow.Add(speedLabel);
-            topRow.Add(MakeLabel("km/h", 22, Dim, false, 0, 14));
-            gearLabel = MakeLabel("1", 64, Yellow, true);
-            gearLabel.style.marginLeft = 34;
-            topRow.Add(gearLabel);
-            modeLabel = MakeLabel("AUTO", 20, Dim, true, 0, 14);
-            modeLabel.style.marginLeft = 10;
-            topRow.Add(modeLabel);
+        /// <summary>Abajo al centro: luces de cambio, velocidad, marcha, rpm, pedales y dirección.</summary>
+        private void BuildDash(VisualElement r)
+        {
+            var dash = new VisualElement { pickingMode = PickingMode.Ignore };
+            dash.style.position = Position.Absolute;
+            dash.style.bottom = 24;
+            dash.style.left = Length.Percent(50);
+            dash.style.translate = new Translate(Length.Percent(-50), 0);
+            dash.style.width = 600;
+            r.Add(dash);
 
-            var rpmBar = MakeBar(420, 22, out rpmFill, Green);
-            center.Add(rpmBar);
-            var marker = new VisualElement();
-            marker.style.position = Position.Absolute;
+            VisualElement ledRow = HudStyle.Row(Justify.Center);
+            ledRow.style.backgroundColor = HudStyle.PanelDark;
+            ledRow.style.paddingTop = ledRow.style.paddingBottom = 8;
+            dash.Add(ledRow);
+            for (int i = 0; i < LedCount; i++)
+            {
+                leds[i] = HudStyle.Box(LedOff);
+                leds[i].style.width = 30;
+                leds[i].style.height = 12;
+                leds[i].style.marginLeft = leds[i].style.marginRight = 3;
+                if (i == 5 || i == 10) leds[i].style.marginLeft = 9;
+                ledRow.Add(leds[i]);
+            }
+
+            VisualElement main = HudStyle.Row(Justify.SpaceBetween, Align.Stretch);
+            main.style.backgroundColor = HudStyle.Panel;
+            main.style.height = 128;
+            dash.Add(main);
+
+            VisualElement speedCol = Column(170);
+            main.Add(speedCol);
+            speedLabel = HudStyle.Label("0", 64, Text, true);
+            speedCol.Add(speedLabel);
+            speedCol.Add(HudStyle.Caption("km/h", 14));
+
+            VisualElement gearBox = Column(130);
+            gearBox.style.backgroundColor = HudStyle.PanelDark;
+            gearBox.style.borderBottomWidth = 5;
+            gearBox.style.borderBottomColor = HudStyle.Accent;
+            main.Add(gearBox);
+            gearLabel = HudStyle.Label("1", 104, Text, true);
+            gearBox.Add(gearLabel);
+
+            VisualElement rpmCol = Column(170);
+            main.Add(rpmCol);
+            rpmLabel = HudStyle.Label("850", 38, Text, true);
+            rpmCol.Add(rpmLabel);
+            rpmCol.Add(HudStyle.Caption("rpm", 14));
+            VisualElement tags = HudStyle.Row(Justify.Center);
+            tags.style.marginTop = 6;
+            rpmCol.Add(tags);
+            modeLabel = HudStyle.Caption("AUTO", 13, Text);
+            modeLabel.style.backgroundColor = HudStyle.Strip;
+            modeLabel.style.paddingLeft = modeLabel.style.paddingRight = 6;
+            tags.Add(modeLabel);
+            limiterLabel = HudStyle.Caption("CORTE", 13, Color.white);
+            limiterLabel.style.backgroundColor = Red;
+            limiterLabel.style.paddingLeft = limiterLabel.style.paddingRight = 6;
+            limiterLabel.style.marginLeft = 6;
+            tags.Add(limiterLabel);
+
+            // Pedales en barras verticales (acelerador verde, freno rojo)
+            VisualElement pedals = HudStyle.Row(Justify.Center, Align.FlexEnd);
+            pedals.style.width = 100;
+            pedals.style.paddingBottom = 10;
+            main.Add(pedals);
+            pedals.Add(Pedal("F", Red, out brakeFill));
+            pedals.Add(Pedal("A", Green, out throttleFill));
+
+            // Barra fina de rpm con la marca del cambio
+            var rpmBar = HudStyle.Box(HudStyle.Track);
+            rpmBar.style.height = 6;
+            rpmBar.style.overflow = Overflow.Hidden;
+            dash.Add(rpmBar);
+            rpmFill = HudStyle.Box(Text);
+            rpmFill.style.height = Length.Percent(100);
+            rpmBar.Add(rpmFill);
+            VisualElement marker = HudStyle.Fill(Red);
             marker.style.left = Length.Percent(ShiftLightRpm / CarSpecs.RedlineRpm * 100f);
-            marker.style.top = 0;
-            marker.style.bottom = 0;
+            marker.style.top = marker.style.bottom = 0;
             marker.style.width = 2;
-            marker.style.backgroundColor = Red;
             rpmBar.Add(marker);
 
-            var rpmRow = new VisualElement { style = { flexDirection = FlexDirection.Row, width = 420, justifyContent = Justify.SpaceBetween } };
-            center.Add(rpmRow);
-            rpmLabel = MakeLabel("850 rpm", 20, Text, false);
-            rpmRow.Add(rpmLabel);
-            limiterLabel = MakeLabel("CORTE", 20, Red, true);
-            rpmRow.Add(limiterLabel);
-
-            // Abajo a la izquierda: acelerador, freno y dirección
-            VisualElement left = MakePanel();
-            left.style.position = Position.Absolute;
-            left.style.bottom = 20;
-            left.style.left = 20;
-            left.style.width = 300;
-            r.Add(left);
-            left.Add(MakeLabel("Acelerador", 18, Dim, false));
-            left.Add(MakeBar(270, 20, out throttleFill, Green));
-            left.Add(MakeLabel("Freno", 18, Dim, false));
-            left.Add(MakeBar(270, 20, out brakeFill, Red));
-            left.Add(MakeLabel("Dirección", 18, Dim, false));
-            VisualElement steerBar = MakeBar(270, 20, out steerFill, Yellow);
-            var centerMark = new VisualElement();
-            centerMark.style.position = Position.Absolute;
+            // Dirección: barra que crece desde el centro
+            VisualElement steerRow = HudStyle.Row();
+            steerRow.style.backgroundColor = HudStyle.PanelDark;
+            steerRow.style.paddingLeft = steerRow.style.paddingRight = 12;
+            steerRow.style.height = 26;
+            dash.Add(steerRow);
+            steerRow.Add(HudStyle.Caption("Dirección", 12));
+            var steerBar = HudStyle.Box(HudStyle.Track);
+            steerBar.style.flexGrow = 1;
+            steerBar.style.height = 8;
+            steerBar.style.marginLeft = 12;
+            steerRow.Add(steerBar);
+            steerFill = HudStyle.Fill(Yellow);
+            steerFill.style.top = steerFill.style.bottom = 0;
+            steerBar.Add(steerFill);
+            VisualElement centerMark = HudStyle.Fill(Text);
             centerMark.style.left = Length.Percent(50);
-            centerMark.style.top = 0;
-            centerMark.style.bottom = 0;
+            centerMark.style.top = -3;
+            centerMark.style.bottom = -3;
             centerMark.style.width = 2;
-            centerMark.style.backgroundColor = Text;
             steerBar.Add(centerMark);
-            steerFill.style.position = Position.Absolute;
-            steerFill.style.top = 0;
-            steerFill.style.bottom = 0;
-            left.Add(steerBar);
+        }
 
-            // Abajo a la derecha: medidor de G y cubiertas vistas de arriba
-            var right = new VisualElement { style = { position = Position.Absolute, bottom = 20, right = 20, flexDirection = FlexDirection.Row, alignItems = Align.FlexEnd } };
+        private static VisualElement Column(float width)
+        {
+            var c = new VisualElement { pickingMode = PickingMode.Ignore };
+            c.style.width = width;
+            c.style.alignItems = Align.Center;
+            c.style.justifyContent = Justify.Center;
+            return c;
+        }
+
+        private static VisualElement Pedal(string caption, Color color, out VisualElement fill)
+        {
+            var col = new VisualElement { pickingMode = PickingMode.Ignore };
+            col.style.alignItems = Align.Center;
+            col.style.marginLeft = col.style.marginRight = 8;
+            var bar = HudStyle.Box(HudStyle.Track);
+            bar.style.width = 18;
+            bar.style.height = 86;
+            bar.style.justifyContent = Justify.FlexEnd;
+            bar.style.overflow = Overflow.Hidden;
+            col.Add(bar);
+            fill = HudStyle.Box(color);
+            fill.style.width = Length.Percent(100);
+            fill.style.height = 0;
+            bar.Add(fill);
+            Label l = HudStyle.Caption(caption, 13);
+            l.style.marginTop = 4;
+            col.Add(l);
+            return col;
+        }
+
+        /// <summary>Abajo a la derecha: medidor de G y cubiertas vistas de arriba.</summary>
+        private void BuildRightCluster(VisualElement r)
+        {
+            VisualElement right = HudStyle.Row(Justify.FlexEnd, Align.FlexEnd);
+            right.style.position = Position.Absolute;
+            right.style.bottom = 24;
+            right.style.right = 24;
             r.Add(right);
 
-            VisualElement gPanel = MakePanel();
-            gPanel.style.marginRight = 12;
-            gPanel.style.alignItems = Align.Center;
+            var gPanel = new VisualElement { pickingMode = PickingMode.Ignore };
+            gPanel.style.width = 200;
+            gPanel.style.marginRight = 8;
             right.Add(gPanel);
-            gPanel.Add(MakeLabel("G", 18, Dim, true));
-            var circle = new VisualElement();
-            circle.style.width = circle.style.height = 150;
-            SetRadius(circle, 75);
-            SetBorder(circle, 2, Dim);
-            circle.style.marginTop = circle.style.marginBottom = 6;
-            gPanel.Add(circle);
-            var half = new VisualElement();
+            gPanel.Add(HudStyle.Header("Fuerza G", out _));
+            VisualElement gBody = HudStyle.Box(HudStyle.Panel, 12, 10);
+            gBody.style.alignItems = Align.Center;
+            gBody.style.justifyContent = Justify.SpaceBetween;
+            gBody.style.height = 242;   // misma altura que el panel de cubiertas
+            gPanel.Add(gBody);
+            gCircle = new VisualElement { pickingMode = PickingMode.Ignore };
+            gCircle.style.width = gCircle.style.height = 150;
+            HudStyle.Radius(gCircle, 75);
+            HudStyle.Border(gCircle, 2, Dim);
+            gCircle.style.backgroundColor = HudStyle.PanelDark;
+            gBody.Add(gCircle);
+            var half = new VisualElement { pickingMode = PickingMode.Ignore };
             half.style.position = Position.Absolute;
             half.style.left = half.style.top = Length.Percent(25);
             half.style.width = half.style.height = Length.Percent(50);
-            SetRadius(half, 38);
-            SetBorder(half, 1, new Color(0.5f, 0.5f, 0.5f));
-            circle.Add(half);
-            gDot = new VisualElement();
-            gDot.style.position = Position.Absolute;
-            gDot.style.width = gDot.style.height = 16;
-            gDot.style.translate = new Translate(-8, -8);
-            SetRadius(gDot, 8);
-            gDot.style.backgroundColor = Yellow;
-            circle.Add(gDot);
-            gLabel = MakeLabel("", 18, Text, false);
-            gPanel.Add(gLabel);
+            HudStyle.Radius(half, 38);
+            HudStyle.Border(half, 1, HudStyle.Track);
+            gCircle.Add(half);
+            VisualElement hLine = HudStyle.Fill(HudStyle.Track);
+            hLine.style.left = hLine.style.right = 0;
+            hLine.style.top = Length.Percent(50);
+            hLine.style.height = 1;
+            gCircle.Add(hLine);
+            VisualElement vLine = HudStyle.Fill(HudStyle.Track);
+            vLine.style.top = vLine.style.bottom = 0;
+            vLine.style.left = Length.Percent(50);
+            vLine.style.width = 1;
+            gCircle.Add(vLine);
+            for (int i = 0; i < TrailLength; i++)
+            {
+                trail[i] = Dot(6, Yellow);
+                gCircle.Add(trail[i]);
+            }
+            gDot = Dot(16, Yellow);
+            HudStyle.Border(gDot, 2, Color.black);
+            gCircle.Add(gDot);
+            VisualElement gValues = HudStyle.Row(Justify.SpaceBetween);
+            gValues.style.alignSelf = Align.Stretch;
+            gValues.style.marginTop = 4;
+            gBody.Add(gValues);
+            gValues.Add(GValue("Lat", out gLatLabel));
+            gValues.Add(GValue("Long", out gLongLabel));
 
-            VisualElement tires = MakePanel();
-            tires.style.alignItems = Align.Center;
+            var tires = new VisualElement { pickingMode = PickingMode.Ignore };
+            tires.style.width = 270;
             right.Add(tires);
-            tires.Add(MakeLabel("Cubiertas", 18, Dim, true));
-            var car = new VisualElement { style = { width = 270, height = 250, marginTop = 4 } };
-            tires.Add(car);
-            var body = new VisualElement();
+            tires.Add(HudStyle.Header("Cubiertas", out _));
+            VisualElement tireBody = HudStyle.Box(HudStyle.Panel, 12, 10);
+            tires.Add(tireBody);
+            var car = new VisualElement { pickingMode = PickingMode.Ignore };
+            car.style.height = 222;
+            tireBody.Add(car);
+            var body = new VisualElement { pickingMode = PickingMode.Ignore };
             body.style.position = Position.Absolute;
-            body.style.left = 95;
-            body.style.width = 80;
-            body.style.top = 10;
-            body.style.height = 230;
-            SetRadius(body, 20);
-            SetBorder(body, 2, Dim);
+            body.style.left = Length.Percent(50);
+            body.style.translate = new Translate(Length.Percent(-50), 0);
+            body.style.width = 46;
+            body.style.top = 8;
+            body.style.bottom = 8;
+            HudStyle.Radius(body, 16);
+            HudStyle.Border(body, 2, Dim);
             car.Add(body);
             for (int i = 0; i < 4; i++)
             {
                 bool front = i < 2, isLeft = i % 2 == 0;
-                var box = new VisualElement();
+                var box = new VisualElement { pickingMode = PickingMode.Ignore };
                 box.style.position = Position.Absolute;
-                box.style.width = 112;
-                box.style.height = 100;
-                box.style.top = front ? 0 : 150;
-                box.style.left = isLeft ? 0 : 158;
+                box.style.width = 92;
+                box.style.height = 102;
+                box.style.top = front ? 0 : 120;
+                if (isLeft) box.style.left = 0; else box.style.right = 0;
                 box.style.alignItems = Align.Center;
                 box.style.justifyContent = Justify.Center;
-                SetRadius(box, 8);
-                SetBorder(box, 2, Color.black);
+                HudStyle.Radius(box, 3);
                 car.Add(box);
                 wheelBoxes[i] = box;
-                box.Add(MakeLabel(WheelTitles[i], 16, Color.black, true));
-                wheelLoad[i] = MakeLabel("", 20, Color.black, true);
+                box.Add(HudStyle.Caption(WheelTitles[i], 13, new Color(0f, 0f, 0f, 0.7f)));
+                wheelLoad[i] = HudStyle.Label("", 23, Color.black, true);
                 box.Add(wheelLoad[i]);
-                wheelSlip[i] = MakeLabel("", 16, Color.black, false);
+                wheelSlip[i] = HudStyle.Label("", 15, Color.black, true);
                 box.Add(wheelSlip[i]);
-                wheelTag[i] = MakeLabel("", 18, Color.white, true);
-                wheelTag[i].style.backgroundColor = new Color(0f, 0f, 0f, 0.8f);
-                wheelTag[i].style.paddingLeft = wheelTag[i].style.paddingRight = 4;
+                wheelTag[i] = HudStyle.Caption("", 13, Color.white);
+                wheelTag[i].style.position = Position.Absolute;
+                wheelTag[i].style.bottom = 0;
+                wheelTag[i].style.left = wheelTag[i].style.right = 0;
+                wheelTag[i].style.unityTextAlign = TextAnchor.MiddleCenter;
+                wheelTag[i].style.backgroundColor = new Color(0f, 0f, 0f, 0.85f);
                 box.Add(wheelTag[i]);
             }
         }
 
-        private static VisualElement MakePanel()
+        private static VisualElement Dot(float size, Color color)
         {
-            var p = new VisualElement();
-            p.pickingMode = PickingMode.Ignore;
-            p.style.backgroundColor = Panel;
-            p.style.paddingLeft = p.style.paddingRight = 14;
-            p.style.paddingTop = p.style.paddingBottom = 10;
-            SetRadius(p, 10);
-            return p;
+            VisualElement d = HudStyle.Box(color);
+            d.style.position = Position.Absolute;
+            d.style.width = d.style.height = size;
+            d.style.translate = new Translate(-size / 2f, -size / 2f);
+            HudStyle.Radius(d, size / 2f);
+            return d;
         }
 
-        private static VisualElement MakeBar(float width, float height, out VisualElement fill, Color color)
+        private static VisualElement GValue(string caption, out Label value)
         {
-            var bar = new VisualElement();
-            bar.style.width = width;
-            bar.style.height = height;
-            bar.style.backgroundColor = new Color(0.2f, 0.2f, 0.2f);
-            bar.style.marginTop = 3;
-            bar.style.marginBottom = 6;
-            bar.style.overflow = Overflow.Hidden;
-            fill = new VisualElement();
-            fill.style.height = Length.Percent(100);
-            fill.style.width = 0;
-            fill.style.backgroundColor = color;
-            bar.Add(fill);
-            return bar;
-        }
-
-        private static Label MakeLabel(string text, int size, Color color, bool bold, float marginLeft = 0, float marginBottom = 0)
-        {
-            var l = new Label(text);
-            l.pickingMode = PickingMode.Ignore;
-            l.style.fontSize = size;
-            l.style.color = color;
-            l.style.unityFontStyleAndWeight = bold ? FontStyle.Bold : FontStyle.Normal;
-            l.style.marginLeft = marginLeft;
-            l.style.marginBottom = marginBottom;
-            l.style.paddingLeft = l.style.paddingRight = 2;
-            l.style.paddingTop = l.style.paddingBottom = 0;
-            return l;
-        }
-
-        private static void SetRadius(VisualElement e, float r)
-        {
-            e.style.borderTopLeftRadius = e.style.borderTopRightRadius = r;
-            e.style.borderBottomLeftRadius = e.style.borderBottomRightRadius = r;
-        }
-
-        private static void SetBorder(VisualElement e, float width, Color color)
-        {
-            e.style.borderLeftWidth = e.style.borderRightWidth = e.style.borderTopWidth = e.style.borderBottomWidth = width;
-            e.style.borderLeftColor = e.style.borderRightColor = e.style.borderTopColor = e.style.borderBottomColor = color;
+            var col = new VisualElement { pickingMode = PickingMode.Ignore };
+            col.Add(HudStyle.Caption(caption, 12));
+            value = HudStyle.Label("", 24, Text, true);
+            col.Add(value);
+            return col;
         }
     }
 }

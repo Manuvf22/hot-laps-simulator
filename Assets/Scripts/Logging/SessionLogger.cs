@@ -45,8 +45,17 @@ namespace HotLaps.Logging
             }
         }
 
-        private void OnEnable()
+        private bool subscribed;
+
+        private void OnEnable() => Subscribe();
+
+        // Unity no garantiza que el Awake de TrackSession (que crea el cronómetro) corra antes de este OnEnable:
+        // si todavía no había cronómetro, se engancha acá, cuando ya corrieron todos los Awake.
+        private void Start() => Subscribe();
+
+        private void Subscribe()
         {
+            if (subscribed) return;
             if (Car == null) Car = FindFirstObjectByType<CarController>();
             if (Session == null) Session = FindFirstObjectByType<TrackSession>();
             if (Car != null && committed == null) committed = Car.Setup.Clone();
@@ -54,11 +63,13 @@ namespace HotLaps.Logging
             Session.Stepped += OnStepped;
             Session.Timer.LapStarted += OnLapStarted;
             Session.Timer.LapCompleted += OnLapCompleted;
+            subscribed = true;
         }
 
         private void OnDisable()
         {
-            if (Session == null || Session.Timer == null) return;
+            if (!subscribed) return;
+            subscribed = false;
             Session.Stepped -= OnStepped;
             Session.Timer.LapStarted -= OnLapStarted;
             Session.Timer.LapCompleted -= OnLapCompleted;

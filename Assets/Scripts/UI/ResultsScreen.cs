@@ -19,14 +19,11 @@ namespace HotLaps.UI
         public float AutoCloseSeconds = 8f;
         public int MaxChangeLines = 8;
 
-        private static readonly Color PanelColor = new Color(0f, 0f, 0f, 0.85f);
-        private static readonly Color SessionColor = new Color(0.05f, 0.05f, 0.06f, 0.97f);
-        private static readonly Color Text = Color.white;
-        private static readonly Color Dim = new Color(0.75f, 0.75f, 0.75f);
-        private static readonly Color Accent = new Color(1f, 0.85f, 0.1f);
-        private static readonly Color Faster = new Color(0.3f, 1f, 0.3f);
-        private static readonly Color Slower = new Color(1f, 0.35f, 0.3f);
-        private static readonly Color ButtonColor = new Color(0.22f, 0.22f, 0.22f);
+        private static readonly Color Text = HudStyle.Text;
+        private static readonly Color Dim = HudStyle.Dim;
+        private static readonly Color Best = HudStyle.Purple;
+        private static readonly Color Faster = HudStyle.Green;
+        private static readonly Color Slower = HudStyle.Red;
         private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
         private static readonly int[] TableWidths = { 50, 120, 90, 90, 90, 110, 70, 70, 110 };
 
@@ -39,6 +36,11 @@ namespace HotLaps.UI
         private VisualElement sessionPanel, lapsTable, sessionChanges, compareBox;
         private Label sessionSummary;
         private DropdownField lapA, lapB;
+        private VisualElement lapsView, telemetryView;
+        private Button lapsTab, telemetryTab;
+        private TelemetryChart speedChart, pedalChart, steerChart, gearChart, gLatChart, deltaChart;
+        private TelemetryChart[] charts;
+        private Label telemetryEmpty;
         private float closeAt = float.PositiveInfinity;
 
         private void OnEnable()
@@ -46,6 +48,7 @@ namespace HotLaps.UI
             if (Logger == null) Logger = FindFirstObjectByType<SessionLogger>();
             VisualElement root = GetComponent<UIDocument>().rootVisualElement;
             root.Clear();
+            HudStyle.ApplyFont(root);
             root.pickingMode = PickingMode.Ignore;
             root.style.position = Position.Absolute;
             root.style.left = root.style.right = root.style.top = root.style.bottom = 0;
@@ -99,7 +102,7 @@ namespace HotLaps.UI
             if (laps.Count == 0) { titleLabel.text = "Sin vueltas todavía"; return; }
 
             LapRecord last = laps[laps.Count - 1];
-            titleLabel.text = $"VUELTA {last.Number}  {SessionLog.FormatTime(last.Time)}";
+            titleLabel.text = $"VUELTA {last.Number}   {SessionLog.FormatTime(last.Time)}";
             if (!last.Valid) diffBox.Add(MakeLabel("Inválida: " + last.InvalidReason, 18, Slower, true));
 
             LapRecord previous = laps.Count > 1 ? laps[laps.Count - 2] : null;
@@ -120,7 +123,7 @@ namespace HotLaps.UI
                 changesBox.Add(MakeLabel("Sin cambios de setup", 18, Dim, false, "change-none"));
                 return;
             }
-            changesBox.Add(Section("Cambios"));
+            changesBox.Add(Section("Cambios de setup"));
             for (int i = 0; i < diff.Count && i < MaxChangeLines; i++)
             {
                 (ParamDef d, float a, float b) = diff[i];
@@ -135,24 +138,32 @@ namespace HotLaps.UI
             lapPanel = new VisualElement { name = "results" };
             lapPanel.pickingMode = PickingMode.Ignore;
             lapPanel.style.position = Position.Absolute;
-            lapPanel.style.right = 20;
-            lapPanel.style.top = 20;
+            lapPanel.style.right = 24;
+            lapPanel.style.top = 24;
             lapPanel.style.width = 460;
-            lapPanel.style.backgroundColor = PanelColor;
-            lapPanel.style.paddingLeft = lapPanel.style.paddingRight = 18;
-            lapPanel.style.paddingTop = lapPanel.style.paddingBottom = 14;
-            SetRadius(lapPanel, 12);
             root.Add(lapPanel);
 
-            titleLabel = MakeLabel("", 30, Accent, true, "results-title");
-            lapPanel.Add(titleLabel);
+            VisualElement header = HudStyle.Row();
+            header.style.backgroundColor = HudStyle.Strip;
+            header.style.height = 48;
+            lapPanel.Add(header);
+            VisualElement mark = HudStyle.Box(HudStyle.Accent);
+            mark.style.width = 8;
+            mark.style.height = Length.Percent(100);
+            mark.style.marginRight = 14;
+            header.Add(mark);
+            titleLabel = HudStyle.Label("", 28, Text, true, "results-title");
+            header.Add(titleLabel);
+
+            VisualElement body = HudStyle.Box(HudStyle.Panel, 18, 12);
+            lapPanel.Add(body);
             diffBox = new VisualElement { name = "results-diff", pickingMode = PickingMode.Ignore };
-            lapPanel.Add(diffBox);
+            body.Add(diffBox);
             changesBox = new VisualElement { name = "results-changes", pickingMode = PickingMode.Ignore };
-            lapPanel.Add(changesBox);
-            Label hint = MakeLabel("Enter cierra", 15, Dim, false);
-            hint.style.marginTop = 8;
-            lapPanel.Add(hint);
+            body.Add(changesBox);
+            Label hint = HudStyle.Caption("Enter cierra", 12);
+            hint.style.marginTop = 10;
+            body.Add(hint);
         }
 
         // ---------- Finalizar sesión ----------
@@ -162,6 +173,7 @@ namespace HotLaps.UI
             Close();
             IsSessionOpen = true;
             sessionPanel.style.display = DisplayStyle.Flex;
+            ShowTab(false);
             RefreshSession();
         }
 
@@ -190,7 +202,8 @@ namespace HotLaps.UI
                 VisualElement row = TableRow(false, "session-lap-" + r.Number, r.Number.ToString(Inv), SessionLog.FormatTime(r.Time),
                     Short(r.Sectors[0]), Short(r.Sectors[1]), Short(r.Sectors[2]), i > 0 ? FormatDelta(delta) : "",
                     (r.MaxSpeed * 3.6f).ToString("0", Inv), r.Valid ? "Sí" : "No", r.SetupId);
-                if (r == best) foreach (VisualElement c in row.Children()) c.style.color = Accent;
+                if (i % 2 == 1) row.style.backgroundColor = new Color(1f, 1f, 1f, 0.03f);
+                if (r == best) foreach (VisualElement c in row.Children()) c.style.color = Best;
                 else if (!r.Valid) foreach (VisualElement c in row.Children()) c.style.color = Dim;
                 else if (i > 0) row.ElementAt(5).style.color = delta < 0f ? Faster : Slower;
                 lapsTable.Add(row);
@@ -203,8 +216,8 @@ namespace HotLaps.UI
             {
                 SetupChange c = changes[i];
                 ParamDef d = CarSetup.Def(c.Param);
-                sessionChanges.Add(MakeLabel($"{c.Time:HH:mm:ss}  antes de la vuelta {c.Lap}   {d.Name}: " +
-                    $"{FormatValue(d, c.OldValue)} → {FormatValue(d, c.NewValue)}", 17, Text, false, "session-change-" + i));
+                sessionChanges.Add(MakeLabel($"{c.Time:HH:mm:ss}   antes de la vuelta {c.Lap}   {d.Name}: " +
+                    $"{FormatValue(d, c.OldValue)} → {FormatValue(d, c.NewValue)}", 18, Text, false, "session-change-" + i));
             }
             if (changes.Count == 0) sessionChanges.Add(MakeLabel("No se tocó el setup.", 18, Dim, false));
 
@@ -233,6 +246,7 @@ namespace HotLaps.UI
                 if (LapName(r) == lapA.value) a = r;
                 if (LapName(r) == lapB.value) b = r;
             }
+            RefreshTelemetry(a, b);
             if (a == null || b == null || a == b)
             {
                 compareBox.Add(MakeLabel("Elegí dos vueltas distintas.", 18, Dim, false));
@@ -246,49 +260,86 @@ namespace HotLaps.UI
             }
         }
 
+        private void ShowTab(bool telemetry)
+        {
+            lapsView.style.display = telemetry ? DisplayStyle.None : DisplayStyle.Flex;
+            telemetryView.style.display = telemetry ? DisplayStyle.Flex : DisplayStyle.None;
+            HudStyle.SetActive(lapsTab, !telemetry);
+            HudStyle.SetActive(telemetryTab, telemetry);
+        }
+
         private void BuildSessionPanel(VisualElement root)
         {
             sessionPanel = new VisualElement { name = "session" };
             sessionPanel.style.position = Position.Absolute;
-            sessionPanel.style.left = sessionPanel.style.right = 40;
-            sessionPanel.style.top = sessionPanel.style.bottom = 30;
-            sessionPanel.style.backgroundColor = SessionColor;
-            sessionPanel.style.paddingLeft = sessionPanel.style.paddingRight = 24;
-            sessionPanel.style.paddingTop = sessionPanel.style.paddingBottom = 18;
-            SetRadius(sessionPanel, 12);
+            sessionPanel.style.left = sessionPanel.style.right = 0;
+            sessionPanel.style.top = sessionPanel.style.bottom = 0;
+            sessionPanel.style.backgroundColor = new Color(0.03f, 0.03f, 0.04f, 1f);
+            sessionPanel.style.paddingLeft = sessionPanel.style.paddingRight = 36;
+            sessionPanel.style.paddingTop = sessionPanel.style.paddingBottom = 24;
             root.Add(sessionPanel);
 
+            // Encabezado: título con bloque de acento, resumen, pestañas y volver
             var header = new VisualElement();
             header.style.flexDirection = FlexDirection.Row;
             header.style.justifyContent = Justify.SpaceBetween;
             header.style.alignItems = Align.FlexStart;
             sessionPanel.Add(header);
+            VisualElement titleRow = HudStyle.Row(Justify.FlexStart, Align.Stretch);
+            header.Add(titleRow);
+            VisualElement mark = HudStyle.Box(HudStyle.Accent);
+            mark.style.width = 10;
+            mark.style.marginRight = 16;
+            titleRow.Add(mark);
             var titles = new VisualElement();
-            titles.Add(MakeLabel("RESULTADOS DE LA SESIÓN", 36, Accent, true));
+            titleRow.Add(titles);
+            Label title = HudStyle.Label("RESULTADOS DE LA SESIÓN", 38, Text, true);
+            title.style.letterSpacing = 2f;
+            titles.Add(title);
             sessionSummary = MakeLabel("", 18, Dim, false, "session-summary");
             sessionSummary.style.whiteSpace = WhiteSpace.Normal;
             titles.Add(sessionSummary);
-            header.Add(titles);
-            var back = new Button(CloseSession) { text = "VOLVER A BOXES", name = "session-back" };
-            back.style.fontSize = 22;
-            back.style.unityFontStyleAndWeight = FontStyle.Bold;
-            back.style.color = Text;
-            back.style.backgroundColor = ButtonColor;
-            back.style.height = 52;
-            back.style.paddingLeft = back.style.paddingRight = 18;
-            header.Add(back);
 
-            var body = new VisualElement();
-            body.style.flexDirection = FlexDirection.Row;
-            body.style.flexGrow = 1;
-            body.style.marginTop = 12;
-            sessionPanel.Add(body);
+            VisualElement actions = HudStyle.Row();
+            header.Add(actions);
+            lapsTab = HudStyle.FlatButton("Vueltas", () => ShowTab(false), "session-tab-laps");
+            telemetryTab = HudStyle.FlatButton("Telemetría", () => ShowTab(true), "session-tab-telemetry");
+            actions.Add(lapsTab);
+            actions.Add(telemetryTab);
+            Button back = HudStyle.FlatButton("Volver a boxes", CloseSession, "session-back");
+            back.style.backgroundColor = HudStyle.Accent;
+            back.style.borderBottomColor = HudStyle.Accent;
+            back.style.marginLeft = 24;
+            actions.Add(back);
+
+            // Selector de vueltas, compartido por las dos pestañas
+            VisualElement selector = HudStyle.Row();
+            selector.style.backgroundColor = HudStyle.Strip;
+            selector.style.marginTop = 16;
+            selector.style.paddingLeft = selector.style.paddingRight = 14;
+            selector.style.height = 46;
+            sessionPanel.Add(selector);
+            selector.Add(HudStyle.Caption("Comparar", 14, Text));
+            lapA = new DropdownField("A", new List<string>(), 0);
+            lapB = new DropdownField("B", new List<string>(), 0);
+            StyleDropdown(lapA, HudStyle.LapA);
+            StyleDropdown(lapB, HudStyle.LapB);
+            selector.Add(lapA);
+            selector.Add(lapB);
+            foreach (DropdownField f in new[] { lapA, lapB }) f.RegisterValueChangedCallback(_ => RefreshCompare());
+
+            // Pestaña Vueltas
+            lapsView = new VisualElement();
+            lapsView.style.flexDirection = FlexDirection.Row;
+            lapsView.style.flexGrow = 1;
+            lapsView.style.marginTop = 12;
+            sessionPanel.Add(lapsView);
 
             var left = new ScrollView(ScrollViewMode.Vertical);
             left.style.flexGrow = 1;
             left.style.marginRight = 24;
             StyleScroller(left);
-            body.Add(left);
+            lapsView.Add(left);
             left.Add(Section("Vueltas"));
             lapsTable = new VisualElement { name = "session-laps" };
             left.Add(lapsTable);
@@ -298,32 +349,156 @@ namespace HotLaps.UI
 
             var right = new VisualElement();
             right.style.width = 420;
-            body.Add(right);
-            right.Add(Section("Comparar (B − A cada 100 m)"));
-            lapA = new DropdownField("A", new List<string>(), 0);
-            lapB = new DropdownField("B", new List<string>(), 0);
-            foreach (DropdownField f in new[] { lapA, lapB })
-            {
-                f.style.fontSize = 18;
-                f.RegisterValueChangedCallback(_ => RefreshCompare());
-                right.Add(f);
-            }
+            right.style.backgroundColor = HudStyle.Panel;
+            right.style.paddingLeft = right.style.paddingRight = 14;
+            right.style.paddingBottom = 10;
+            lapsView.Add(right);
+            right.Add(Section("B − A cada 100 m"));
             var compareScroll = new ScrollView(ScrollViewMode.Vertical);
             compareScroll.style.flexGrow = 1;
-            compareScroll.style.marginTop = 8;
             StyleScroller(compareScroll);
             right.Add(compareScroll);
             compareBox = new VisualElement { name = "session-compare" };
             compareScroll.Add(compareBox);
+
+            // Pestaña Telemetría: canales apilados contra la distancia
+            telemetryView = new VisualElement { name = "session-telemetry" };
+            telemetryView.style.flexGrow = 1;
+            telemetryView.style.marginTop = 12;
+            sessionPanel.Add(telemetryView);
+            speedChart = new TelemetryChart("Velocidad", "chart-speed") { Unit = "km/h" };
+            pedalChart = new TelemetryChart("Pedales", "chart-pedals") { Unit = "%", YMin = -100, YMax = 100, GridLines = new[] { 0f } };
+            steerChart = new TelemetryChart("Volante (+ der.)", "chart-steer") { Unit = "%", YMin = -100, YMax = 100, GridLines = new[] { 0f } };
+            gearChart = new TelemetryChart("Marcha", "chart-gear") { Steps = true, YMin = 0, YMax = 5, GridLines = new[] { 1f, 2f, 3f, 4f } };
+            gLatChart = new TelemetryChart("G lateral", "chart-glat") { Unit = "g", Format = "0.00", YMin = -1.5f, YMax = 1.5f, GridLines = new[] { -1f, 0f, 1f } };
+            deltaChart = new TelemetryChart("Diferencia B − A", "chart-delta") { Unit = "s", Format = "+0.00;-0.00;0.00", GridLines = new[] { 0f } };
+            charts = new[] { speedChart, pedalChart, steerChart, gearChart, gLatChart, deltaChart };
+            speedChart.style.flexGrow = 1.6f;
+            foreach (TelemetryChart c in charts) telemetryView.Add(c);
+            telemetryEmpty = MakeLabel("Elegí dos vueltas con telemetría.", 20, Dim, false, "telemetry-empty");
+            telemetryView.Add(telemetryEmpty);
+            Label axis = HudStyle.Caption("Distancia desde la meta (m) · líneas verticales cada 500 m · mové el mouse para leer valores", 12);
+            axis.style.marginLeft = 150;
+            telemetryView.Add(axis);
+            telemetryView.RegisterCallback<PointerMoveEvent>(e =>
+            {
+                float d = speedChart.DistanceAt(speedChart.WorldToLocal(e.position).x);
+                foreach (TelemetryChart c in charts) c.SetCursor(d);
+            });
+            telemetryView.RegisterCallback<PointerLeaveEvent>(_ =>
+            {
+                foreach (TelemetryChart c in charts) c.SetCursor(float.NaN);
+            });
+        }
+
+        /// <summary>Carga las vueltas A y B en los gráficos. Diferencia: t_B(d) − t_A(d) en cada muestra de B.</summary>
+        private void RefreshTelemetry(LapRecord a, LapRecord b)
+        {
+            bool ok = a != null && b != null && a.Telemetry != null && b.Telemetry != null
+                && a.Telemetry.Length > 1 && b.Telemetry.Length > 1;
+            foreach (TelemetryChart c in charts) c.style.display = ok ? DisplayStyle.Flex : DisplayStyle.None;
+            telemetryEmpty.style.display = ok ? DisplayStyle.None : DisplayStyle.Flex;
+            if (!ok) return;
+
+            float length = Mathf.Max(a.LapLength, b.LapLength);
+            float maxSpeed = 0f;
+            foreach (LapRecord r in new[] { a, b })
+                foreach (TelemetrySample s in r.Telemetry) maxSpeed = Mathf.Max(maxSpeed, s.Speed * 3.6f);
+            speedChart.YMax = Mathf.Max(40f, Mathf.Ceil(maxSpeed / 20f) * 20f);
+            speedChart.GridLines = new[] { 50f, 100f, 150f };
+
+            var lapsAB = new[] { (a, "A", HudStyle.LapA), (b, "B", HudStyle.LapB) };
+            var speed = new List<TelemetryChart.Series>();
+            var pedals = new List<TelemetryChart.Series>();
+            var steer = new List<TelemetryChart.Series>();
+            var gear = new List<TelemetryChart.Series>();
+            var gLat = new List<TelemetryChart.Series>();
+            foreach ((LapRecord r, string n, Color color) in lapsAB)
+            {
+                TelemetrySample[] t = r.Telemetry;
+                speed.Add(Make(t, n, color, s => s.Speed * 3.6f));
+                pedals.Add(Make(t, n + " acel.", color, s => s.Throttle * 100f));
+                pedals.Add(Make(t, n + " freno", color, s => -s.Brake * 100f));
+                steer.Add(Make(t, n, color, s => s.Steer * 100f));
+                gear.Add(Make(t, n, color, s => s.Gear));
+                gLat.Add(Make(t, n, color, s => s.GLat));
+            }
+
+            var dx = new float[b.Telemetry.Length];
+            var dy = new float[b.Telemetry.Length];
+            float maxDelta = 0.5f;
+            for (int i = 0; i < dx.Length; i++)
+            {
+                TelemetrySample s = b.Telemetry[i];
+                dx[i] = s.Distance;
+                dy[i] = s.Time - TelemetryRecorder.TimeAtDistance(a.Telemetry, s.Distance, a.LapLength, a.Time);
+                maxDelta = Mathf.Max(maxDelta, Mathf.Abs(dy[i]));
+            }
+            deltaChart.YMax = Mathf.Ceil(maxDelta * 2f) / 2f;
+            deltaChart.YMin = -deltaChart.YMax;
+            var delta = new[] { new TelemetryChart.Series { X = dx, Y = dy, Color = HudStyle.LapB, Name = "B − A" } };
+
+            foreach (TelemetryChart c in charts) c.XMax = length;
+            speedChart.SetSeries(speed);
+            pedalChart.SetSeries(pedals);
+            steerChart.SetSeries(steer);
+            gearChart.SetSeries(gear);
+            gLatChart.SetSeries(gLat);
+            deltaChart.SetSeries(delta);
+        }
+
+        private static TelemetryChart.Series Make(TelemetrySample[] t, string name, Color color, System.Func<TelemetrySample, float> value)
+        {
+            var x = new float[t.Length];
+            var y = new float[t.Length];
+            for (int i = 0; i < t.Length; i++) { x[i] = t[i].Distance; y[i] = value(t[i]); }
+            return new TelemetryChart.Series { X = x, Y = y, Color = color, Name = name };
+        }
+
+        private static void StyleDropdown(DropdownField f, Color lapColor)
+        {
+            f.style.fontSize = 18;
+            f.style.marginLeft = 24;
+            f.style.minWidth = 340;
+            Label label = f.labelElement;
+            label.style.color = lapColor;
+            label.style.unityFontStyleAndWeight = FontStyle.Bold;
+            label.style.minWidth = 24;
+            label.style.width = 24;
+            VisualElement input = f.Q(className: "unity-base-popup-field__input");
+            if (input != null)
+            {
+                input.style.backgroundColor = HudStyle.PanelDark;
+                input.style.color = Text;
+                HudStyle.Border(input, 0, Color.clear);
+                input.style.borderBottomWidth = 3;
+                input.style.borderBottomColor = lapColor;
+                HudStyle.Radius(input, 0);
+                input.style.height = 36;
+                input.style.paddingTop = input.style.paddingBottom = 0;
+                input.style.paddingLeft = 10;
+            }
+            VisualElement text = f.Q(className: "unity-base-popup-field__text");
+            if (text != null)
+            {
+                text.style.fontSize = 18;
+                text.style.unityTextAlign = TextAnchor.MiddleLeft;
+                text.style.paddingTop = text.style.paddingBottom = 0;
+                text.style.marginTop = text.style.marginBottom = 0;
+                text.style.color = Text;
+            }
         }
 
         // ---------- Utilidades ----------
 
         private static Label Section(string text)
         {
-            Label l = MakeLabel(text.ToUpperInvariant(), 15, Dim, true);
-            l.style.marginTop = 12;
-            l.style.marginBottom = 4;
+            Label l = HudStyle.Caption(text, 14);
+            l.style.marginTop = 14;
+            l.style.marginBottom = 6;
+            l.style.paddingBottom = 4;
+            l.style.borderBottomWidth = 1;
+            l.style.borderBottomColor = HudStyle.Track;
             return l;
         }
 
@@ -342,10 +517,12 @@ namespace HotLaps.UI
         {
             var row = new VisualElement { name = name };
             row.style.flexDirection = FlexDirection.Row;
-            row.style.paddingTop = row.style.paddingBottom = 2;
+            row.style.paddingTop = row.style.paddingBottom = 3;
+            row.style.paddingLeft = 6;
+            if (header) row.style.backgroundColor = HudStyle.Strip;
             for (int i = 0; i < cells.Length; i++)
             {
-                Label l = MakeLabel(cells[i], 19, header ? Dim : Text, header);
+                Label l = header ? HudStyle.Caption(cells[i], 14) : MakeLabel(cells[i], 20, Text, i == 1);
                 l.style.width = TableWidths[i];
                 row.Add(l);
             }

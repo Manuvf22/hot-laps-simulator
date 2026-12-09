@@ -13,6 +13,7 @@
 - [x] Fase 7d: Patentes, parrilla y faros rebatibles (pedido de Manu)
 - [ ] Fase 8: Volante Moza R5 (solo con la 6 terminada y el volante a mano)
 - [ ] Fase 9: Extras (solo si sobra tiempo)
+- [x] Fase 9a: Gráficos de telemetría y HUD estilo transmisión (pedido de Manu)
 
 ---
 
@@ -137,6 +138,14 @@ Leer: R4, R9. En dos pasos, con un commit cada uno:
 
 ## FASE 9: Extras
 De a uno y solo si Manu lo pide: auto fantasma, sonido de motor, gráficos de telemetría, desnivel, temperatura de neumáticos, Laguna Seca.
+
+## FASE 9a: Gráficos de telemetría y HUD estilo transmisión
+Leer: R6, R7.
+
+- **Telemetría:** `LapRecord` guarda las muestras de 20 Hz de la vuelta. En Finalizar sesión, pestaña Telemetría: las vueltas A y B del comparador superpuestas contra la distancia (m), en gráficos apilados: velocidad (km/h), acelerador y freno (%), volante, marcha, G lateral y diferencia acumulada B − A (s). Una línea vertical sigue al mouse y muestra los valores de ambas vueltas en ese punto. Se dibuja con `Painter2D` de UI Toolkit.
+- **Estilo (HUD y resultados):** referencia de transmisión de F1 y Automobilista 2. Paneles planos casi negros sin esquinas redondeadas, franja de color de acento, títulos chicos en mayúsculas, fuente Bahnschrift (se carga de Windows; si no está, la de Unity). Luces de cambio en LED arriba de la marcha, marcha grande al centro con velocidad y rpm, pedales en barras verticales. Sectores con colores de transmisión: violeta el mejor de la sesión, verde mejor que la vuelta anterior, amarillo más lento. Mismos datos que R6, legible en proyector.
+
+**Listo cuando:** el HUD nuevo muestra todo lo de R6, la pestaña Telemetría dibuja dos vueltas reales del test de circuito y los tests siguen pasando.
 
 ---
 

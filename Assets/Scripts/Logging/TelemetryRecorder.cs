@@ -73,7 +73,11 @@ namespace HotLaps.Logging
         /// t = t0 + (t1 − t0)·(d − d0)/(d1 − d0). Antes de la primera muestra se usa (0 m, 0 s) y después de
         /// la última, (largo de la vuelta, tiempo final).
         /// </summary>
-        public float TimeAtDistance(float d, float lapLength, float lapTime)
+        public float TimeAtDistance(float d, float lapLength, float lapTime) =>
+            TimeAtDistance(samples, d, lapLength, lapTime);
+
+        /// <summary>Igual que la versión de instancia, sobre las muestras guardadas de una vuelta.</summary>
+        public static float TimeAtDistance(IReadOnlyList<TelemetrySample> samples, float d, float lapLength, float lapTime)
         {
             float d0 = 0f, t0 = 0f;
             foreach (TelemetrySample s in samples)

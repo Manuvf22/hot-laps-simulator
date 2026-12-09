@@ -26,6 +26,8 @@ namespace HotLaps.Logging
         public string SetupId;
         public CarSetup Setup;          // copia del setup vigente al cruzar meta
         public float[] Checkpoints;     // tiempo de vuelta cada CheckpointStep m (el último es la meta)
+        public float LapLength;         // m
+        public TelemetrySample[] Telemetry;   // muestras de 20 Hz de la vuelta, para los gráficos
     }
 
     /// <summary>
@@ -109,7 +111,9 @@ namespace HotLaps.Logging
                 InvalidReason = lap.InvalidReason,
                 SetupId = SetupIdFor(setup),
                 Setup = setup.Clone(),
-                Checkpoints = telemetry.Checkpoints(lapLength, lap.Time, CheckpointStep)
+                Checkpoints = telemetry.Checkpoints(lapLength, lap.Time, CheckpointStep),
+                LapLength = lapLength,
+                Telemetry = new List<TelemetrySample>(telemetry.Samples).ToArray()
             };
             laps.Add(record);
             File.AppendAllText(LapsFile, LapLine(record) + "\n");
