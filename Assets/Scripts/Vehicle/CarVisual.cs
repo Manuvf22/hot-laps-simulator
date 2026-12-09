@@ -13,15 +13,29 @@ namespace HotLaps.Vehicle
         public Transform Body;
         public Transform SteeringWheel;
         public Transform WheelFL, WheelFR, WheelRL, WheelRR;
+        public Transform PopUpLeft, PopUpRight;
+        public float PopUpOpenAngle = 25f;   // grados que sube la tapa del faro sobre su bisagra
+        public float PopUpTime = 0.5f;       // s para abrir o cerrar
+
+        /// <summary>0 = tapas cerradas, 1 = abiertas.</summary>
+        public float PopUpOpen { get; private set; }
+
+        /// <summary>Faros arriba (o un modelo sin tapas): recién ahí se prenden las luces.</summary>
+        public bool PopUpsUp => (PopUpLeft == null && PopUpRight == null) || PopUpOpen >= 0.99f;
 
         private Quaternion steeringWheelRest = Quaternion.identity;
         private Vector3 steeringAxis = Vector3.forward;
         private readonly Quaternion[] wheelRest = new Quaternion[4];
+        private Quaternion popUpLeftRest = Quaternion.identity, popUpRightRest = Quaternion.identity;
+        private CarLights lights;
 
         private void Awake()
         {
             if (Car == null) Car = GetComponent<CarController>();
             if (WheelFL == null) AutoAssign();
+            lights = GetComponent<CarLights>();
+            if (PopUpLeft != null) popUpLeftRest = PopUpLeft.localRotation;
+            if (PopUpRight != null) popUpRightRest = PopUpRight.localRotation;
 
             // El FBX trae los nodos girados (Max usa Z arriba): se guarda la pose de reposo
             // y el giro y la dirección se aplican encima.
@@ -53,6 +67,8 @@ namespace HotLaps.Vehicle
             WheelFR = FindPart("Wheel_FR");
             WheelRL = FindPart("Wheel_RL");
             WheelRR = FindPart("Wheel_RR");
+            PopUpLeft = FindPart("PopUp_L");
+            PopUpRight = FindPart("PopUp_R");
         }
 
         private Transform FindPart(string partName)
@@ -64,6 +80,7 @@ namespace HotLaps.Vehicle
 
         private void LateUpdate()
         {
+            UpdatePopUps();
             if (Car == null || Car.Wheels[0] == null) return;
 
             Transform[] parts = { WheelFL, WheelFR, WheelRL, WheelRR };
@@ -84,6 +101,16 @@ namespace HotLaps.Vehicle
                 float wheelDegrees = steerDegrees * SteeringFeel.SteeringRatio(Car.WheelSettings.totalDegrees);
                 SteeringWheel.localRotation = steeringWheelRest * Quaternion.AngleAxis(-wheelDegrees, steeringAxis);
             }
+        }
+
+        /// <summary>Las tapas giran sobre la bisagra (eje X del auto); negativo levanta el frente.</summary>
+        private void UpdatePopUps()
+        {
+            bool wantOpen = lights != null && lights.HeadlightsOn;
+            PopUpOpen = Mathf.MoveTowards(PopUpOpen, wantOpen ? 1f : 0f, Time.deltaTime / PopUpTime);
+            float angle = -PopUpOpenAngle * Mathf.SmoothStep(0f, 1f, PopUpOpen);
+            if (PopUpLeft != null) PopUpLeft.localRotation = Quaternion.Euler(angle, 0f, 0f) * popUpLeftRest;
+            if (PopUpRight != null) PopUpRight.localRotation = Quaternion.Euler(angle, 0f, 0f) * popUpRightRest;
         }
 
         /// <summary>Modelo provisorio con primitivas, con los mismos nombres y pivotes que pide R8.</summary>

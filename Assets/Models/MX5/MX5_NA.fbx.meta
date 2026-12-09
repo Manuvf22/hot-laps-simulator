@@ -57,6 +57,11 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: MX5_Plate
+    second: {fileID: 2100000, guid: 61ca5563f4d80ad45b2d636842b57e8c, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: MX5_Rim
     second: {fileID: 2100000, guid: d63d900e4501dd1409d67ae87b2dd5f1, type: 2}
   - first:

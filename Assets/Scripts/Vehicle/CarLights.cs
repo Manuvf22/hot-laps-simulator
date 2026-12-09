@@ -23,15 +23,17 @@ namespace HotLaps.Vehicle
         private readonly List<(Renderer renderer, int index)> rearLenses = new List<(Renderer, int)>();
         private readonly List<(Renderer renderer, int index)> frontLenses = new List<(Renderer, int)>();
         private MaterialPropertyBlock block;
+        private CarVisual visual;
 
         private void Awake()
         {
             if (Car == null) Car = GetComponent<CarController>();
             block = new MaterialPropertyBlock();
+            visual = GetComponent<CarVisual>();
 
-            // Posiciones medidas sobre el modelo de R8, en el espacio del auto (m)
-            headLeft = CreateLight("Headlight_L", LightType.Spot, new Vector3(-0.50f, 0.62f, 1.90f), Color.white);
-            headRight = CreateLight("Headlight_R", LightType.Spot, new Vector3(0.50f, 0.62f, 1.90f), Color.white);
+            // Posiciones medidas sobre el modelo de R8, en el espacio del auto (m): lente con las tapas arriba
+            headLeft = CreateLight("Headlight_L", LightType.Spot, new Vector3(-0.51f, 0.70f, 1.70f), Color.white);
+            headRight = CreateLight("Headlight_R", LightType.Spot, new Vector3(0.51f, 0.70f, 1.70f), Color.white);
             brakeLight = CreateLight("BrakeLight", LightType.Point, new Vector3(0f, 0.58f, -2.05f), new Color(1f, 0.05f, 0.02f));
 
             foreach (Renderer r in GetComponentsInChildren<Renderer>(true))
@@ -68,7 +70,9 @@ namespace HotLaps.Vehicle
             if (Car.Input != null && Car.Input.ConsumeHeadlightToggle()) HeadlightsOn = !HeadlightsOn;
             bool braking = Car.BrakePedal > BrakeThreshold;
 
-            headLeft.enabled = headRight.enabled = HeadlightsOn;
+            // Con faros rebatibles, la luz sale recién cuando las tapas terminaron de subir
+            bool beams = HeadlightsOn && (visual == null || visual.PopUpsUp);
+            headLeft.enabled = headRight.enabled = beams;
             headLeft.intensity = headRight.intensity = HeadlightIntensity;
             headLeft.range = headRight.range = HeadlightRange;
             headLeft.spotAngle = headRight.spotAngle = 55f;
@@ -78,7 +82,7 @@ namespace HotLaps.Vehicle
 
             Color rear = braking ? BrakeEmission : HeadlightsOn ? TailEmission : Color.black;
             SetEmission(rearLenses, rear);
-            SetEmission(frontLenses, HeadlightsOn ? HeadEmission : Color.black);
+            SetEmission(frontLenses, beams ? HeadEmission : Color.black);
         }
 
         private void SetEmission(List<(Renderer renderer, int index)> lenses, Color emission)
