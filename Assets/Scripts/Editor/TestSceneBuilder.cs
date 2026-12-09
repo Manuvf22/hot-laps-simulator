@@ -169,6 +169,17 @@ namespace HotLaps.EditorTools
             SetupPanel panel = panelGo.AddComponent<SetupPanel>();
             panel.Car = car;
             panel.Pits = pits;
+            AddPause(car);
+        }
+
+        /// <summary>Menú de pausa (Fase 9c), encima de todo.</summary>
+        internal static void AddPause(CarController car)
+        {
+            var pauseGo = new GameObject("Pause");
+            var doc = pauseGo.AddComponent<UIDocument>();
+            doc.panelSettings = GetPanelSettings();
+            doc.sortingOrder = 5;
+            pauseGo.AddComponent<PauseMenu>().Car = car;
         }
 
         internal static PanelSettings GetPanelSettings()

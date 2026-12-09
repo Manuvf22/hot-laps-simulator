@@ -25,13 +25,16 @@ namespace HotLaps.UI
             if (kb == null) return;
             if (kb.f1Key.wasPressedThisFrame) Load(CircuitScene);
             else if (kb.f2Key.wasPressedThisFrame) Load(ValidationScene);
-            else if (kb.escapeKey.wasPressedThisFrame) Load(MenuScene);
+            // Esc: en las escenas con pausa la maneja PauseMenu; en el menú no hace nada
+            else if (kb.escapeKey.wasPressedThisFrame && FindFirstObjectByType<PauseMenu>() == null
+                     && FindFirstObjectByType<MenuScreen>() == null) Load(MenuScene);
         }
 
         public static void Load(string scene)
         {
             if (SceneManager.GetActiveScene().name == scene || !Application.CanStreamedLevelBeLoaded(scene)) return;
             Time.timeScale = 1f;
+            AudioListener.pause = false;
             SceneManager.LoadScene(scene);
         }
     }

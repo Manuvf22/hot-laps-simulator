@@ -1,0 +1,150 @@
+using HotLaps.Track;
+using HotLaps.Vehicle;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.UIElements;
+
+namespace HotLaps.UI
+{
+    /// <summary>
+    /// Pausa (Fase 9c): Esc congela el juego (Time.timeScale = 0) y muestra Reanudar, Reiniciar vuelta, Boxes,
+    /// Fantasma y Menú principal. Los botones que no aplican a la escena (sin boxes o sin fantasma) no aparecen.
+    /// </summary>
+    [RequireComponent(typeof(UIDocument))]
+    public sealed class PauseMenu : MonoBehaviour
+    {
+        public CarController Car;
+
+        public bool Paused { get; private set; }
+
+        private VisualElement overlay;
+        private Button ghostButton;
+        private Pits pits;
+        private GhostCar ghost;
+        private float previousTimeScale = 1f;
+
+        private void OnEnable()
+        {
+            if (Car == null) Car = FindFirstObjectByType<CarController>();
+            pits = FindFirstObjectByType<Pits>();
+            ghost = FindFirstObjectByType<GhostCar>();
+            Build(GetComponent<UIDocument>().rootVisualElement);
+        }
+
+        private void OnDisable()
+        {
+            if (Paused) Resume();
+        }
+
+        private void Build(VisualElement root)
+        {
+            root.Clear();
+            HudStyle.ApplyFont(root);
+            root.style.position = Position.Absolute;
+            root.style.left = root.style.right = root.style.top = root.style.bottom = 0;
+            root.pickingMode = PickingMode.Ignore;
+
+            overlay = new VisualElement { name = "pause-overlay" };
+            overlay.style.position = Position.Absolute;
+            overlay.style.left = overlay.style.right = overlay.style.top = overlay.style.bottom = 0;
+            overlay.style.backgroundColor = new Color(0f, 0f, 0f, 0.55f);
+            overlay.style.alignItems = Align.Center;
+            overlay.style.justifyContent = Justify.Center;
+            overlay.style.display = DisplayStyle.None;
+            root.Add(overlay);
+
+            var panel = new VisualElement();
+            panel.style.width = 460;
+            overlay.Add(panel);
+            VisualElement header = HudStyle.Header("Pausa", out _);
+            panel.Add(header);
+            VisualElement body = HudStyle.Box(HudStyle.Panel, 18, 16);
+            panel.Add(body);
+
+            body.Add(Item("Reanudar", Resume, "pause-resume", true));
+            if (pits != null)
+            {
+                body.Add(Item("Reiniciar vuelta", RestartLap, "pause-restart", false));
+                body.Add(Item("Boxes", GoToPits, "pause-pits", false));
+            }
+            if (ghost != null)
+            {
+                ghostButton = Item("", ToggleGhost, "pause-ghost", false);
+                body.Add(ghostButton);
+            }
+            body.Add(Item("Menú principal", () => SceneSwitcher.Load(SceneSwitcher.MenuScene), "pause-menu", false));
+            Label hint = HudStyle.Caption("Esc reanuda · G fantasma", 12);
+            hint.style.marginTop = 8;
+            body.Add(hint);
+        }
+
+        private static Button Item(string text, System.Action onClick, string name, bool primary)
+        {
+            Button b = HudStyle.FlatButton(text, onClick, name);
+            b.style.marginLeft = b.style.marginRight = 0;
+            b.style.marginBottom = 8;
+            b.style.height = 52;
+            b.style.fontSize = 22;
+            if (primary)
+            {
+                b.style.backgroundColor = HudStyle.Accent;
+                b.style.borderBottomColor = HudStyle.Accent;
+            }
+            return b;
+        }
+
+        private void Update()
+        {
+            Keyboard kb = Keyboard.current;
+            bool key = kb != null && kb.escapeKey.wasPressedThisFrame;
+            if (!key) return;
+            if (Paused) Resume(); else Pause();
+        }
+
+        public void Pause()
+        {
+            if (Paused) return;
+            Paused = true;
+            previousTimeScale = Time.timeScale > 0f ? Time.timeScale : 1f;
+            Time.timeScale = 0f;
+            AudioListener.pause = true;
+            RefreshGhostLabel();
+            overlay.style.display = DisplayStyle.Flex;
+        }
+
+        public void Resume()
+        {
+            if (!Paused) return;
+            Paused = false;
+            Time.timeScale = previousTimeScale;
+            AudioListener.pause = false;
+            if (Car != null && Car.Input != null) Car.Input.Consume();   // lo que se tocó en pausa no cuenta
+            overlay.style.display = DisplayStyle.None;
+        }
+
+        /// <summary>Vuelve a la salida y suelta el auto: la próxima pasada por meta abre una vuelta nueva.</summary>
+        private void RestartLap()
+        {
+            Resume();
+            pits.Enter();
+            pits.Exit();
+        }
+
+        private void GoToPits()
+        {
+            Resume();
+            pits.Enter();
+        }
+
+        private void ToggleGhost()
+        {
+            ghost.Visible = !ghost.Visible;
+            RefreshGhostLabel();
+        }
+
+        private void RefreshGhostLabel()
+        {
+            if (ghostButton != null) ghostButton.text = ghost.Visible ? "FANTASMA: SÍ" : "FANTASMA: NO";
+        }
+    }
+}

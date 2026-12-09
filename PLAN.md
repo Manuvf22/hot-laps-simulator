@@ -15,6 +15,7 @@
 - [ ] Fase 9: Extras (solo si sobra tiempo)
 - [x] Fase 9a: Gráficos de telemetría y HUD estilo transmisión (pedido de Manu)
 - [x] Fase 9b: Interfaz completa y extras de manejo (pedido de Manu)
+- [x] Fase 9c: Vuelta fantasma, sonido de motor y pausa (pedido de Manu)
 
 ---
 
@@ -160,6 +161,15 @@ Leer: R4, R6. Mismo estilo de la 9a.
 - **Cockpit:** las agujas de velocímetro y cuentavueltas del modelo se mueven con la velocidad y las rpm (agujas creadas en Unity sobre los relojes del modelo) y el tablero se ilumina con los faros. Campo de visión propio de la cámara de cockpit.
 
 **Listo cuando:** todo lo anterior se ve en Play y los tests siguen pasando.
+
+## FASE 9c: Vuelta fantasma, sonido de motor y pausa
+Leer: R4, R5.
+
+- **Fantasma:** se graba la pose del auto a 20 Hz en cada vuelta; la mejor vuelta válida se repite como un auto translúcido según el tiempo de la vuelta en curso (interpolando entre muestras). G lo prende y apaga.
+- **Motor:** sonido sintetizado en tiempo real, sin archivos de audio: frecuencia de encendido f = rpm/60 · cilindros/2 (4 cilindros, 4 tiempos) con armónicos, volumen y aspereza según acelerador; se nota el corte. Se silencia en pausa.
+- **Pausa:** en las escenas de manejo Esc abre la pausa (el juego se congela): Reanudar, Reiniciar vuelta, Boxes, Fantasma SÍ/NO, Menú principal. En el menú inicial Esc no hace nada.
+
+**Listo cuando:** el fantasma sigue la mejor vuelta de un manejo automático, el motor suena con las rpm, la pausa congela y reanuda, y los tests siguen pasando.
 
 ---
 

@@ -90,6 +90,7 @@ namespace HotLaps.EditorTools
             doc.panelSettings = TestSceneBuilder.GetPanelSettings();
             doc.sortingOrder = 1;
             runGo.AddComponent<ValidationScreen>().Run = run;
+            TestSceneBuilder.AddPause(car);
 
             EditorSceneManager.SaveScene(scene, ScenePath);
             Debug.Log($"Escena de validación guardada en {ScenePath}");

@@ -66,6 +66,9 @@ namespace HotLaps.EditorTools
             SessionLogger logger = sessionGo.AddComponent<SessionLogger>();
             logger.Car = car;
             logger.Session = session;
+            GhostCar ghost = sessionGo.AddComponent<GhostCar>();
+            ghost.Car = car;
+            ghost.Session = session;
 
             var camGo = new GameObject("Main Camera") { tag = "MainCamera" };
             var cam = camGo.AddComponent<Camera>();
