@@ -1,0 +1,200 @@
+using System.Collections.Generic;
+using HotLaps.Vehicle;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.UIElements;
+
+namespace HotLaps.Track
+{
+    /// <summary>
+    /// Repetición de la última vuelta (Fase 9e). Congela el juego (timeScale 0), oculta el auto real y mueve una copia
+    /// con la grabación de 20 Hz del fantasma. La cámara salta a la cámara de TV más cercana y ajusta el zoom
+    /// para que el auto ocupe lo mismo a cualquier distancia: fov = 2·atan(tamaño / distancia).
+    /// </summary>
+    [RequireComponent(typeof(UIDocument))]
+    public sealed class LapReplay : MonoBehaviour
+    {
+        public const float CameraSpacing = 150f;   // m entre cámaras de TV
+        public const float CameraOffset = 24f;     // m al costado de la línea central
+        public const float CameraHeight = 6f;      // m
+        public const float FramedSize = 7f;        // m que tiene que ocupar el cuadro
+
+        public static bool Active { get; private set; }
+        /// <summary>Cuadro en que terminó: ese Esc no abre la pausa.</summary>
+        public static int StopFrame { get; private set; } = -1;
+
+        public CarController Car;
+        public GhostCar Ghost;
+        public TrackSession Session;
+
+        private readonly List<Vector3> cameras = new List<Vector3>();
+        private Transform copy;
+        private GhostLap lap;
+        private float time;
+        private float previousTimeScale = 1f;
+        private float previousFov;
+        private Vector3 previousCamPos;
+        private Quaternion previousCamRot;
+        private Behaviour rig;
+        private readonly List<Renderer> hidden = new List<Renderer>();
+        private readonly List<UIDocument> hiddenUi = new List<UIDocument>();
+        private VisualElement overlay;
+        private Label clock;
+
+        public bool CanPlay => Ghost != null && Ghost.Last != null && Ghost.Last.Duration > 1f;
+
+        private void OnEnable()
+        {
+            if (Car == null) Car = FindFirstObjectByType<CarController>();
+            if (Ghost == null) Ghost = FindFirstObjectByType<GhostCar>();
+            if (Session == null) Session = FindFirstObjectByType<TrackSession>();
+            BuildUi(GetComponent<UIDocument>().rootVisualElement);
+        }
+
+        private void OnDisable()
+        {
+            if (Active) Stop();
+        }
+
+        private void BuildUi(VisualElement root)
+        {
+            root.Clear();
+            HotLaps.UI.HudStyle.ApplyFont(root);
+            root.pickingMode = PickingMode.Ignore;
+            root.style.position = Position.Absolute;
+            root.style.left = root.style.right = root.style.top = root.style.bottom = 0;
+            overlay = new VisualElement { pickingMode = PickingMode.Ignore };
+            overlay.style.position = Position.Absolute;
+            overlay.style.left = 24;
+            overlay.style.top = 24;
+            overlay.style.flexDirection = FlexDirection.Row;
+            overlay.style.display = DisplayStyle.None;
+            root.Add(overlay);
+            var tag = new Label("REPETICIÓN") { pickingMode = PickingMode.Ignore };
+            tag.style.backgroundColor = new Color(0.86f, 0.05f, 0.05f);
+            tag.style.color = Color.white;
+            tag.style.fontSize = 24;
+            tag.style.unityFontStyleAndWeight = FontStyle.Bold;
+            tag.style.paddingLeft = tag.style.paddingRight = 12;
+            tag.style.paddingTop = tag.style.paddingBottom = 4;
+            overlay.Add(tag);
+            clock = new Label("") { pickingMode = PickingMode.Ignore };
+            clock.style.backgroundColor = new Color(0.07f, 0.07f, 0.08f, 0.9f);
+            clock.style.color = Color.white;
+            clock.style.fontSize = 24;
+            clock.style.paddingLeft = clock.style.paddingRight = 12;
+            clock.style.paddingTop = clock.style.paddingBottom = 4;
+            overlay.Add(clock);
+            var hint = new Label("Esc sale") { pickingMode = PickingMode.Ignore };
+            hint.style.color = new Color(1f, 1f, 1f, 0.8f);
+            hint.style.fontSize = 16;
+            hint.style.marginLeft = 12;
+            hint.style.alignSelf = Align.Center;
+            overlay.Add(hint);
+        }
+
+        public void Play()
+        {
+            if (Active || !CanPlay) return;
+            lap = Ghost.Last;
+            Active = true;
+            time = 0f;
+            previousTimeScale = Time.timeScale > 0f ? Time.timeScale : 1f;
+            Time.timeScale = 0f;
+            AudioListener.pause = true;
+
+            hidden.Clear();
+            foreach (Renderer r in Car.GetComponentsInChildren<Renderer>())
+                if (r.enabled) { r.enabled = false; hidden.Add(r); }
+            copy = GhostCar.CopyMeshes(Car, null, "ReplayCar");
+
+            hiddenUi.Clear();
+            foreach (UIDocument doc in FindObjectsByType<UIDocument>(FindObjectsSortMode.None))
+            {
+                if (doc.gameObject == gameObject || doc.rootVisualElement == null) continue;
+                if (doc.rootVisualElement.style.display == DisplayStyle.None) continue;
+                doc.rootVisualElement.style.display = DisplayStyle.None;
+                hiddenUi.Add(doc);
+            }
+            overlay.style.display = DisplayStyle.Flex;
+
+            Camera cam = Camera.main;
+            if (cam != null)
+            {
+                previousFov = cam.fieldOfView;
+                previousCamPos = cam.transform.position;
+                previousCamRot = cam.transform.rotation;
+                rig = cam.GetComponent<CameraRig>();
+                if (rig != null) rig.enabled = false;
+            }
+            PlaceCameras();
+        }
+
+        public void Stop()
+        {
+            if (!Active) return;
+            Active = false;
+            StopFrame = Time.frameCount;
+            Time.timeScale = previousTimeScale;
+            AudioListener.pause = false;
+            foreach (Renderer r in hidden) if (r != null) r.enabled = true;
+            hidden.Clear();
+            if (copy != null) Destroy(copy.gameObject);
+            foreach (UIDocument doc in hiddenUi) if (doc != null) doc.rootVisualElement.style.display = DisplayStyle.Flex;
+            hiddenUi.Clear();
+            overlay.style.display = DisplayStyle.None;
+            Camera cam = Camera.main;
+            if (cam != null)
+            {
+                cam.fieldOfView = previousFov;
+                cam.transform.SetPositionAndRotation(previousCamPos, previousCamRot);
+            }
+            if (rig != null) rig.enabled = true;
+            if (Car != null && Car.Input != null) Car.Input.Consume();
+        }
+
+        /// <summary>Una cámara cada 150 m, alternando el lado, a 24 m del centro y 6 m de alto.</summary>
+        private void PlaceCameras()
+        {
+            cameras.Clear();
+            TrackPath path = Session != null ? Session.Path : null;
+            if (path == null) return;
+            int n = Mathf.Max(4, Mathf.RoundToInt(path.Length / CameraSpacing));
+            for (int k = 0; k < n; k++)
+            {
+                int i = Mathf.RoundToInt(k * path.Count / (float)n);
+                float side = k % 2 == 0 ? 1f : -1f;
+                cameras.Add(path.Point(i) + path.Right(i) * side * CameraOffset + Vector3.up * CameraHeight);
+            }
+        }
+
+        private void Update()
+        {
+            if (!Active) return;
+            Keyboard kb = Keyboard.current;
+            if (kb != null && kb.escapeKey.wasPressedThisFrame) { Stop(); return; }
+
+            time += Time.unscaledDeltaTime;
+            if (time > lap.Duration) time = 0f;
+            if (!lap.Sample(time, out Vector3 p, out Quaternion r)) return;
+            copy.SetPositionAndRotation(p, r);
+            int seconds = (int)time;
+            clock.text = $"{seconds / 60}:{seconds % 60:00}.{(int)((time - seconds) * 10f)}";
+
+            Camera cam = Camera.main;
+            if (cam == null) return;
+            Vector3 target = p + Vector3.up * 0.6f;
+            Vector3 best = target + Vector3.up * 10f;
+            float bestDistance = float.MaxValue;
+            foreach (Vector3 c in cameras)
+            {
+                float d = (c - target).sqrMagnitude;
+                if (d < bestDistance) { bestDistance = d; best = c; }
+            }
+            float distance = Mathf.Sqrt(Mathf.Min(bestDistance, 1e8f));
+            cam.transform.SetPositionAndRotation(best, Quaternion.LookRotation(target - best));
+            // fov = 2·atan(tamaño/2 / distancia), entre 6° y 60°
+            cam.fieldOfView = Mathf.Clamp(2f * Mathf.Atan(FramedSize * 0.5f / Mathf.Max(distance, 1f)) * Mathf.Rad2Deg, 6f, 60f);
+        }
+    }
+}

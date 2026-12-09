@@ -19,7 +19,8 @@ namespace HotLaps.Vehicle
         public float CompressionSpeed;       // m/s
         public float Fz, Fx, Fy;             // N
         public float Vx, Vy;                 // m/s en el contacto
-        public float Grip;                   // μ · superficie · condición
+        public float Grip;                   // μ · superficie · condición · temperatura
+        public float Temperature = float.NaN; // °C de la banda de rodadura (Fase 9e), NaN sin modelo térmico
         public SurfaceType Surface;          // superficie bajo la rueda (vale solo si Grounded)
         public float SpinAngle;              // grados, solo para el visual
         public Vector3 ContactPoint, Normal, Forward, Right;
@@ -42,6 +43,7 @@ namespace HotLaps.Vehicle
         public bool UseExternalControls;
         public CarControls ExternalControls;
         public bool ShowDebug;
+        public bool TireTemperature;         // Fase 9e: solo el circuito calienta las cubiertas
         public bool DrawGizmos = true;
 
         public CarSetup Setup { get; set; } = new CarSetup();
@@ -252,6 +254,7 @@ namespace HotLaps.Vehicle
                     w.Normal = hit.normal;
                     w.Surface = Surface.TypeOf(hit.collider);
                     w.Grip = Setup.TireGrip * Surface.GripFactor(w.Surface) * Setup.ConditionFactor;
+                    if (TireTemperature && !float.IsNaN(w.Temperature)) w.Grip *= TireThermal.GripFactor(w.Temperature);
                     // Al aterrizar se usa la velocidad real del punto para no generar un pico en el amortiguador.
                     w.CompressionSpeed = wasGrounded
                         ? (w.Compression - previous) / dt
@@ -346,7 +349,22 @@ namespace HotLaps.Vehicle
                 w.Fx = fx[i];
                 w.Fy = fy[i];
                 w.SpinAngle = Mathf.Repeat(w.SpinAngle + w.Tire.AngularVelocity * dt * Mathf.Rad2Deg, 360f);
+                if (TireTemperature) UpdateTireTemperature(w, dt);
             }
+        }
+
+        /// <summary>Calor por deslizamiento y rodadura, enfriamiento por aire (TireThermal, Fase 9e).</summary>
+        private void UpdateTireTemperature(WheelData w, float dt)
+        {
+            float ambient = Setup.AmbientTemperature;
+            if (float.IsNaN(w.Temperature)) w.Temperature = ambient;
+            float slip = 0f, rolling = 0f;
+            if (w.Grounded)
+            {
+                slip = TireThermal.SlipPower(w.Fx, w.Fy, w.Tire.AngularVelocity * CarSpecs.WheelRadius, w.Vx, w.Vy);
+                rolling = TireThermal.RollingPower(w.Fz, w.Vx);
+            }
+            w.Temperature = TireThermal.Step(w.Temperature, ambient, slip, rolling, Speed, Setup.WetTrack, dt);
         }
 
         private void ApplyWheelForces()

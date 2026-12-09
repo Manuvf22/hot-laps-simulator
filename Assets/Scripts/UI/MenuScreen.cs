@@ -1,3 +1,4 @@
+using HotLaps.Logging;
 using HotLaps.Vehicle;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -56,6 +57,7 @@ namespace HotLaps.UI
             buttons.Add(MenuButton("Circuito", "Vueltas cronometradas con setup en boxes", () => SceneSwitcher.Load(SceneSwitcher.CircuitScene), true));
             buttons.Add(MenuButton("Validación", "0–100 y velocidad máxima contra el auto real", () => SceneSwitcher.Load(SceneSwitcher.ValidationScene), false));
             buttons.Add(MenuButton("Controles", "Teclado y mando", ShowControls, false));
+            buttons.Add(MenuButton("Tiempos", "Mejores vueltas guardadas con su setup", ShowTimes, false));
             buttons.Add(MenuButton("Opciones", "Sonido, dirección, unidades y gráficos", ShowOptions, false));
             buttons.Add(MenuButton("Salir", "Cerrar el simulador", Application.Quit, false));
 
@@ -72,6 +74,7 @@ namespace HotLaps.UI
 
             BuildControls(root);
             BuildOptions(root);
+            BuildTimes(root);
         }
 
         // Acción → tecla. Tienen que coincidir con CarInput, Pits, CameraRig, CarHud, GhostCar y PauseMenu.
@@ -197,6 +200,7 @@ namespace HotLaps.UI
         private void ShowControls()
         {
             HideOptions();
+            HideTimes();
             ShowList(true);
             controlsPanel.style.display = DisplayStyle.Flex;
         }
@@ -298,10 +302,89 @@ namespace HotLaps.UI
         private void ShowOptions()
         {
             HideControls();
+            HideTimes();
             optionsPanel.style.display = DisplayStyle.Flex;
         }
 
         private void HideOptions() => optionsPanel.style.display = DisplayStyle.None;
+
+        // ---------- Tiempos (Fase 9e) ----------
+
+        private VisualElement timesPanel;
+        private VisualElement timesList;
+
+        private void BuildTimes(VisualElement root)
+        {
+            timesPanel = new VisualElement { name = "menu-times" };
+            timesPanel.style.position = Position.Absolute;
+            timesPanel.style.left = 660;
+            timesPanel.style.top = 90;
+            timesPanel.style.width = 1000;
+            timesPanel.style.display = DisplayStyle.None;
+            root.Add(timesPanel);
+            timesPanel.Add(HudStyle.Header("Mejores vueltas", out _));
+            VisualElement body = HudStyle.Box(new Color(0.05f, 0.05f, 0.06f, 0.95f), 20, 16);
+            timesPanel.Add(body);
+            timesList = new VisualElement();
+            body.Add(timesList);
+            Button close = HudStyle.FlatButton("Cerrar", HideTimes, "times-close");
+            close.style.marginLeft = 0;
+            close.style.marginTop = 14;
+            body.Add(close);
+        }
+
+        private void ShowTimes()
+        {
+            HideControls();
+            HideOptions();
+            timesList.Clear();
+            LapHistory history = LapHistory.Load(LapHistory.DefaultPath);
+            if (history.Laps.Count == 0)
+            {
+                timesList.Add(HudStyle.Label("Todavía no hay vueltas válidas guardadas. Completá una vuelta en el circuito.", 18, HudStyle.Dim));
+            }
+            for (int i = 0; i < Mathf.Min(10, history.Laps.Count); i++)
+            {
+                LapHistoryEntry e = history.Laps[i];
+                var row = new VisualElement();
+                row.style.paddingTop = row.style.paddingBottom = 6;
+                row.style.borderBottomWidth = 1;
+                row.style.borderBottomColor = new Color(1f, 1f, 1f, 0.08f);
+                VisualElement top = HudStyle.Row(Justify.FlexStart);
+                row.Add(top);
+                top.Add(Cell($"{i + 1}", 40, 22, i == 0 ? HudStyle.Accent : HudStyle.Text, true));
+                top.Add(Cell(FormatLap(e.Time), 150, 22, HudStyle.Text, true));
+                top.Add(Cell($"{e.S1:0.000}  {e.S2:0.000}  {e.S3:0.000}".Replace(',', '.'), 260, 16, HudStyle.Dim, false));
+                top.Add(Cell(e.Weather, 120, 16, HudStyle.Text, false));
+                top.Add(Cell(e.Date, 200, 16, HudStyle.Dim, false));
+                Label setup = HudStyle.Label("Setup: " + e.Setup, 13, HudStyle.Dim);
+                setup.style.whiteSpace = WhiteSpace.Normal;
+                setup.style.marginLeft = 40;
+                row.Add(setup);
+                timesList.Add(row);
+            }
+            timesPanel.style.display = DisplayStyle.Flex;
+        }
+
+        private void HideTimes()
+        {
+            if (timesPanel != null) timesPanel.style.display = DisplayStyle.None;
+        }
+
+        private static Label Cell(string text, float width, int size, Color color, bool bold)
+        {
+            Label l = HudStyle.Label(text, size, color, bold);
+            l.style.width = width;
+            l.style.unityTextAlign = TextAnchor.MiddleLeft;
+            return l;
+        }
+
+        private static string FormatLap(float t)
+        {
+            int m = (int)(t / 60f);
+            float sec = t - m * 60f;
+            return $"{m}:{sec:00.000}".Replace(',', '.');
+        }
 
         private static Button MenuButton(string title, string detail, System.Action onClick, bool primary)
         {
@@ -309,9 +392,9 @@ namespace HotLaps.UI
             b.style.flexDirection = FlexDirection.Column;
             b.style.alignItems = Align.FlexStart;
             b.style.justifyContent = Justify.Center;
-            b.style.height = 84;
+            b.style.height = 74;
             b.style.marginLeft = b.style.marginRight = 0;
-            b.style.marginBottom = 10;
+            b.style.marginBottom = 8;
             b.style.paddingLeft = 24;
             b.style.backgroundColor = primary ? HudStyle.Accent : HudStyle.Strip;
             HudStyle.Radius(b, 0);
@@ -331,7 +414,7 @@ namespace HotLaps.UI
         private void Update()
         {
             var kb = UnityEngine.InputSystem.Keyboard.current;
-            if (kb != null && kb.escapeKey.wasPressedThisFrame && controlsPanel != null) { HideControls(); HideOptions(); }
+            if (kb != null && kb.escapeKey.wasPressedThisFrame && controlsPanel != null) { HideControls(); HideOptions(); HideTimes(); }
             if (Showcase != null) Showcase.Rotate(0f, TurnSpeed * Time.deltaTime, 0f, Space.World);
         }
     }

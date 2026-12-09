@@ -45,6 +45,7 @@ namespace HotLaps.UI
         private readonly Label[] wheelLoad = new Label[4];
         private readonly Label[] wheelSlip = new Label[4];
         private readonly Label[] wheelTag = new Label[4];
+        private readonly Label[] wheelTemp = new Label[4];
 
         // Vuelta (solo si hay un TrackSession en la escena)
         private TrackSession session;
@@ -113,7 +114,7 @@ namespace HotLaps.UI
         private void Update()
         {
             if (Keyboard.current != null && Keyboard.current.hKey.wasPressedThisFrame) visible = !visible;
-            bool show = visible && !(pits != null && pits.InPits);
+            bool show = visible && !(pits != null && pits.InPits) && !LapReplay.Active;
             root.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
             if (!show || Car == null || Car.Wheels[0] == null) return;
 
@@ -185,6 +186,15 @@ namespace HotLaps.UI
                 wheelTag[i].text = !w.Grounded ? "AIRE" : condition == WheelCondition.Locked ? "BLOQ"
                     : condition == WheelCondition.Spinning ? "PATINA" : "";
                 wheelTag[i].style.display = wheelTag[i].text.Length > 0 ? DisplayStyle.Flex : DisplayStyle.None;
+                // Temperatura de la banda (Fase 9e): azul fría, verde en su punto, roja pasada.
+                bool hasTemp = !float.IsNaN(w.Temperature);
+                wheelTemp[i].style.display = hasTemp ? DisplayStyle.Flex : DisplayStyle.None;
+                if (hasTemp)
+                {
+                    wheelTemp[i].text = $"{Mathf.RoundToInt(w.Temperature)}°";
+                    wheelTemp[i].style.backgroundColor = w.Temperature < 50f ? new Color(0.2f, 0.45f, 0.95f)
+                        : w.Temperature <= 90f ? new Color(0.1f, 0.6f, 0.25f) : Red;
+                }
             }
 
             UpdateLap();
@@ -710,6 +720,14 @@ namespace HotLaps.UI
                 wheelTag[i].style.unityTextAlign = TextAnchor.MiddleCenter;
                 wheelTag[i].style.backgroundColor = new Color(0f, 0f, 0f, 0.85f);
                 box.Add(wheelTag[i]);
+                wheelTemp[i] = HudStyle.Label("", 13, Color.white, true);
+                wheelTemp[i].style.position = Position.Absolute;
+                wheelTemp[i].style.top = 2;
+                if (isLeft) wheelTemp[i].style.left = 2; else wheelTemp[i].style.right = 2;
+                wheelTemp[i].style.paddingLeft = wheelTemp[i].style.paddingRight = 3;
+                HudStyle.Radius(wheelTemp[i], 2);
+                wheelTemp[i].style.display = DisplayStyle.None;
+                box.Add(wheelTemp[i]);
             }
         }
 

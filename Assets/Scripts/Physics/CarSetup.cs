@@ -28,12 +28,15 @@ namespace HotLaps.Physics
         BrakeBias,
         Abs,
         TractionControl,
-        TrackCondition
+        TrackCondition,
+        Weather
     }
 
     public enum ParamKind { Number, Toggle, Choice }
 
     public enum TrackCondition { Dry, Wet, Dirt }
+
+    public enum Weather { Sunny, Cloudy, Rain }
 
     /// <summary>Definición única de un parámetro: el panel, los JSON y el log salen de acá.</summary>
     public sealed class ParamDef
@@ -98,6 +101,9 @@ namespace HotLaps.Physics
             Choice(ParamId.TrackCondition, "condition", "Condición de pista", "Pista",
                 new[] { "Seco", "Húmedo", "Tierra" }, 0f,
                 "Multiplica el agarre: seco 1,0, húmedo 0,7, tierra 0,6."),
+            Choice(ParamId.Weather, "weather", "Clima", "Pista",
+                new[] { "Soleado", "Nublado", "Lluvia" }, 0f,
+                "Con lluvia la pista está mojada (agarre × 0,7). Cambia la temperatura ambiente de las cubiertas."),
         };
 
         private readonly float[] values = new float[Definitions.Length];
@@ -199,11 +205,19 @@ namespace HotLaps.Physics
         public bool TractionControl => Get(ParamId.TractionControl) > 0.5f;
         public TrackCondition Condition => (TrackCondition)(int)Get(ParamId.TrackCondition);
 
-        public float ConditionFactor => Condition switch
+        public Weather Weather => (Weather)(int)Get(ParamId.Weather);
+
+        /// <summary>Pista mojada: condición "Húmedo" o clima con lluvia.</summary>
+        public bool WetTrack => Condition == TrackCondition.Wet || (Weather == Weather.Rain && Condition == TrackCondition.Dry);
+
+        public float ConditionFactor => Condition == TrackCondition.Dirt ? 0.6f : WetTrack ? 0.7f : 1.0f;
+
+        /// <summary>Temperatura ambiente según el clima (°C).</summary>
+        public float AmbientTemperature => Weather switch
         {
-            TrackCondition.Wet => 0.7f,
-            TrackCondition.Dirt => 0.6f,
-            _ => 1.0f
+            Weather.Cloudy => 20f,
+            Weather.Rain => 14f,
+            _ => 28f
         };
 
         /// <summary>La inercia escala con la masa: I = I_base · m / m_base (kg·m²). x = cabeceo, y = guiñada, z = rolido.</summary>

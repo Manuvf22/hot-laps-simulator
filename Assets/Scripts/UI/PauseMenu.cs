@@ -21,6 +21,8 @@ namespace HotLaps.UI
         private Button ghostButton;
         private Pits pits;
         private GhostCar ghost;
+        private LapReplay replay;
+        private Button replayButton;
         private float previousTimeScale = 1f;
 
         private void OnEnable()
@@ -28,6 +30,7 @@ namespace HotLaps.UI
             if (Car == null) Car = FindFirstObjectByType<CarController>();
             pits = FindFirstObjectByType<Pits>();
             ghost = FindFirstObjectByType<GhostCar>();
+            replay = FindFirstObjectByType<LapReplay>();
             Build(GetComponent<UIDocument>().rootVisualElement);
         }
 
@@ -72,8 +75,13 @@ namespace HotLaps.UI
                 ghostButton = Item("", ToggleGhost, "pause-ghost", false);
                 body.Add(ghostButton);
             }
+            if (replay != null)
+            {
+                replayButton = Item("Repetición última vuelta", PlayReplay, "pause-replay", false);
+                body.Add(replayButton);
+            }
             body.Add(Item("Menú principal", () => SceneSwitcher.Load(SceneSwitcher.MenuScene), "pause-menu", false));
-            Label hint = HudStyle.Caption("Esc reanuda · G fantasma", 12);
+            Label hint = HudStyle.Caption("Esc reanuda · G fantasma · la repetición aparece al completar una vuelta", 12);
             hint.style.marginTop = 8;
             body.Add(hint);
         }
@@ -97,7 +105,7 @@ namespace HotLaps.UI
         {
             Keyboard kb = Keyboard.current;
             bool key = kb != null && kb.escapeKey.wasPressedThisFrame;
-            if (!key) return;
+            if (!key || LapReplay.Active || LapReplay.StopFrame == Time.frameCount) return;
             if (Paused) Resume(); else Pause();
         }
 
@@ -109,6 +117,7 @@ namespace HotLaps.UI
             Time.timeScale = 0f;
             AudioListener.pause = true;
             RefreshGhostLabel();
+            if (replayButton != null) replayButton.style.display = replay.CanPlay ? DisplayStyle.Flex : DisplayStyle.None;
             overlay.style.display = DisplayStyle.Flex;
         }
 
@@ -128,6 +137,12 @@ namespace HotLaps.UI
             Resume();
             pits.Enter();
             pits.Exit();
+        }
+
+        private void PlayReplay()
+        {
+            Resume();
+            replay.Play();
         }
 
         private void GoToPits()

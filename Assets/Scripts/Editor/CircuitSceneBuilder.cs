@@ -42,13 +42,16 @@ namespace HotLaps.EditorTools
             var splineGo = new GameObject("TrackSpline");
             splineGo.AddComponent<SplineContainer>().Spline = layout.BuildSpline();
 
+            CircuitDecoration.ConfigureImports();
+            CircuitDecoration.SetSky();
+            Material grass = CircuitDecoration.GrassMaterial();
             var materials = new TrackMaterials
             {
-                Asphalt = TestSceneBuilder.GetMaterial("Asphalt", new Color(0.25f, 0.25f, 0.27f)),
+                Asphalt = CircuitDecoration.AsphaltMaterial(),
                 CurbRed = TestSceneBuilder.GetMaterial("CurbRed", new Color(0.8f, 0.05f, 0.05f)),
                 CurbWhite = TestSceneBuilder.GetMaterial("CurbWhite", new Color(0.95f, 0.95f, 0.95f)),
                 Dirt = TestSceneBuilder.GetMaterial("Dirt", new Color(0.55f, 0.42f, 0.28f)),
-                Grass = TestSceneBuilder.GetMaterial("Grass", new Color(0.22f, 0.45f, 0.18f)),
+                Grass = grass,
                 Barrier = TestSceneBuilder.GetMaterial("Barrier", new Color(0.85f, 0.85f, 0.2f)),
                 Line = TestSceneBuilder.GetMaterial("Line", Color.white),
                 SplitLine = TestSceneBuilder.GetMaterial("SplitLine", new Color(1f, 0.8f, 0.1f)),
@@ -56,9 +59,12 @@ namespace HotLaps.EditorTools
             var trackRoot = new GameObject("Track").transform;
             List<Mesh> meshes = TrackBuilder.Build(trackRoot, layout, path, materials);
             SaveMeshes(meshes);
+            CircuitDecoration.TileGrass(trackRoot, grass);
+            CircuitDecoration.Place(path);
 
             (Vector3 spawn, Quaternion rotation) = TrackSession.StartPose(path, 60f);
             CarController car = TestSceneBuilder.CreateCar(spawn, rotation);
+            car.TireTemperature = true;
 
             var sessionGo = new GameObject("TrackSession");
             TrackSession session = sessionGo.AddComponent<TrackSession>();
@@ -69,6 +75,12 @@ namespace HotLaps.EditorTools
             GhostCar ghost = sessionGo.AddComponent<GhostCar>();
             ghost.Car = car;
             ghost.Session = session;
+            LapHistoryRecorder history = sessionGo.AddComponent<LapHistoryRecorder>();
+            history.Car = car;
+            history.Session = session;
+            WeatherEffects weather = sessionGo.AddComponent<WeatherEffects>();
+            weather.Car = car;
+            weather.Sun = light;
 
             var camGo = new GameObject("Main Camera") { tag = "MainCamera" };
             var cam = camGo.AddComponent<Camera>();
@@ -89,6 +101,15 @@ namespace HotLaps.EditorTools
             ResultsScreen results = resultsGo.AddComponent<ResultsScreen>();
             results.Logger = logger;
             setupPanel.Results = results;
+
+            var replayGo = new GameObject("Replay");
+            var replayDoc = replayGo.AddComponent<UIDocument>();
+            replayDoc.panelSettings = TestSceneBuilder.GetPanelSettings();
+            replayDoc.sortingOrder = 3;
+            LapReplay replay = replayGo.AddComponent<LapReplay>();
+            replay.Car = car;
+            replay.Ghost = ghost;
+            replay.Session = session;
 
             EditorSceneManager.SaveScene(scene, ScenePath);
             Debug.Log($"Circuito guardado en {ScenePath}: {path.Length:F0} m");

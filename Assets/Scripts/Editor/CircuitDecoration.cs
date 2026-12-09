@@ -1,0 +1,233 @@
+using System.Collections.Generic;
+using HotLaps.Track;
+using UnityEditor;
+using UnityEngine;
+
+namespace HotLaps.EditorTools
+{
+    /// <summary>
+    /// Decoración del circuito (Fase 9e): texturas de Poly Haven, cielo HDRI y modelos del Racing Kit de Kenney (CC0).
+    /// Todo sin colliders y lejos de la línea central: la física no se entera.
+    /// </summary>
+    public static class CircuitDecoration
+    {
+        private const string Art = "Assets/Art";
+        private const string Kenney = Art + "/Kenney";
+        private const string Textures = Art + "/Textures";
+        public const float AsphaltTile = 3f;   // m que mide la textura del asfalto
+        public const float GrassTile = 5f;     // m que mide la textura del pasto
+
+        /// <summary>Normales como NormalMap y el HDRI con envoltura horizontal, para que el cielo no tenga costura.</summary>
+        public static void ConfigureImports()
+        {
+            foreach (string guid in AssetDatabase.FindAssets("t:Texture2D", new[] { Textures }))
+            {
+                string path = AssetDatabase.GUIDToAssetPath(guid);
+                if (!(AssetImporter.GetAtPath(path) is TextureImporter imp)) continue;
+                bool changed = false;
+                if (path.Contains("_nor_") && imp.textureType != TextureImporterType.NormalMap)
+                {
+                    imp.textureType = TextureImporterType.NormalMap;
+                    changed = true;
+                }
+                if (path.EndsWith(".hdr") && imp.mipmapEnabled)
+                {
+                    imp.mipmapEnabled = false;
+                    imp.wrapModeU = TextureWrapMode.Repeat;
+                    imp.wrapModeV = TextureWrapMode.Clamp;
+                    changed = true;
+                }
+                if (changed) imp.SaveAndReimport();
+            }
+        }
+
+        public static Material AsphaltMaterial()
+        {
+            Material m = TestSceneBuilder.GetMaterial("TrackAsphalt", new Color(0.82f, 0.82f, 0.85f));
+            SetMaps(m, "asphalt_02", new Vector2(TrackLayout.Width / AsphaltTile, 4f / AsphaltTile), 0.25f);
+            return m;
+        }
+
+        public static Material GrassMaterial()
+        {
+            Material m = TestSceneBuilder.GetMaterial("TrackGrass", new Color(0.85f, 0.95f, 0.8f));
+            SetMaps(m, "leafy_grass", Vector2.one, 0.1f);
+            return m;
+        }
+
+        private static void SetMaps(Material m, string name, Vector2 tiling, float smoothness)
+        {
+            var diff = AssetDatabase.LoadAssetAtPath<Texture2D>($"{Textures}/{name}_diff_1k.jpg");
+            var nor = AssetDatabase.LoadAssetAtPath<Texture2D>($"{Textures}/{name}_nor_gl_1k.jpg");
+            if (diff != null)
+            {
+                m.SetTexture("_BaseMap", diff);
+                m.SetTextureScale("_BaseMap", tiling);
+            }
+            if (nor != null)
+            {
+                m.SetTexture("_BumpMap", nor);
+                m.EnableKeyword("_NORMALMAP");
+            }
+            m.SetFloat("_Smoothness", smoothness);
+            EditorUtility.SetDirty(m);
+        }
+
+        /// <summary>El pasto es un solo cuadrado con UV 0..1: la escala sale de su tamaño.</summary>
+        public static void TileGrass(Transform trackRoot, Material grass)
+        {
+            Transform g = trackRoot.Find("Grass");
+            if (g == null || !g.TryGetComponent(out MeshRenderer r)) return;
+            Vector3 size = r.bounds.size;
+            grass.SetTextureScale("_BaseMap", new Vector2(size.x / GrassTile, size.z / GrassTile));
+            EditorUtility.SetDirty(grass);
+        }
+
+        public static void SetSky()
+        {
+            var hdr = AssetDatabase.LoadAssetAtPath<Texture>($"{Textures}/je_gray_park_1k.hdr");
+            Shader shader = Shader.Find("Skybox/Panoramic");
+            if (hdr == null || shader == null) return;
+            string path = "Assets/Materials/Sky.mat";
+            var sky = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (sky == null)
+            {
+                sky = new Material(shader);
+                AssetDatabase.CreateAsset(sky, path);
+            }
+            sky.shader = shader;
+            sky.SetTexture("_MainTex", hdr);
+            sky.SetFloat("_Exposure", 1f);
+            EditorUtility.SetDirty(sky);
+            RenderSettings.skybox = sky;
+            // Niebla exponencial casi nula en la escena: así el build conserva las variantes de shader con niebla
+            // que usa el clima nublado o con lluvia (WeatherEffects la apaga con sol).
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.Exponential;
+            RenderSettings.fogDensity = 0.0001f;
+        }
+
+        /// <summary>Gradas, boxes, carpas, pórtico, carteles, postes y árboles alrededor del circuito.</summary>
+        public static void Place(TrackPath path)
+        {
+            var root = new GameObject("Decoration").transform;
+            var rng = new System.Random(9);
+            float half = TrackLayout.Width * 0.5f;
+            float finish = TrackLayout.FinishDistance;
+            float outside = -(TrackBuilder.BarrierOffset + 3f);                                      // izquierda = afuera
+            float inside = half + TrackBuilder.CurbWidth + TrackBuilder.DirtWidth + 6f;              // derecha = adentro
+
+            // Pórtico de largada sobre la meta, de borde a borde de los pianos.
+            PlaceAt(root, "overhead", path, finish, 0f, true, Axis.Width, TrackLayout.Width + 2f * TrackBuilder.CurbWidth + 4f, 0f);
+            // Gradas del lado de afuera de la recta principal, mirando a la pista.
+            for (int k = -1; k <= 1; k++)
+                PlaceAt(root, k == 0 ? "grandStandCovered" : "grandStand", path, finish + k * 24f, outside, false, Axis.Width, 22f, 4f, 9f);
+            // Boxes y carpas del lado de adentro.
+            for (int k = 0; k < 5; k++)
+                PlaceAt(root, "pitsGarage", path, finish - 120f + k * 12f, inside, false, Axis.Width, 11f, 4f, 6f);
+            for (int k = 0; k < 3; k++)
+                PlaceAt(root, k == 1 ? "tentLong" : "tent", path, finish - 50f + k * 14f, inside, false, Axis.Width, 9f, 4f);
+            // Banderas a cuadros y torres de banderines junto a la meta.
+            PlaceAt(root, "flagCheckers", path, finish, -(half + TrackBuilder.CurbWidth + 6f), false, Axis.Height, 5f, 4f);
+            PlaceAt(root, "bannerTowerRed", path, finish + 60f, inside - 4f, false, Axis.Height, 9f, 4f);
+            // Postes de luz cada 50 m en la recta y carteles cada 400 m por afuera.
+            for (float s = finish - 150f; s <= finish + 150f; s += 50f)
+                PlaceAt(root, "lightPostLarge", path, s, -(TrackBuilder.BarrierOffset + 1f), false, Axis.Height, 10f, 4f);
+            for (float s = 300f; s < path.Length - 100f; s += 400f)
+                PlaceAt(root, "billboard", path, s, -(TrackBuilder.BarrierOffset + 2f), false, Axis.Width, 9f, 18f);
+
+            // Árboles en el pasto, a más de 45 m de cualquier punto de la pista.
+            Bounds area = PathBounds(path);
+            area.Expand(new Vector3(220f, 0f, 220f));
+            int placed = 0;
+            for (int tries = 0; tries < 4000 && placed < 260; tries++)
+            {
+                var p = new Vector3(Mathf.Lerp(area.min.x, area.max.x, (float)rng.NextDouble()), 0f,
+                    Mathf.Lerp(area.min.z, area.max.z, (float)rng.NextDouble()));
+                if (MinDistance(path, p) < 45f) continue;
+                string model = rng.NextDouble() < 0.55 ? "treeLarge" : "treeSmall";
+                float height = 7f + 6f * (float)rng.NextDouble();
+                Spawn(root, model, p, Quaternion.Euler(0f, (float)rng.NextDouble() * 360f, 0f), Axis.Height, height);
+                placed++;
+            }
+        }
+
+        private enum Axis { Width, Height }
+
+        /// <summary>
+        /// Pone un modelo a la distancia s de la pista y desplazado lateralmente (positivo a la derecha).
+        /// Si no cabe sin acercarse a menos de minClearance de la línea central (otra parte del circuito), no lo pone.
+        /// </summary>
+        private static void PlaceAt(Transform root, string model, TrackPath path, float s, float lateral, bool alongTrack,
+            Axis axis, float size, float minClearance, float maxHeight = 12f)
+        {
+            s = path.WrapDistance(s);
+            Vector3 center = path.PositionAt(s);
+            Vector3 forward = path.ForwardAt(s);
+            Vector3 right = Vector3.Cross(Vector3.up, forward);
+            Vector3 p = center + right * lateral;
+            // Si otra parte del circuito queda más cerca que la pista de referencia, no entra: se omite.
+            if (minClearance > 0f && MinDistance(path, p) < Mathf.Abs(lateral) - 2f) return;
+            // Los modelos de Kenney miran a −Z (las gradas tienen la espalda en +Z): +Z apunta afuera de la pista.
+            Vector3 face = alongTrack ? forward : (lateral > 0f ? right : -right);
+            Vector3 outward = alongTrack ? Vector3.zero : right * Mathf.Sign(lateral);
+            Spawn(root, model, p, Quaternion.LookRotation(face, Vector3.up), axis, size, maxHeight, outward);
+        }
+
+        /// <summary>
+        /// Instancia, escala y centra: los modelos de Kenney tienen el pivote en una esquina, así que se mueve el
+        /// centro de sus límites a position. Con outward distinto de cero, position es el borde del lado de la pista
+        /// y el objeto crece hacia afuera.
+        /// </summary>
+        private static void Spawn(Transform root, string model, Vector3 position, Quaternion rotation, Axis axis, float size,
+            float maxHeight = 14f, Vector3 outward = default)
+        {
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>($"{Kenney}/{model}.fbx");
+            if (prefab == null) return;
+            var go = (GameObject)PrefabUtility.InstantiatePrefab(prefab, root);
+            go.transform.SetPositionAndRotation(position, rotation);
+            go.transform.localScale = Vector3.one;
+            Bounds b = RendererBounds(go, rotation);
+            float current = axis == Axis.Height ? b.size.y : Mathf.Max(b.size.x, b.size.z);
+            float scale = current > 1e-3f ? size / current : 1f;
+            if (b.size.y * scale > maxHeight && b.size.y > 1e-3f) scale = maxHeight / b.size.y;
+            go.transform.localScale = Vector3.one * scale;
+            b = RendererBounds(go, rotation);
+            float halfDepth = Mathf.Abs(b.extents.x * outward.x) + Mathf.Abs(b.extents.z * outward.z);
+            Vector3 target = position + outward * halfDepth;
+            Vector3 shift = target - b.center;
+            shift.y = TrackBuilder.GrassVisualY - b.min.y;   // apoyado en el piso
+            go.transform.position += shift;
+            foreach (Collider c in go.GetComponentsInChildren<Collider>()) Object.DestroyImmediate(c);
+            go.isStatic = true;
+        }
+
+        private static Bounds RendererBounds(GameObject go, Quaternion rotation)
+        {
+            Renderer[] rs = go.GetComponentsInChildren<Renderer>();
+            if (rs.Length == 0) return new Bounds(go.transform.position, Vector3.zero);
+            Bounds b = rs[0].bounds;
+            foreach (Renderer r in rs) b.Encapsulate(r.bounds);
+            return b;
+        }
+
+        private static Bounds PathBounds(TrackPath path)
+        {
+            var b = new Bounds(path.Point(0), Vector3.zero);
+            for (int i = 0; i < path.Count; i += 5) b.Encapsulate(path.Point(i));
+            return b;
+        }
+
+        private static float MinDistance(TrackPath path, Vector3 p)
+        {
+            float best = float.MaxValue;
+            for (int i = 0; i < path.Count; i += 2)
+            {
+                Vector3 d = path.Point(i) - p;
+                d.y = 0f;
+                best = Mathf.Min(best, d.sqrMagnitude);
+            }
+            return Mathf.Sqrt(best);
+        }
+    }
+}

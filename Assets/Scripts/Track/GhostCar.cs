@@ -19,6 +19,8 @@ namespace HotLaps.Track
 
         public GhostLap Best { get; private set; }
         public float BestTime { get; private set; } = float.PositiveInfinity;
+        /// <summary>Última vuelta completa, válida o no (la usa la repetición).</summary>
+        public GhostLap Last { get; private set; }
 
         private GhostLap recording;
         private float nextSample;
@@ -69,6 +71,7 @@ namespace HotLaps.Track
         {
             if (recording == null) return;
             recording.Add(lap.Time, Car.transform.position, Car.transform.rotation);
+            Last = recording;
             if (lap.Valid && lap.Time < BestTime)
             {
                 Best = recording;
@@ -83,7 +86,7 @@ namespace HotLaps.Track
             if (ghost == null) return;
             LapTimer timer = Session.Timer;
             float t = timer.CurrentLapTime(Session.Time);
-            bool show = Visible && Best != null && timer.Running && t <= Best.Duration;
+            bool show = Visible && Best != null && timer.Running && t <= Best.Duration && !LapReplay.Active;
             if (show && Best.Sample(t, out Vector3 p, out Quaternion r)) ghost.SetPositionAndRotation(p, r);
             if (ghost.gameObject.activeSelf != show) ghost.gameObject.SetActive(show);
         }
@@ -92,25 +95,36 @@ namespace HotLaps.Track
         private void BuildGhost()
         {
             material = MakeTransparent(Tint);
-            ghost = new GameObject("Ghost").transform;
-            Transform root = Car.transform;
-            foreach (MeshRenderer r in Car.GetComponentsInChildren<MeshRenderer>())
+            ghost = CopyMeshes(Car, material, "Ghost");
+            ghost.gameObject.SetActive(false);
+        }
+
+        /// <summary>Copia las mallas del auto en un objeto nuevo; con material null deja los originales.</summary>
+        public static Transform CopyMeshes(CarController car, Material material, string name)
+        {
+            Transform copy = new GameObject(name).transform;
+            Transform root = car.transform;
+            foreach (MeshRenderer r in car.GetComponentsInChildren<MeshRenderer>())
             {
                 var filter = r.GetComponent<MeshFilter>();
                 if (filter == null || filter.sharedMesh == null || IsGauge(r.transform)) continue;
                 var part = new GameObject(r.name);
-                part.transform.SetParent(ghost, false);
+                part.transform.SetParent(copy, false);
                 part.transform.localPosition = root.InverseTransformPoint(r.transform.position);
                 part.transform.localRotation = Quaternion.Inverse(root.rotation) * r.transform.rotation;
                 part.transform.localScale = r.transform.lossyScale;
                 part.AddComponent<MeshFilter>().sharedMesh = filter.sharedMesh;
                 var renderer = part.AddComponent<MeshRenderer>();
-                var mats = new Material[filter.sharedMesh.subMeshCount];
-                for (int i = 0; i < mats.Length; i++) mats[i] = material;
-                renderer.sharedMaterials = mats;
-                renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                if (material == null) renderer.sharedMaterials = r.sharedMaterials;
+                else
+                {
+                    var mats = new Material[filter.sharedMesh.subMeshCount];
+                    for (int i = 0; i < mats.Length; i++) mats[i] = material;
+                    renderer.sharedMaterials = mats;
+                    renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                }
             }
-            ghost.gameObject.SetActive(false);
+            return copy;
         }
 
         private static bool IsGauge(Transform t)

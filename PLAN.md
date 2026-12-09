@@ -17,6 +17,7 @@
 - [x] Fase 9b: Interfaz completa y extras de manejo (pedido de Manu)
 - [x] Fase 9c: Vuelta fantasma, sonido de motor y pausa (pedido de Manu)
 - [x] Fase 9d: Opciones, huellas y humo, motor con grabaciones (pedido de Manu)
+- [x] Fase 9e: Clima, temperatura de neumáticos, repetición, historial y decoración (pedido de Manu)
 
 ---
 
@@ -182,6 +183,20 @@ Leer: R2 (neumáticos), R4.
 - **Motor con grabaciones:** si hay loops grabados en `Assets/Audio/Engine/Resources/Engine` (nombres `on_<rpm>` y `off_<rpm>`), se mezclan los dos más cercanos a las rpm actuales con tono = rpm/rpm_grabación y se funden carga y sin carga con el acelerador. Sin grabaciones queda el sintetizador. Solo grabaciones con licencia libre (CC0 / CC-BY) o propias; nunca sacadas de otros juegos.
 
 **Listo cuando:** las opciones se guardan y cambian el juego, una frenada bloqueando deja huella y humo, el motor usa las grabaciones si están, y los tests siguen pasando.
+
+---
+
+## FASE 9e: Clima, temperatura de neumáticos, repetición, historial y decoración
+Leer: R2, R3 (neumáticos), R5.
+
+- **Motor:** vuelve al sintetizador (a Manu no le gustaron los loops). Las grabaciones quedan en `Assets/Audio/Engine/Recordings`, fuera de `Resources`, para retomarlas.
+- **Clima:** parámetro nuevo del setup, grupo Pista: Soleado / Nublado / Lluvia. Con lluvia la pista está mojada (factor 0,7, igual que "Húmedo") aunque la condición diga Seco. Visual: luz y cielo según el clima, niebla con nublado y lluvia, asfalto oscuro y brillante si está mojado, gotas que siguen a la cámara. Temperatura ambiente: 28 °C soleado, 20 °C nublado, 14 °C lluvia.
+- **Temperatura de neumáticos** (clase pura `TireThermal`): C·dT/dt = η_d·P_desl + η_r·P_rod − h(v)·(T − T_amb), con P_desl = |Fx·(ωR − Vx)| + |Fy·Vy| (W), P_rod = Crr·Fz·|Vx| (W), C = 2000 J/K, η_d = 0,3, η_r = 0,5, h = 5 + 0,35·v W/K (el doble con pista mojada). Agarre × f(T) = 1 − 0,15·((T − 70)/45)², entre 0,88 y 1 (70 °C: óptimo de una cubierta de calle). Arrancan a temperatura ambiente. Solo en el circuito; validación y pruebas siguen sin temperatura. Se ve en las cubiertas del HUD (azul frío, verde en su punto, rojo pasado).
+- **Repetición:** desde la pausa se ve la última vuelta completa con cámaras de TV al costado de la pista (la más cercana al auto, con zoom según la distancia). Esc sale. Usa la misma grabación de 20 Hz del fantasma.
+- **Historial de tiempos:** cada vuelta válida del circuito se guarda en `lap_history.json` (persistentDataPath) con fecha, sectores, clima y los parámetros cambiados respecto de fábrica. Panel "Tiempos" en el menú con las 10 mejores.
+- **Decoración:** asfalto y pasto con texturas de Poly Haven, cielo HDRI, gradas, boxes, carpas, pórtico de largada, carteles y árboles del Racing Kit de Kenney (todo CC0, en `Assets/Art`). Sin colliders y lejos de la pista: no cambian la física.
+
+**Listo cuando:** el clima cambia agarre y aspecto, las cubiertas se calientan y lo muestran, la repetición anda desde la pausa, el historial se guarda y se ve en el menú, el circuito tiene decoración, y los tests pasan.
 
 ---
 

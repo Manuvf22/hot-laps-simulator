@@ -1,0 +1,103 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Text;
+using HotLaps.Physics;
+using HotLaps.Track;
+using UnityEngine;
+
+namespace HotLaps.Logging
+{
+    [Serializable]
+    public sealed class LapHistoryEntry
+    {
+        public string Date;      // ISO 8601, hora local
+        public float Time;       // s
+        public float S1, S2, S3; // s
+        public string Weather;
+        public string Setup;     // parámetros cambiados respecto de fábrica
+    }
+
+    /// <summary>
+    /// Historial de vueltas válidas entre sesiones (Fase 9e). Se guarda en JSON con JsonUtility,
+    /// que escribe los números con punto decimal sin importar el idioma de Windows.
+    /// </summary>
+    [Serializable]
+    public sealed class LapHistory
+    {
+        public const int MaxEntries = 200;
+        public const string FileName = "lap_history.json";
+
+        public List<LapHistoryEntry> Laps = new List<LapHistoryEntry>();
+
+        public static string DefaultPath => System.IO.Path.Combine(Application.persistentDataPath, FileName);
+
+        public static LapHistory Load(string path)
+        {
+            try
+            {
+                if (File.Exists(path))
+                {
+                    LapHistory h = JsonUtility.FromJson<LapHistory>(File.ReadAllText(path));
+                    if (h != null && h.Laps != null) return h;
+                }
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning($"No se pudo leer el historial de vueltas: {e.Message}");
+            }
+            return new LapHistory();
+        }
+
+        public void Save(string path)
+        {
+            File.WriteAllText(path, JsonUtility.ToJson(this, true));
+        }
+
+        /// <summary>Agrega la vuelta y deja solo las 200 más rápidas, ordenadas de menor a mayor tiempo.</summary>
+        public void Add(LapHistoryEntry entry)
+        {
+            int i = 0;
+            while (i < Laps.Count && Laps[i].Time <= entry.Time) i++;
+            Laps.Insert(i, entry);
+            if (Laps.Count > MaxEntries) Laps.RemoveRange(MaxEntries, Laps.Count - MaxEntries);
+        }
+
+        /// <summary>"Clima Lluvia · ABS SÍ · Agarre pico μ 1.2": solo lo que difiere de fábrica.</summary>
+        public static string SetupSummary(CarSetup setup)
+        {
+            var sb = new StringBuilder();
+            foreach (ParamDef d in CarSetup.Definitions)
+            {
+                float v = setup.Get(d.Id);
+                if (Math.Abs(v - d.Factory) < 1e-4f) continue;
+                if (sb.Length > 0) sb.Append(" · ");
+                sb.Append(d.Name).Append(' ');
+                switch (d.Kind)
+                {
+                    case ParamKind.Toggle: sb.Append(v > 0.5f ? "SÍ" : "NO"); break;
+                    case ParamKind.Choice: sb.Append(d.Options[Math.Clamp((int)Math.Round(v), 0, d.Options.Length - 1)]); break;
+                    default:
+                        sb.Append(v.ToString("0.##", CultureInfo.InvariantCulture));
+                        if (!string.IsNullOrEmpty(d.Unit)) sb.Append(' ').Append(d.Unit);
+                        break;
+                }
+            }
+            return sb.Length == 0 ? "Fábrica" : sb.ToString();
+        }
+
+        public static LapHistoryEntry FromLap(LapResult lap, CarSetup setup, DateTime when)
+        {
+            ParamDef weather = CarSetup.Def(ParamId.Weather);
+            return new LapHistoryEntry
+            {
+                Date = when.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture),
+                Time = lap.Time,
+                S1 = lap.Sectors[0], S2 = lap.Sectors[1], S3 = lap.Sectors[2],
+                Weather = weather.Options[(int)setup.Weather],
+                Setup = SetupSummary(setup)
+            };
+        }
+    }
+}
