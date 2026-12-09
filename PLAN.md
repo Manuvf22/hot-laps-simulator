@@ -8,7 +8,7 @@
 - [x] Fase 4: Panel de setup y HUD
 - [x] Fase 5: Registro y resultados
 - [x] Fase 6: Validación y build
-- [ ] Fase 7: Modelo 3D del MX-5 (se puede hacer en cualquier momento después de la 2)
+- [x] Fase 7: Modelo 3D del MX-5 (se puede hacer en cualquier momento después de la 2)
 - [ ] Fase 8: Volante Moza R5 (solo con la 6 terminada y el volante a mano)
 - [ ] Fase 9: Extras (solo si sobra tiempo)
 

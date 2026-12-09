@@ -58,10 +58,7 @@ namespace HotLaps.EditorTools
             SaveMeshes(meshes);
 
             (Vector3 spawn, Quaternion rotation) = TrackSession.StartPose(path, 60f);
-            CarController car = CarController.CreatePrimitiveCar(spawn, rotation,
-                TestSceneBuilder.GetMaterial("CarBody", new Color(0.75f, 0.08f, 0.08f)),
-                TestSceneBuilder.GetMaterial("CarWheel", new Color(0.08f, 0.08f, 0.08f)),
-                TestSceneBuilder.GetFrictionlessPhysicsMaterial());
+            CarController car = TestSceneBuilder.CreateCar(spawn, rotation);
 
             var sessionGo = new GameObject("TrackSession");
             TrackSession session = sessionGo.AddComponent<TrackSession>();

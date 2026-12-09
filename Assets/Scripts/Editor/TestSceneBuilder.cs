@@ -28,9 +28,6 @@ namespace HotLaps.EditorTools
             Material asphalt = GetMaterial("Asphalt", new Color(0.25f, 0.25f, 0.27f));
             Material grass = GetMaterial("Grass", new Color(0.22f, 0.45f, 0.18f));
             Material ramp = GetMaterial("Ramp", new Color(0.45f, 0.42f, 0.38f));
-            Material carBody = GetMaterial("CarBody", new Color(0.75f, 0.08f, 0.08f));
-            Material carWheel = GetMaterial("CarWheel", new Color(0.08f, 0.08f, 0.08f));
-            PhysicsMaterial bodyPhysics = GetFrictionlessPhysicsMaterial();
 
             var lightGo = new GameObject("Directional Light");
             var light = lightGo.AddComponent<Light>();
@@ -61,7 +58,7 @@ namespace HotLaps.EditorTools
             BuildLaneChange(new Vector3(-100f, 0f, 0f), cone);
 
             Vector3 spawn = new Vector3(0f, 0f, -20f);
-            CarController car = CarController.CreatePrimitiveCar(spawn, Quaternion.identity, carBody, carWheel, bodyPhysics);
+            CarController car = CreateCar(spawn, Quaternion.identity);
 
             var camGo = new GameObject("Main Camera") { tag = "MainCamera" };
             var cam = camGo.AddComponent<Camera>();
@@ -211,6 +208,15 @@ namespace HotLaps.EditorTools
             go.transform.localScale = size;
             go.GetComponent<Renderer>().sharedMaterial = material;
             return go;
+        }
+
+        /// <summary>Auto con el modelo de R8; si falta el FBX, con primitivas.</summary>
+        internal static CarController CreateCar(Vector3 position, Quaternion rotation)
+        {
+            return CarController.CreateCar(position, rotation, CarModelImporter.LoadCarModel(),
+                GetFrictionlessPhysicsMaterial(),
+                GetMaterial("CarBody", new Color(0.75f, 0.08f, 0.08f)),
+                GetMaterial("CarWheel", new Color(0.08f, 0.08f, 0.08f)));
         }
 
         internal static Material GetMaterial(string name, Color color)

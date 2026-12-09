@@ -69,10 +69,7 @@ namespace HotLaps.EditorTools
             }
 
             Vector3 spawn = new Vector3(0f, 0f, start + 50f);
-            CarController car = CarController.CreatePrimitiveCar(spawn, Quaternion.identity,
-                TestSceneBuilder.GetMaterial("CarBody", new Color(0.75f, 0.08f, 0.08f)),
-                TestSceneBuilder.GetMaterial("CarWheel", new Color(0.08f, 0.08f, 0.08f)),
-                TestSceneBuilder.GetFrictionlessPhysicsMaterial());
+            CarController car = TestSceneBuilder.CreateCar(spawn, Quaternion.identity);
 
             var camGo = new GameObject("Main Camera") { tag = "MainCamera" };
             var cam = camGo.AddComponent<Camera>();

@@ -415,6 +415,14 @@ namespace HotLaps.Vehicle
         /// <summary>Arma un auto con primitivas: Rigidbody, carrocería sin fricción en la capa que los raycasts ignoran.</summary>
         public static CarController CreatePrimitiveCar(Vector3 position, Quaternion rotation,
             Material bodyMaterial = null, Material wheelMaterial = null, PhysicsMaterial bodyPhysics = null)
+            => CreateCar(position, rotation, null, bodyPhysics, bodyMaterial, wheelMaterial);
+
+        /// <summary>
+        /// Arma el auto con el modelo 3D de R8 (raíz en el piso, entre ejes, frente +Z).
+        /// Sin modelo usa las primitivas, así el juego anda igual si falta el FBX.
+        /// </summary>
+        public static CarController CreateCar(Vector3 position, Quaternion rotation, GameObject model,
+            PhysicsMaterial bodyPhysics = null, Material bodyMaterial = null, Material wheelMaterial = null)
         {
             var root = new GameObject("MX5");
             root.transform.SetPositionAndRotation(position, rotation);
@@ -427,7 +435,15 @@ namespace HotLaps.Vehicle
             var car = root.AddComponent<CarController>();
             var visual = root.AddComponent<CarVisual>();
             visual.Car = car;
-            CarVisual.BuildPrimitiveModel(root.transform, bodyMaterial, wheelMaterial);
+            if (model != null)
+            {
+                GameObject instance = Instantiate(model, root.transform, false);
+                instance.name = model.name;
+            }
+            else
+            {
+                CarVisual.BuildPrimitiveModel(root.transform, bodyMaterial, wheelMaterial);
+            }
             visual.AutoAssign();
             foreach (Transform t in root.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = IgnoreRaycastLayer;
             return car;

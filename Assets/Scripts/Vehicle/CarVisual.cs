@@ -15,12 +15,34 @@ namespace HotLaps.Vehicle
         public Transform WheelFL, WheelFR, WheelRL, WheelRR;
 
         private Quaternion steeringWheelRest = Quaternion.identity;
+        private Vector3 steeringAxis = Vector3.forward;
+        private readonly Quaternion[] wheelRest = new Quaternion[4];
 
         private void Awake()
         {
             if (Car == null) Car = GetComponent<CarController>();
             if (WheelFL == null) AutoAssign();
-            if (SteeringWheel != null) steeringWheelRest = SteeringWheel.localRotation;
+
+            // El FBX trae los nodos girados (Max usa Z arriba): se guarda la pose de reposo
+            // y el giro y la dirección se aplican encima.
+            Transform[] parts = { WheelFL, WheelFR, WheelRL, WheelRR };
+            for (int i = 0; i < 4; i++)
+                wheelRest[i] = parts[i] != null ? parts[i].localRotation : Quaternion.identity;
+
+            if (SteeringWheel != null)
+            {
+                steeringWheelRest = SteeringWheel.localRotation;
+                steeringAxis = ColumnAxis(SteeringWheel.InverseTransformDirection(transform.forward));
+            }
+        }
+
+        /// <summary>Eje local del volante más alineado con el frente del auto (la columna), con su signo.</summary>
+        private static Vector3 ColumnAxis(Vector3 forwardLocal)
+        {
+            Vector3 a = new Vector3(Mathf.Abs(forwardLocal.x), Mathf.Abs(forwardLocal.y), Mathf.Abs(forwardLocal.z));
+            if (a.x >= a.y && a.x >= a.z) return new Vector3(Mathf.Sign(forwardLocal.x), 0f, 0f);
+            if (a.y >= a.z) return new Vector3(0f, Mathf.Sign(forwardLocal.y), 0f);
+            return new Vector3(0f, 0f, Mathf.Sign(forwardLocal.z));
         }
 
         public void AutoAssign()
@@ -52,14 +74,15 @@ namespace HotLaps.Vehicle
                 WheelData w = Car.Wheels[i];
                 // La rueda sube respecto de la carrocería lo mismo que se comprime la suspensión.
                 parts[i].localPosition = w.LocalCenter + Vector3.up * w.Compression;
-                parts[i].localRotation = Quaternion.Euler(w.SpinAngle, w.Front ? steerDegrees : 0f, 0f);
+                // Dirección sobre Y del auto, giro sobre el eje X (el eje de la rueda), después la pose de reposo
+                parts[i].localRotation = Quaternion.Euler(w.SpinAngle, w.Front ? steerDegrees : 0f, 0f) * wheelRest[i];
             }
 
             if (SteeringWheel != null && Car.WheelSettings != null)
             {
                 // Ángulo del volante = ángulo de ruedas · relación de dirección
                 float wheelDegrees = steerDegrees * SteeringFeel.SteeringRatio(Car.WheelSettings.totalDegrees);
-                SteeringWheel.localRotation = steeringWheelRest * Quaternion.AngleAxis(-wheelDegrees, Vector3.forward);
+                SteeringWheel.localRotation = steeringWheelRest * Quaternion.AngleAxis(-wheelDegrees, steeringAxis);
             }
         }
 

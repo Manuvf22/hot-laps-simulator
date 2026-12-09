@@ -9,7 +9,7 @@ namespace HotLaps.Vehicle
 
         public CarController Target;
         public Mode Current = Mode.Chase;
-        public Vector3 CockpitOffset = new Vector3(-0.37f, 1.10f, -0.35f);
+        public Vector3 CockpitOffset = new Vector3(-0.40f, 1.00f, -0.42f);   // ojo del piloto (m), medido sobre el modelo de R8
         public Vector3 HoodOffset = new Vector3(0f, 1.00f, 0.70f);
         public float ChaseDistance = 5.5f;
         public float ChaseHeight = 1.8f;
