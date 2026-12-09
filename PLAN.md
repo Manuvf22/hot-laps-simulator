@@ -14,6 +14,7 @@
 - [ ] Fase 8: Volante Moza R5 (solo con la 6 terminada y el volante a mano)
 - [ ] Fase 9: Extras (solo si sobra tiempo)
 - [x] Fase 9a: Gráficos de telemetría y HUD estilo transmisión (pedido de Manu)
+- [x] Fase 9b: Interfaz completa y extras de manejo (pedido de Manu)
 
 ---
 
@@ -146,6 +147,19 @@ Leer: R6, R7.
 - **Estilo (HUD y resultados):** referencia de transmisión de F1 y Automobilista 2. Paneles planos casi negros sin esquinas redondeadas, franja de color de acento, títulos chicos en mayúsculas, fuente Bahnschrift (se carga de Windows; si no está, la de Unity). Luces de cambio en LED arriba de la marcha, marcha grande al centro con velocidad y rpm, pedales en barras verticales. Sectores con colores de transmisión: violeta el mejor de la sesión, verde mejor que la vuelta anterior, amarillo más lento. Mismos datos que R6, legible en proyector.
 
 **Listo cuando:** el HUD nuevo muestra todo lo de R6, la pestaña Telemetría dibuja dos vueltas reales del test de circuito y los tests siguen pasando.
+
+## FASE 9b: Interfaz completa y extras de manejo
+Leer: R4, R6. Mismo estilo de la 9a.
+
+- **Tablero del HUD:** más bajo y más largo (una sola franja ancha abajo al centro).
+- **Boxes:** los toggles pasan a un interruptor NO / SÍ plano.
+- **Validación:** el panel de la escena con el estilo de transmisión.
+- **Menú inicial:** escena `Menu` generada por `HotLaps/Construir menú`, primera del build: Circuito, Validación y Salir. Esc vuelve al menú desde cualquier escena; F1 y F2 siguen.
+- **Minimapa:** el trazado de `TrackPath` con el auto como punto, en el HUD del circuito.
+- **Avisos:** cartel arriba al centro unos segundos al cerrar una vuelta (violeta si es la mejor) y al invalidarla.
+- **Cockpit:** las agujas de velocímetro y cuentavueltas del modelo se mueven con la velocidad y las rpm (agujas creadas en Unity sobre los relojes del modelo) y el tablero se ilumina con los faros. Campo de visión propio de la cámara de cockpit.
+
+**Listo cuando:** todo lo anterior se ve en Play y los tests siguen pasando.
 
 ---
 

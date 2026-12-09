@@ -388,18 +388,38 @@ namespace HotLaps.UI
                     break;
 
                 case ParamKind.Toggle:
-                    var toggle = new Toggle { value = Setup.Get(d.Id) > 0.5f };
-                    toggle.style.scale = new Scale(new Vector2(1.5f, 1.5f));
-                    toggle.style.alignSelf = Align.FlexStart;
-                    toggle.style.marginLeft = 8;
-                    toggle.RegisterValueChangedCallback(e =>
+                    // Interruptor plano de dos posiciones: NO / SÍ
+                    VisualElement sw = Row();
+                    sw.name = d.Key + "-switch";
+                    sw.style.alignSelf = Align.FlexStart;
+                    Button off = MakeButton("NO", null), on = MakeButton("SÍ", null);
+                    foreach (Button b in new[] { off, on })
                     {
-                        Setup.Set(d.Id, e.newValue ? 1f : 0f);
+                        b.style.width = 90;
+                        b.style.marginRight = 0;
+                        b.style.marginBottom = 0;
+                        sw.Add(b);
+                    }
+                    void Paint()
+                    {
+                        bool value = Setup.Get(d.Id) > 0.5f;
+                        on.style.backgroundColor = value ? HudStyle.Green : HudStyle.Strip;
+                        on.style.color = value ? Color.black : Dim;
+                        off.style.backgroundColor = value ? HudStyle.Strip : new Color(1f, 1f, 1f, 0.14f);
+                        off.style.color = value ? Dim : Text;
+                    }
+                    void SetSwitch(bool value)
+                    {
+                        Setup.Set(d.Id, value ? 1f : 0f);
                         valueLabel.text = FormatValue(d, Setup.Get(d.Id));
                         MarkFree();
                         Commit();
-                    });
-                    row.Add(toggle);
+                        Paint();
+                    }
+                    off.clicked += () => SetSwitch(false);
+                    on.clicked += () => SetSwitch(true);
+                    Paint();
+                    row.Add(sw);
                     break;
 
                 case ParamKind.Choice:

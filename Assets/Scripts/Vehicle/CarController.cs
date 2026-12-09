@@ -438,6 +438,7 @@ namespace HotLaps.Vehicle
             var visual = root.AddComponent<CarVisual>();
             visual.Car = car;
             root.AddComponent<CarLights>().Car = car;
+            root.AddComponent<CarGauges>().Car = car;
             if (model != null)
             {
                 GameObject instance = Instantiate(model, root.transform, false);

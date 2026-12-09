@@ -11,14 +11,12 @@ namespace HotLaps.UI
     {
         public ValidationRun Run;
 
-        private static readonly Color PanelColor = new Color(0f, 0f, 0f, 0.85f);
-        private static readonly Color Text = Color.white;
-        private static readonly Color Dim = new Color(0.75f, 0.75f, 0.75f);
-        private static readonly Color Pass = new Color(0.3f, 1f, 0.3f);
-        private static readonly Color Fail = new Color(1f, 0.35f, 0.3f);
-        private static readonly Color ButtonColor = new Color(0.22f, 0.22f, 0.22f);
+        private static readonly Color Text = HudStyle.Text;
+        private static readonly Color Dim = HudStyle.Dim;
+        private static readonly Color Pass = HudStyle.Green;
+        private static readonly Color Fail = HudStyle.Red;
         private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
-        private static readonly int[] Widths = { 150, 110, 110, 90, 90 };
+        private static readonly int[] Widths = { 170, 120, 130, 100, 70 };
 
         private Label status, verdict;
         private Button runButton;
@@ -33,36 +31,62 @@ namespace HotLaps.UI
             root.style.position = Position.Absolute;
             root.style.left = root.style.right = root.style.top = root.style.bottom = 0;
 
+            HudStyle.ApplyFont(root);
             var panel = new VisualElement();
             panel.style.position = Position.Absolute;
-            panel.style.right = 20;
-            panel.style.top = 20;
-            panel.style.backgroundColor = PanelColor;
-            panel.style.paddingLeft = panel.style.paddingRight = 16;
-            panel.style.paddingTop = panel.style.paddingBottom = 12;
+            panel.style.right = 24;
+            panel.style.top = 24;
+            panel.style.width = 640;
             root.Add(panel);
 
-            panel.Add(MakeLabel("Validación: auto real del juego, setup de fábrica", 22, Text, FontStyle.Bold));
-            panel.Add(MakeLabel($"Aceptado: 0–100 en {Fmt(ValidationRun.RealZeroTo100, 1)} ± {Fmt(ValidationRun.ZeroTo100Tolerance, 1)} s · " +
-                                $"máxima {ValidationRun.RealTopSpeedKmh:F0} ± {ValidationRun.TopSpeedTolerance:F0} km/h", 16, Dim));
+            VisualElement header = HudStyle.Row();
+            header.style.backgroundColor = HudStyle.Strip;
+            header.style.height = 48;
+            panel.Add(header);
+            VisualElement mark = HudStyle.Box(HudStyle.Accent);
+            mark.style.width = 8;
+            mark.style.height = Length.Percent(100);
+            mark.style.marginRight = 14;
+            header.Add(mark);
+            Label title = HudStyle.Label("VALIDACIÓN", 28, Text, true);
+            title.style.letterSpacing = 2f;
+            header.Add(title);
+            Label sub = HudStyle.Caption("Auto del juego · setup de fábrica", 12);
+            sub.style.marginLeft = 14;
+            header.Add(sub);
 
-            panel.Add(Row(new[] { "", "Real", "Simulado", "Error", "" }, Dim, null));
-            panel.Add(Row(new[] { "0–100 km/h", $"{Fmt(ValidationRun.RealZeroTo100, 1)} s", "–", "–", "" }, Text, 0));
-            panel.Add(Row(new[] { "Velocidad máxima", $"{ValidationRun.RealTopSpeedKmh:F0} km/h", "–", "–", "" }, Text, 1));
+            VisualElement body = HudStyle.Box(HudStyle.Panel, 18, 12);
+            panel.Add(body);
+            body.Add(MakeLabel($"Aceptado: 0–100 en {Fmt(ValidationRun.RealZeroTo100, 1)} ± {Fmt(ValidationRun.ZeroTo100Tolerance, 1)} s · " +
+                               $"máxima {ValidationRun.RealTopSpeedKmh:F0} ± {ValidationRun.TopSpeedTolerance:F0} km/h", 16, Dim));
+
+            VisualElement head = Row(new[] { "", "Real", "Simulado", "Error", "" }, Dim, null);
+            head.style.backgroundColor = HudStyle.Strip;
+            head.style.marginTop = 10;
+            foreach (VisualElement c in head.Children()) { c.style.fontSize = 13; c.style.unityFontStyleAndWeight = FontStyle.Bold; c.style.letterSpacing = 1.5f; }
+            body.Add(head);
+            body.Add(Row(new[] { "0–100 km/h", $"{Fmt(ValidationRun.RealZeroTo100, 1)} s", "–", "–", "" }, Text, 0));
+            body.Add(Row(new[] { "Velocidad máxima", $"{ValidationRun.RealTopSpeedKmh:F0} km/h", "–", "–", "" }, Text, 1));
 
             status = MakeLabel("Pulsá el botón: el auto acelera solo en la recta.", 16, Dim);
-            status.style.marginTop = 8;
-            panel.Add(status);
-            verdict = MakeLabel("", 20, Text, FontStyle.Bold);
-            panel.Add(verdict);
+            status.style.marginTop = 10;
+            status.style.whiteSpace = WhiteSpace.Normal;
+            body.Add(status);
+            verdict = HudStyle.Label("", 26, Color.black, true);
+            verdict.style.marginTop = 10;
+            verdict.style.paddingLeft = verdict.style.paddingRight = 14;
+            verdict.style.paddingTop = verdict.style.paddingBottom = 4;
+            verdict.style.alignSelf = Align.FlexStart;
+            verdict.style.letterSpacing = 3f;
+            verdict.style.display = DisplayStyle.None;
+            body.Add(verdict);
 
-            runButton = new Button(OnRunClicked) { text = "Correr validación" };
-            runButton.style.marginTop = 8;
-            runButton.style.height = 36;
-            runButton.style.fontSize = 18;
-            runButton.style.backgroundColor = ButtonColor;
-            runButton.style.color = Text;
-            panel.Add(runButton);
+            runButton = HudStyle.FlatButton("Correr validación", OnRunClicked, "validation-run");
+            runButton.style.marginLeft = 0;
+            runButton.style.marginTop = 12;
+            runButton.style.backgroundColor = HudStyle.Accent;
+            runButton.style.borderBottomColor = HudStyle.Accent;
+            body.Add(runButton);
         }
 
         private void OnRunClicked()
@@ -76,7 +100,7 @@ namespace HotLaps.UI
         {
             if (Run == null || status == null) return;
             bool busy = Run.State == ValidationRun.Phase.Settling || Run.State == ValidationRun.Phase.Running;
-            runButton.text = busy ? "Cancelar" : (Run.State == ValidationRun.Phase.Done ? "Repetir validación" : "Correr validación");
+            runButton.text = busy ? "CANCELAR" : (Run.State == ValidationRun.Phase.Done ? "REPETIR VALIDACIÓN" : "CORRER VALIDACIÓN");
 
             switch (Run.State)
             {
@@ -99,9 +123,11 @@ namespace HotLaps.UI
             if (Run.State == ValidationRun.Phase.Done)
             {
                 verdict.text = Run.Passed ? "PASA" : "NO PASA";
-                verdict.style.color = Run.Passed ? Pass : Fail;
+                verdict.style.backgroundColor = Run.Passed ? Pass : Fail;
+                verdict.style.color = Run.Passed ? Color.black : Color.white;
+                verdict.style.display = DisplayStyle.Flex;
             }
-            else verdict.text = "";
+            else verdict.style.display = DisplayStyle.None;
         }
 
         private void ShowResult(int row, float simulated, float real, float tolerance, string unit, int decimals)
@@ -125,10 +151,11 @@ namespace HotLaps.UI
         {
             var row = new VisualElement();
             row.style.flexDirection = FlexDirection.Row;
-            row.style.marginTop = 4;
+            row.style.paddingTop = row.style.paddingBottom = 4;
+            row.style.paddingLeft = 6;
             for (int i = 0; i < texts.Length; i++)
             {
-                Label l = MakeLabel(texts[i], 18, color);
+                Label l = MakeLabel(texts[i], 19, color, i == 2 ? FontStyle.Bold : FontStyle.Normal);
                 l.style.width = Widths[i];
                 row.Add(l);
                 if (cellRow.HasValue) cells[cellRow.Value, i] = l;

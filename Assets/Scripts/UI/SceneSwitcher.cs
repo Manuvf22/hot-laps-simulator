@@ -4,11 +4,12 @@ using UnityEngine.SceneManagement;
 
 namespace HotLaps.UI
 {
-    /// <summary>En el build: F1 abre el circuito y F2 la escena de validación (Fase 6). Se crea solo al arrancar.</summary>
+    /// <summary>F1 abre el circuito, F2 la validación (Fase 6) y Esc el menú inicial (Fase 9b). Se crea solo al arrancar.</summary>
     public sealed class SceneSwitcher : MonoBehaviour
     {
         public const string CircuitScene = "Circuit";
         public const string ValidationScene = "Validation";
+        public const string MenuScene = "Menu";
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Create()
@@ -24,9 +25,10 @@ namespace HotLaps.UI
             if (kb == null) return;
             if (kb.f1Key.wasPressedThisFrame) Load(CircuitScene);
             else if (kb.f2Key.wasPressedThisFrame) Load(ValidationScene);
+            else if (kb.escapeKey.wasPressedThisFrame) Load(MenuScene);
         }
 
-        private static void Load(string scene)
+        public static void Load(string scene)
         {
             if (SceneManager.GetActiveScene().name == scene || !Application.CanStreamedLevelBeLoaded(scene)) return;
             Time.timeScale = 1f;

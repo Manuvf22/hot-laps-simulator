@@ -19,6 +19,9 @@ namespace HotLaps.Vehicle
         public float ChaseSmoothTime = 0.15f;
         public float OrbitMinDistance = 2.5f, OrbitMaxDistance = 15f;   // m
         public float OrbitZoomStep = 0.8f;                              // m por muesca de la rueda
+        public float CockpitFov = 72f;   // grados verticales: más abierto adentro para ver los espejos y la curva
+        public float DefaultFov = 60f;   // capó, exterior y libre
+        private Camera cam;
 
         private Vector3 chaseVelocity;
         private bool wasLookingBack;
@@ -36,6 +39,8 @@ namespace HotLaps.Vehicle
             bool lookBack = input != null && input.LookBack && Current != Mode.Orbit;
             (Vector2 orbit, float zoom) = input != null ? input.ConsumeOrbit() : (Vector2.zero, 0f);
 
+            if (cam == null) cam = GetComponent<Camera>();
+            if (cam != null) cam.fieldOfView = Current == Mode.Cockpit ? CockpitFov : DefaultFov;
             Transform car = Target.transform;
             Quaternion back = lookBack ? Quaternion.Euler(0f, 180f, 0f) : Quaternion.identity;
             switch (Current)
