@@ -57,5 +57,16 @@ namespace HotLaps.Tests
             // Debajo de 20 km/h no hay aviso.
             Assert.AreEqual(Balance.Neutral, BalanceDetector.Instant(6f, 1f, 4f));
         }
+
+        [Test]
+        public void SlipSpeedCombinesLongitudinalAndLateralSliding()
+        {
+            // Rueda bloqueada (ω = 0) a 20 m/s: arrastra 20 m/s
+            Assert.AreEqual(20f, DrivingIndicators.SlipSpeed(0f, 20f, 0f), 1e-4f);
+            // Rodando sin deslizar: ω·R = Vx → 0
+            Assert.AreEqual(0f, DrivingIndicators.SlipSpeed(20f / CarSpecs.WheelRadius, 20f, 0f), 1e-4f);
+            // Rodando bien pero con 3 m/s de costado y 4 m/s de patinada: √(4² + 3²) = 5
+            Assert.AreEqual(5f, DrivingIndicators.SlipSpeed(24f / CarSpecs.WheelRadius, 20f, 3f), 1e-4f);
+        }
     }
 }

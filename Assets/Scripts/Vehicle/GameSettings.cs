@@ -1,0 +1,81 @@
+using UnityEngine;
+using UnityEngine.Rendering.Universal;
+using UnityEngine.SceneManagement;
+
+namespace HotLaps.Vehicle
+{
+    /// <summary>Opciones del jugador (Fase 9d), guardadas en PlayerPrefs. Se aplican al arrancar el juego.</summary>
+    public static class GameSettings
+    {
+        private const string VolumeKey = "HotLaps.EngineVolume";
+        private const string SteerKey = "HotLaps.SteerSensitivity";
+        private const string MphKey = "HotLaps.UseMph";
+        private const string QualityKey = "HotLaps.Quality";
+
+        public const float KmhPerMph = 1.609344f;
+
+        /// <summary>Volumen del motor, 0..1.</summary>
+        public static float EngineVolume
+        {
+            get => PlayerPrefs.GetFloat(VolumeKey, 0.5f);
+            set { PlayerPrefs.SetFloat(VolumeKey, Mathf.Clamp01(value)); PlayerPrefs.Save(); }
+        }
+
+        /// <summary>Factor de las rampas del volante con teclado, 0,5..1,5 (1 = como está calibrado).</summary>
+        public static float SteerSensitivity
+        {
+            get => PlayerPrefs.GetFloat(SteerKey, 1f);
+            set { PlayerPrefs.SetFloat(SteerKey, Mathf.Clamp(value, 0.5f, 1.5f)); PlayerPrefs.Save(); }
+        }
+
+        public static bool UseMph
+        {
+            get => PlayerPrefs.GetInt(MphKey, 0) == 1;
+            set { PlayerPrefs.SetInt(MphKey, value ? 1 : 0); PlayerPrefs.Save(); }
+        }
+
+        public static readonly string[] QualityNames = { "Baja", "Media", "Alta" };
+
+        /// <summary>
+        /// Calidad gráfica, 0..2, aplicada a la cámara principal: Baja sin sombras ni antialiasing, Media con sombras
+        /// y FXAA, Alta con sombras y SMAA. No toca los assets del proyecto.
+        /// </summary>
+        public static int Quality
+        {
+            get => Mathf.Clamp(PlayerPrefs.GetInt(QualityKey, 2), 0, 2);
+            set
+            {
+                PlayerPrefs.SetInt(QualityKey, Mathf.Clamp(value, 0, 2));
+                PlayerPrefs.Save();
+                ApplyQuality(Camera.main);
+            }
+        }
+
+        public static void ApplyQuality(Camera cam)
+        {
+            if (cam == null) return;
+            var data = cam.GetUniversalAdditionalCameraData();
+            int q = Quality;
+            data.renderShadows = q > 0;
+            data.antialiasing = q == 0 ? AntialiasingMode.None : q == 1 ? AntialiasingMode.FastApproximateAntialiasing
+                : AntialiasingMode.SubpixelMorphologicalAntiAliasing;
+            data.antialiasingQuality = AntialiasingQuality.High;
+        }
+
+        /// <summary>Velocidad para mostrar: v[km/h] = v[m/s]·3,6 y v[mph] = v[km/h] / 1,609344.</summary>
+        public static float DisplaySpeed(float metersPerSecond)
+        {
+            float kmh = metersPerSecond * 3.6f;
+            return UseMph ? kmh / KmhPerMph : kmh;
+        }
+
+        public static string SpeedUnit => UseMph ? "mph" : "km/h";
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        private static void ApplyOnStart()
+        {
+            ApplyQuality(Camera.main);
+            SceneManager.sceneLoaded += (_, _) => ApplyQuality(Camera.main);
+        }
+    }
+}

@@ -1,3 +1,4 @@
+using HotLaps.Vehicle;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -55,6 +56,7 @@ namespace HotLaps.UI
             buttons.Add(MenuButton("Circuito", "Vueltas cronometradas con setup en boxes", () => SceneSwitcher.Load(SceneSwitcher.CircuitScene), true));
             buttons.Add(MenuButton("Validación", "0–100 y velocidad máxima contra el auto real", () => SceneSwitcher.Load(SceneSwitcher.ValidationScene), false));
             buttons.Add(MenuButton("Controles", "Teclado y mando", ShowControls, false));
+            buttons.Add(MenuButton("Opciones", "Sonido, dirección, unidades y gráficos", ShowOptions, false));
             buttons.Add(MenuButton("Salir", "Cerrar el simulador", Application.Quit, false));
 
             Label foot = HudStyle.Caption("En pista: Esc pausa · F1 circuito · F2 validación", 12);
@@ -69,6 +71,7 @@ namespace HotLaps.UI
             root.Add(credit);
 
             BuildControls(root);
+            BuildOptions(root);
         }
 
         // Acción → tecla. Tienen que coincidir con CarInput, Pits, CameraRig, CarHud, GhostCar y PauseMenu.
@@ -193,11 +196,112 @@ namespace HotLaps.UI
 
         private void ShowControls()
         {
+            HideOptions();
             ShowList(true);
             controlsPanel.style.display = DisplayStyle.Flex;
         }
 
         private void HideControls() => controlsPanel.style.display = DisplayStyle.None;
+
+        // ---------- Opciones (Fase 9d) ----------
+
+        private VisualElement optionsPanel;
+
+        private void BuildOptions(VisualElement root)
+        {
+            optionsPanel = new VisualElement { name = "menu-options" };
+            optionsPanel.style.position = Position.Absolute;
+            optionsPanel.style.left = 660;
+            optionsPanel.style.top = 90;
+            optionsPanel.style.width = 700;
+            optionsPanel.style.display = DisplayStyle.None;
+            root.Add(optionsPanel);
+
+            optionsPanel.Add(HudStyle.Header("Opciones", out _));
+            VisualElement body = HudStyle.Box(new Color(0.05f, 0.05f, 0.06f, 0.95f), 20, 16);
+            optionsPanel.Add(body);
+
+            body.Add(SliderOption("Volumen del motor", "options-volume", 0f, 100f, GameSettings.EngineVolume * 100f,
+                v => GameSettings.EngineVolume = v / 100f, v => $"{v:0} %"));
+            body.Add(SliderOption("Sensibilidad de la dirección (teclado)", "options-steer", 50f, 150f,
+                GameSettings.SteerSensitivity * 100f, v => GameSettings.SteerSensitivity = v / 100f, v => $"{v:0} %"));
+            body.Add(ChoiceOption("Velocidad", "options-units", new[] { "km/h", "mph" }, GameSettings.UseMph ? 1 : 0,
+                i => GameSettings.UseMph = i == 1));
+            body.Add(ChoiceOption("Calidad gráfica", "options-quality", GameSettings.QualityNames, GameSettings.Quality,
+                i => GameSettings.Quality = i));
+
+            Button close = HudStyle.FlatButton("Cerrar", HideOptions, "options-close");
+            close.style.marginLeft = 0;
+            close.style.marginTop = 14;
+            body.Add(close);
+        }
+
+        private static VisualElement OptionCard(string title, out VisualElement content)
+        {
+            var card = HudStyle.Box(HudStyle.Strip, 14, 10);
+            card.style.marginBottom = 8;
+            VisualElement head = HudStyle.Row(Justify.SpaceBetween);
+            card.Add(head);
+            head.Add(HudStyle.Label(title, 20, HudStyle.Text));
+            content = head;
+            return card;
+        }
+
+        private static VisualElement SliderOption(string title, string name, float min, float max, float value,
+            System.Action<float> onChange, System.Func<float, string> format)
+        {
+            VisualElement card = OptionCard(title, out VisualElement head);
+            Label valueLabel = HudStyle.Label(format(value), 20, HudStyle.Yellow, true);
+            head.Add(valueLabel);
+            var slider = new Slider(min, max) { name = name, value = value };
+            slider.style.marginTop = 8;
+            slider.RegisterValueChangedCallback(e =>
+            {
+                valueLabel.text = format(e.newValue);
+                onChange(e.newValue);
+            });
+            card.Add(slider);
+            slider.RegisterCallback<GeometryChangedEvent>(_ => HudStyle.StyleSlider(slider));
+            return card;
+        }
+
+        private static VisualElement ChoiceOption(string title, string name, string[] choices, int selected,
+            System.Action<int> onChange)
+        {
+            VisualElement card = OptionCard(title, out VisualElement head);
+            VisualElement row = HudStyle.Row();
+            row.name = name;
+            head.Add(row);
+            var buttons = new Button[choices.Length];
+            void Paint(int active)
+            {
+                for (int i = 0; i < buttons.Length; i++)
+                {
+                    buttons[i].style.backgroundColor = i == active ? HudStyle.Accent : HudStyle.PanelDark;
+                    buttons[i].style.color = i == active ? Color.white : HudStyle.Dim;
+                }
+            }
+            for (int i = 0; i < choices.Length; i++)
+            {
+                int index = i;
+                buttons[i] = HudStyle.FlatButton(choices[i], () => { onChange(index); Paint(index); }, $"{name}-{i}");
+                buttons[i].style.width = 100;
+                buttons[i].style.marginLeft = 0;
+                buttons[i].style.marginRight = 0;
+                buttons[i].style.marginBottom = 0;
+                row.Add(buttons[i]);
+            }
+            Paint(selected);
+            return card;
+        }
+
+        private void ShowOptions()
+        {
+            HideControls();
+            optionsPanel.style.display = DisplayStyle.Flex;
+        }
+
+        private void HideOptions() => optionsPanel.style.display = DisplayStyle.None;
 
         private static Button MenuButton(string title, string detail, System.Action onClick, bool primary)
         {
@@ -227,7 +331,7 @@ namespace HotLaps.UI
         private void Update()
         {
             var kb = UnityEngine.InputSystem.Keyboard.current;
-            if (kb != null && kb.escapeKey.wasPressedThisFrame && controlsPanel != null) HideControls();
+            if (kb != null && kb.escapeKey.wasPressedThisFrame && controlsPanel != null) { HideControls(); HideOptions(); }
             if (Showcase != null) Showcase.Rotate(0f, TurnSpeed * Time.deltaTime, 0f, Space.World);
         }
     }

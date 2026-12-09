@@ -54,6 +54,7 @@ namespace HotLaps.UI
         private readonly Label[] sectorLabels = new Label[3];
         private readonly VisualElement[] sectorBars = new VisualElement[3];
         private TrackMap trackMap;
+        private Label speedUnit;
         private bool mapReady;   // el trazado se carga recién cuando TrackSession ya corrió su Awake
 
         // Cartel arriba al centro al cerrar o invalidar una vuelta
@@ -117,7 +118,8 @@ namespace HotLaps.UI
             if (!show || Car == null || Car.Wheels[0] == null) return;
 
             // Velocidad, marcha, caja y rpm
-            speedLabel.text = Mathf.RoundToInt(Car.Speed * 3.6f).ToString();
+            speedLabel.text = Mathf.RoundToInt(GameSettings.DisplaySpeed(Car.Speed)).ToString();
+            speedUnit.text = GameSettings.SpeedUnit.ToUpperInvariant();
             int gear = Car.Powertrain.Gear;
             gearLabel.text = gear == -1 ? "R" : gear == 0 ? "N" : gear.ToString();
             modeLabel.text = Car.Powertrain.Automatic ? "AUTO" : "MANUAL";
@@ -484,7 +486,8 @@ namespace HotLaps.UI
             dash.Add(speedCol);
             speedLabel = HudStyle.Label("0", 48, Text, true);
             speedCol.Add(speedLabel);
-            speedCol.Add(HudStyle.Caption("km/h", 12));
+            speedUnit = HudStyle.Caption("km/h", 12);
+            speedCol.Add(speedUnit);
 
             VisualElement gearBox = Column(100);
             gearBox.style.backgroundColor = HudStyle.PanelDark;

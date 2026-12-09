@@ -16,6 +16,7 @@
 - [x] Fase 9a: Gráficos de telemetría y HUD estilo transmisión (pedido de Manu)
 - [x] Fase 9b: Interfaz completa y extras de manejo (pedido de Manu)
 - [x] Fase 9c: Vuelta fantasma, sonido de motor y pausa (pedido de Manu)
+- [x] Fase 9d: Opciones, huellas y humo, motor con grabaciones (pedido de Manu)
 
 ---
 
@@ -172,6 +173,15 @@ Leer: R4, R5.
 - **Pausa:** en las escenas de manejo Esc abre la pausa (el juego se congela): Reanudar, Reiniciar vuelta, Boxes, Fantasma SÍ/NO, Menú principal. En el menú inicial Esc no hace nada.
 
 **Listo cuando:** el fantasma sigue la mejor vuelta de un manejo automático, el motor suena con las rpm, la pausa congela y reanuda, y los tests siguen pasando.
+
+## FASE 9d: Opciones, huellas y humo, motor con grabaciones
+Leer: R2 (neumáticos), R4.
+
+- **Opciones:** botón en el menú inicial. Volumen del motor, sensibilidad de la dirección con teclado (multiplica las rampas de `CarInput`), velocidad en km/h o mph (solo el HUD; validación y registros siguen en km/h) y calidad gráfica Baja / Media / Alta (sombras y antialiasing de la cámara; el proyecto tiene un solo nivel de `QualitySettings` para PC). Se guardan en `PlayerPrefs` y se aplican al arrancar.
+- **Huellas y humo:** velocidad de deslizamiento del contacto v_s = √((ω·R − Vx)² + Vy²). Con la rueda apoyada y v_s sobre un umbral queda una huella oscura (ancho de la cubierta 185 mm) y sale humo proporcional a v_s. Solo visual.
+- **Motor con grabaciones:** si hay loops grabados en `Assets/Audio/Engine/Resources/Engine` (nombres `on_<rpm>` y `off_<rpm>`), se mezclan los dos más cercanos a las rpm actuales con tono = rpm/rpm_grabación y se funden carga y sin carga con el acelerador. Sin grabaciones queda el sintetizador. Solo grabaciones con licencia libre (CC0 / CC-BY) o propias; nunca sacadas de otros juegos.
+
+**Listo cuando:** las opciones se guardan y cambian el juego, una frenada bloqueando deja huella y humo, el motor usa las grabaciones si están, y los tests siguen pasando.
 
 ---
 

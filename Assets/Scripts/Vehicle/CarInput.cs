@@ -73,7 +73,8 @@ namespace HotLaps.Vehicle
             }
 
             bool returning = Mathf.Abs(steerTarget) < Mathf.Abs(keyboardSteer) || steerTarget * keyboardSteer < 0f;
-            keyboardSteer = Mathf.MoveTowards(keyboardSteer, steerTarget, (returning ? SteerReturnRate : SteerRate) * dt);
+            float sensitivity = GameSettings.SteerSensitivity;   // opción del jugador (Fase 9d)
+            keyboardSteer = Mathf.MoveTowards(keyboardSteer, steerTarget, (returning ? SteerReturnRate : SteerRate) * sensitivity * dt);
             keyboardThrottle = Mathf.MoveTowards(keyboardThrottle, throttleTarget,
                 (throttleTarget > keyboardThrottle ? PedalRate : PedalReleaseRate) * dt);
             keyboardBrake = Mathf.MoveTowards(keyboardBrake, brakeTarget,

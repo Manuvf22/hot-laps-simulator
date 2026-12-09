@@ -440,6 +440,7 @@ namespace HotLaps.Vehicle
             root.AddComponent<CarLights>().Car = car;
             root.AddComponent<CarGauges>().Car = car;
             root.AddComponent<EngineAudio>().Car = car;
+            root.AddComponent<SkidEffects>().Car = car;
             if (model != null)
             {
                 GameObject instance = Instantiate(model, root.transform, false);

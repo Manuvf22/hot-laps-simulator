@@ -27,6 +27,16 @@ namespace HotLaps.Physics
             if (rim - vx > 0f && slipRatio > peakSlipRatio) return WheelCondition.Spinning;
             return WheelCondition.Normal;
         }
+
+        /// <summary>
+        /// Velocidad de deslizamiento del contacto (m/s): v_s = √((ω·R − Vx)² + Vy²).
+        /// Es cuánto se arrastra la goma sobre el piso: alta al bloquear, al patinar o al derrapar de costado.
+        /// </summary>
+        public static float SlipSpeed(float omega, float vx, float vy)
+        {
+            float longitudinal = omega * CarSpecs.WheelRadius - vx;
+            return MathF.Sqrt(longitudinal * longitudinal + vy * vy);
+        }
     }
 
     /// <summary>
