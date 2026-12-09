@@ -10,6 +10,7 @@
 - [x] Fase 6: Validación y build
 - [x] Fase 7: Modelo 3D del MX-5 (se puede hacer en cualquier momento después de la 2)
 - [x] Fase 7c: Luces y cámaras extra (pedido de Manu tras la 7b)
+- [ ] Fase 7d: Patentes, parrilla y faros rebatibles (pedido de Manu)
 - [ ] Fase 8: Volante Moza R5 (solo con la 6 terminada y el volante a mano)
 - [ ] Fase 9: Extras (solo si sobra tiempo)
 
@@ -119,6 +120,13 @@ Leer: R4 y R8.
 - Mirar atrás: mientras se mantiene V / LB, la cámara activa mira hacia atrás.
 
 **Listo cuando:** las luces de freno se prenden al frenar, los faros iluminan la pista, la cámara libre deja ver el auto de frente y los tests siguen en verde.
+
+## FASE 7d: Patentes, parrilla y faros rebatibles
+Leer: R8. Dos sesiones, como la 7:
+- **Max:** tapar el agujero de la parrilla; patentes adelante y atrás (400 × 130 mm, material `MX5_Plate`); separar las tapas de los faros en `PopUp_L` y `PopUp_R` (izquierda y derecha vistas por el piloto), con pivote en la bisagra y su eje X alineado al eje de giro, llevando adentro las ópticas `MX5_LightClear`. Reset XForm, mismas medidas y pivotes de R8, exportar el mismo FBX. Máximo 13 materiales y menos de 100.000 triángulos.
+- **Unity:** `CarVisual` levanta las tapas en ~0,5 s cuando `CarLights` prende los faros (L) y las baja al apagarlos; las spot se encienden con las tapas arriba.
+
+**Listo cuando:** no hay agujero en la parrilla, se ven las dos patentes, las tapas suben y bajan con L, las medidas siguen como en R8 y los tests siguen en verde.
 
 ## FASE 8: Volante Moza R5
 Leer: R4, R9. En dos pasos, con un commit cada uno:
