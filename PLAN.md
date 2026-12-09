@@ -167,6 +167,8 @@ Leer: R4, R5.
 
 - **Fantasma:** se graba la pose del auto a 20 Hz en cada vuelta; la mejor vuelta válida se repite como un auto translúcido según el tiempo de la vuelta en curso (interpolando entre muestras). G lo prende y apaga.
 - **Motor:** sonido sintetizado en tiempo real, sin archivos de audio: frecuencia de encendido f = rpm/60 · cilindros/2 (4 cilindros, 4 tiempos) con armónicos, volumen y aspereza según acelerador; se nota el corte. Se silencia en pausa.
+- **Controles:** botón Controles en el menú inicial con dos pestañas, Teclado y Mando, que listan las teclas reales de `CarInput`, boxes, cámara, HUD y pausa. El volante y las teclas personalizables quedan para más adelante.
+- **Play en el editor:** arranca desde el menú (`EditorSceneManager.playModeStartScene`), se apaga con `HotLaps/Play desde el menú`.
 - **Pausa:** en las escenas de manejo Esc abre la pausa (el juego se congela): Reanudar, Reiniciar vuelta, Boxes, Fantasma SÍ/NO, Menú principal. En el menú inicial Esc no hace nada.
 
 **Listo cuando:** el fantasma sigue la mejor vuelta de un manejo automático, el motor suena con las rpm, la pausa congela y reanuda, y los tests siguen pasando.
