@@ -22,12 +22,9 @@ namespace HotLaps.UI
         public SessionLogger Logger;
         public ResultsScreen Results;
 
-        private static readonly Color PanelColor = new Color(0f, 0f, 0f, 0.85f);
-        private static readonly Color Text = Color.white;
-        private static readonly Color Dim = new Color(0.75f, 0.75f, 0.75f);
-        private static readonly Color Accent = new Color(1f, 0.85f, 0.1f);
-        private static readonly Color ButtonColor = new Color(0.22f, 0.22f, 0.22f);
-        private static readonly Color Go = new Color(0.1f, 0.6f, 0.2f);
+        private static readonly Color Text = HudStyle.Text;
+        private static readonly Color Dim = HudStyle.Dim;
+        private static readonly Color Accent = HudStyle.Accent;
         private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
         private VisualElement panel, tabBar;
@@ -87,7 +84,7 @@ namespace HotLaps.UI
         private void MarkFree()
         {
             presetName = "Libre";
-            presetLabel.text = "Setup: " + presetName;
+            presetLabel.text = presetName.ToUpperInvariant();
         }
 
         private void ResetToBaseline()
@@ -154,7 +151,7 @@ namespace HotLaps.UI
         private void RefreshAll(string status)
         {
             Commit();
-            presetLabel.text = "Setup: " + presetName;
+            presetLabel.text = presetName.ToUpperInvariant();
             statusLabel.text = status;
             ShowTab(currentTab);
         }
@@ -164,6 +161,7 @@ namespace HotLaps.UI
         private void Build(VisualElement root)
         {
             root.Clear();
+            HudStyle.ApplyFont(root);
             root.pickingMode = PickingMode.Ignore;
             root.style.position = Position.Absolute;
             root.style.left = root.style.right = root.style.top = root.style.bottom = 0;
@@ -176,23 +174,37 @@ namespace HotLaps.UI
             panel.style.width = Length.Percent(80);
             panel.style.maxWidth = 1300;
             panel.style.height = Length.Percent(86);
-            panel.style.backgroundColor = PanelColor;
-            panel.style.paddingLeft = panel.style.paddingRight = 20;
-            panel.style.paddingTop = panel.style.paddingBottom = 16;
-            SetRadius(panel, 12);
+            panel.style.backgroundColor = new Color(0.03f, 0.03f, 0.04f, 0.94f);
             root.Add(panel);
             // Al soltar un slider: el valor se registra recién ahí, no mientras se arrastra.
             panel.RegisterCallback<PointerCaptureOutEvent>(_ => Commit(), TrickleDown.TrickleDown);
             panel.RegisterCallback<PointerUpEvent>(_ => Commit(), TrickleDown.TrickleDown);
 
             var left = new VisualElement();
-            left.style.width = 320;
-            left.style.marginRight = 24;
+            left.style.width = 340;
+            left.style.backgroundColor = HudStyle.Panel;
+            left.style.paddingLeft = left.style.paddingRight = 18;
+            left.style.paddingTop = left.style.paddingBottom = 16;
             panel.Add(left);
 
-            left.Add(MakeLabel("BOXES", 40, Accent, true));
-            presetLabel = MakeLabel("Setup: " + presetName, 20, Text, true);
-            left.Add(presetLabel);
+            // Encabezado: bloque de acento, BOXES y el setup vigente
+            VisualElement header = HudStyle.Row(Justify.FlexStart, Align.Stretch);
+            left.Add(header);
+            VisualElement mark = HudStyle.Box(Accent);
+            mark.style.width = 8;
+            mark.style.marginRight = 12;
+            header.Add(mark);
+            var titles = new VisualElement();
+            header.Add(titles);
+            Label boxes = HudStyle.Label("BOXES", 42, Text, true);
+            boxes.style.letterSpacing = 3f;
+            titles.Add(boxes);
+            VisualElement setupRow = HudStyle.Row();
+            titles.Add(setupRow);
+            setupRow.Add(HudStyle.Caption("Setup", 13));
+            presetLabel = HudStyle.Label(presetName.ToUpperInvariant(), 18, HudStyle.Yellow, true);
+            presetLabel.style.marginLeft = 8;
+            setupRow.Add(presetLabel);
 
             left.Add(Section("Presets"));
             var presets = Row();
@@ -201,6 +213,9 @@ namespace HotLaps.UI
             presets.Add(MakeButton("Pista", () => ApplyPreset(SetupPreset.Track, "Pista")));
             presets.Add(MakeButton("Libre", () => { MarkFree(); statusLabel.text = "Libre: se mueve cualquier valor"; }));
             presets.Add(MakeButton("Reset", ResetToBaseline));
+            presets.style.flexWrap = Wrap.NoWrap;
+            foreach (VisualElement b in presets.Children()) { b.style.flexGrow = 1; b.style.paddingLeft = b.style.paddingRight = 4; }
+            presets[presets.childCount - 1].style.marginRight = 0;
             left.Add(presets);
 
             left.Add(Section("Pestañas"));
@@ -211,7 +226,10 @@ namespace HotLaps.UI
                 string t = tab;
                 Button b = MakeButton(t, () => ShowTab(t));
                 b.style.marginRight = 0;
+                b.style.marginBottom = 2;
+                b.style.height = 36;
                 b.style.unityTextAlign = TextAnchor.MiddleLeft;
+                b.style.borderLeftWidth = 5;
                 tabBar.Add(b);
             }
 
@@ -220,6 +238,8 @@ namespace HotLaps.UI
             nameField = new TextField { value = "mi_setup" };
             nameField.style.flexGrow = 1;
             nameField.style.fontSize = 18;
+            nameField.style.marginLeft = 0;
+            HudStyle.StyleField(nameField, Dim);
             fileRow.Add(nameField);
             fileRow.Add(MakeButton("Guardar", Save));
             left.Add(fileRow);
@@ -227,6 +247,8 @@ namespace HotLaps.UI
             fileDropdown = new DropdownField(new List<string>(), 0);
             fileDropdown.style.flexGrow = 1;
             fileDropdown.style.fontSize = 18;
+            fileDropdown.style.marginLeft = 0;
+            HudStyle.StyleField(fileDropdown, Dim);
             loadRow.Add(fileDropdown);
             loadRow.Add(MakeButton("Cargar", Load));
             left.Add(loadRow);
@@ -235,7 +257,9 @@ namespace HotLaps.UI
             left.Add(statusLabel);
 
             left.Add(new VisualElement { style = { flexGrow = 1 } });
-            left.Add(MakeLabel("En pista, Tab vuelve a boxes y descarta la vuelta.", 16, Dim, false));
+            Label hint = MakeLabel("En pista, Tab vuelve a boxes y descarta la vuelta.", 15, Dim, false);
+            hint.style.whiteSpace = WhiteSpace.Normal;
+            left.Add(hint);
             Button finish = MakeButton("FINALIZAR SESIÓN", () => { Commit(); Results?.OpenSession(); });
             finish.style.fontSize = 20;
             finish.style.height = 44;
@@ -247,17 +271,32 @@ namespace HotLaps.UI
             go.style.height = 64;
             go.style.marginRight = 0;
             go.style.marginTop = 8;
-            go.style.backgroundColor = Go;
+            go.style.backgroundColor = HudStyle.Green;
+            go.style.color = Color.black;
+            go.style.letterSpacing = 3f;
             left.Add(go);
 
             var right = new VisualElement();
             right.style.flexGrow = 1;
+            right.style.paddingLeft = right.style.paddingRight = 20;
+            right.style.paddingTop = right.style.paddingBottom = 16;
             panel.Add(right);
-            tabTitle = MakeLabel("", 30, Accent, true);
-            right.Add(tabTitle);
+            VisualElement tabHeader = HudStyle.Row();
+            tabHeader.style.backgroundColor = HudStyle.Strip;
+            tabHeader.style.height = 50;
+            right.Add(tabHeader);
+            VisualElement tabMark = HudStyle.Box(Accent);
+            tabMark.style.width = 8;
+            tabMark.style.height = Length.Percent(100);
+            tabMark.style.marginRight = 14;
+            tabHeader.Add(tabMark);
+            tabTitle = HudStyle.Label("", 28, Text, true);
+            tabTitle.style.letterSpacing = 2f;
+            tabHeader.Add(tabTitle);
             rows = new ScrollView(ScrollViewMode.Vertical);
             rows.style.flexGrow = 1;
-            rows.style.marginTop = 8;
+            rows.style.marginTop = 10;
+            StyleScroller(rows);
             right.Add(rows);
 
             ShowTab(currentTab);
@@ -265,20 +304,27 @@ namespace HotLaps.UI
 
         private static Label Section(string text)
         {
-            Label l = MakeLabel(text.ToUpperInvariant(), 15, Dim, true);
-            l.style.marginTop = 14;
-            l.style.marginBottom = 4;
+            Label l = HudStyle.Caption(text, 13);
+            l.style.marginTop = 16;
+            l.style.marginBottom = 6;
+            l.style.paddingBottom = 4;
+            l.style.borderBottomWidth = 1;
+            l.style.borderBottomColor = HudStyle.Track;
             return l;
         }
 
         private void ShowTab(string tab)
         {
             currentTab = tab;
-            tabTitle.text = tab;
+            tabTitle.text = tab.ToUpperInvariant();
+            // Pestaña activa: fondo más claro y franja de acento a la izquierda
             foreach (VisualElement b in tabBar.Children())
-                b.style.backgroundColor = ((Button)b).text == tab ? Accent : ButtonColor;
-            foreach (VisualElement b in tabBar.Children())
-                b.style.color = ((Button)b).text == tab ? Color.black : Text;
+            {
+                bool active = ((Button)b).text == tab;
+                b.style.backgroundColor = active ? new Color(1f, 1f, 1f, 0.14f) : HudStyle.Strip;
+                b.style.borderLeftColor = active ? Accent : HudStyle.Strip;
+                b.style.color = active ? Text : Dim;
+            }
 
             rows.Clear();
             foreach (ParamDef d in CarSetup.Definitions)
@@ -296,16 +342,27 @@ namespace HotLaps.UI
         private VisualElement MakeRow(ParamDef d)
         {
             var row = new VisualElement { name = d.Key };
-            row.style.marginBottom = 12;
+            row.style.marginBottom = 8;
             row.style.marginRight = 12;
-            row.style.paddingBottom = 6;
-            row.style.borderBottomWidth = 1;
-            row.style.borderBottomColor = new Color(0.35f, 0.35f, 0.35f);
+            row.style.backgroundColor = HudStyle.Panel;
+            row.style.paddingLeft = row.style.paddingRight = 14;
+            row.style.paddingTop = 8;
+            row.style.paddingBottom = 10;
+            row.style.borderLeftWidth = 3;
+            row.style.borderLeftColor = HudStyle.Strip;
 
             var title = Row();
             title.style.justifyContent = Justify.SpaceBetween;
-            title.Add(MakeLabel(d.Name, 20, Text, true));
-            Label valueLabel = MakeLabel(FormatValue(d, Setup.Get(d.Id)), 20, Accent, true);
+            title.style.marginBottom = 4;
+            title.Add(MakeLabel(d.Name, 21, Text, true));
+            Label valueLabel = HudStyle.Label(FormatValue(d, Setup.Get(d.Id)), 21, Text, true);
+            valueLabel.style.backgroundColor = HudStyle.PanelDark;
+            valueLabel.style.paddingLeft = valueLabel.style.paddingRight = 10;
+            valueLabel.style.paddingTop = valueLabel.style.paddingBottom = 2;
+            valueLabel.style.borderBottomWidth = 2;
+            valueLabel.style.borderBottomColor = Accent;
+            valueLabel.style.minWidth = 110;
+            valueLabel.style.unityTextAlign = TextAnchor.MiddleRight;
             title.Add(valueLabel);
             row.Add(title);
 
@@ -313,7 +370,8 @@ namespace HotLaps.UI
             {
                 case ParamKind.Number:
                     var slider = new Slider(d.Min, d.Max) { value = Setup.Get(d.Id) };
-                    slider.style.height = 26;
+                    slider.style.height = 30;
+                    HudStyle.StyleSlider(slider);
                     slider.RegisterValueChangedCallback(e =>
                     {
                         Setup.Set(d.Id, e.newValue);
@@ -324,7 +382,7 @@ namespace HotLaps.UI
                     var range = Row();
                     range.style.justifyContent = Justify.SpaceBetween;
                     range.Add(MakeLabel(FormatValue(d, d.Min), 14, Dim, false));
-                    range.Add(MakeLabel("fábrica " + FormatValue(d, d.Factory), 14, Dim, false));
+                    range.Add(HudStyle.Caption("fábrica " + FormatValue(d, d.Factory), 12));
                     range.Add(MakeLabel(FormatValue(d, d.Max), 14, Dim, false));
                     row.Add(range);
                     break;
@@ -347,6 +405,8 @@ namespace HotLaps.UI
                 case ParamKind.Choice:
                     var dropdown = new DropdownField(new List<string>(d.Options), (int)Setup.Get(d.Id));
                     dropdown.style.fontSize = 18;
+                    dropdown.style.marginLeft = 0;
+                    HudStyle.StyleField(dropdown, Accent);
                     dropdown.RegisterValueChangedCallback(e =>
                     {
                         Setup.Set(d.Id, dropdown.index);
@@ -361,6 +421,7 @@ namespace HotLaps.UI
 
             Label impact = MakeLabel(d.Impact, 16, Dim, false);
             impact.style.whiteSpace = WhiteSpace.Normal;
+            impact.style.marginTop = 4;
             row.Add(impact);
             return row;
         }
@@ -385,11 +446,15 @@ namespace HotLaps.UI
             b.style.fontSize = 18;
             b.style.unityFontStyleAndWeight = FontStyle.Bold;
             b.style.color = Text;
-            b.style.backgroundColor = ButtonColor;
-            b.style.paddingLeft = b.style.paddingRight = 10;
+            b.style.backgroundColor = HudStyle.Strip;
+            b.style.paddingLeft = b.style.paddingRight = 12;
             b.style.paddingTop = b.style.paddingBottom = 4;
+            b.style.marginLeft = 0;
             b.style.marginRight = 6;
-            b.style.marginBottom = 4;
+            b.style.marginBottom = 6;
+            b.style.height = 34;
+            HudStyle.Radius(b, 0);
+            HudStyle.Border(b, 0, Color.clear);
             return b;
         }
 
@@ -403,10 +468,26 @@ namespace HotLaps.UI
             return l;
         }
 
-        private static void SetRadius(VisualElement e, float r)
+        /// <summary>Barra de scroll fina y oscura, sin flechas.</summary>
+        private static void StyleScroller(ScrollView scroll)
         {
-            e.style.borderTopLeftRadius = e.style.borderTopRightRadius = r;
-            e.style.borderBottomLeftRadius = e.style.borderBottomRightRadius = r;
+            scroll.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
+            Scroller bar = scroll.verticalScroller;
+            bar.style.width = 10;
+            bar.style.borderLeftWidth = 0;
+            bar.style.backgroundColor = Color.clear;
+            bar.lowButton.style.display = DisplayStyle.None;
+            bar.highButton.style.display = DisplayStyle.None;
+            VisualElement tracker = bar.slider.Q("unity-tracker");
+            if (tracker != null) { tracker.style.backgroundColor = HudStyle.Track; HudStyle.Border(tracker, 0, Color.clear); }
+            VisualElement dragger = bar.slider.Q("unity-dragger");
+            if (dragger != null)
+            {
+                dragger.style.backgroundColor = HudStyle.Dim;
+                HudStyle.Border(dragger, 0, Color.clear);
+                dragger.style.width = 10;
+                dragger.style.left = 0;
+            }
         }
     }
 }

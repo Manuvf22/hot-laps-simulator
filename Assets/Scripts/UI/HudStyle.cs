@@ -142,6 +142,55 @@ namespace HotLaps.UI
             return b;
         }
 
+        /// <summary>Campo de texto o desplegable plano: fondo oscuro, sin bordes, línea de color abajo.</summary>
+        public static void StyleField(VisualElement field, Color underline)
+        {
+            VisualElement input = field.Q(className: "unity-base-popup-field__input")
+                ?? field.Q(className: "unity-base-text-field__input");
+            if (input != null)
+            {
+                input.style.backgroundColor = PanelDark;
+                input.style.color = Text;
+                Border(input, 0, Color.clear);
+                input.style.borderBottomWidth = 3;
+                input.style.borderBottomColor = underline;
+                Radius(input, 0);
+                input.style.height = 36;
+                input.style.paddingTop = input.style.paddingBottom = 0;
+                input.style.paddingLeft = 10;
+            }
+            field.Query<UnityEngine.UIElements.TextElement>().ForEach(t =>
+            {
+                t.style.fontSize = 18;
+                t.style.color = Text;
+                t.style.unityTextAlign = TextAnchor.MiddleLeft;
+            });
+        }
+
+        /// <summary>Slider plano: pista gris fina, parte recorrida no hay (UI Toolkit no la dibuja), perilla de acento.</summary>
+        public static void StyleSlider(Slider slider)
+        {
+            VisualElement tracker = slider.Q("unity-tracker");
+            if (tracker != null)
+            {
+                tracker.style.backgroundColor = Track;
+                Border(tracker, 0, Color.clear);
+                Radius(tracker, 0);
+                tracker.style.height = 6;
+                tracker.style.marginTop = -3;
+            }
+            VisualElement dragger = slider.Q("unity-dragger");
+            if (dragger != null)
+            {
+                dragger.style.backgroundColor = Accent;
+                Border(dragger, 2, Text);
+                Radius(dragger, 0);
+                dragger.style.width = 14;
+                dragger.style.height = 24;
+                dragger.style.marginTop = -12;
+            }
+        }
+
         public static void SetActive(Button b, bool active)
         {
             b.style.borderBottomColor = active ? Accent : Strip;
