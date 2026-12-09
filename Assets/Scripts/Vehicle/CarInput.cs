@@ -32,9 +32,16 @@ namespace HotLaps.Vehicle
 
         /// <summary>Velocidad del auto (m/s), la escribe el controlador.</summary>
         public float Speed { get; set; }
+        public float MouseOrbitSensitivity = 0.15f;  // grados por píxel
+        public float StickOrbitRate = 120f;          // grados/s con el stick derecho a fondo
+
+        /// <summary>Mirar atrás mientras se mantiene V / LB.</summary>
+        public bool LookBack { get; private set; }
 
         private float keyboardSteer, keyboardThrottle, keyboardBrake;
-        private bool shiftUp, shiftDown, toggleAutomatic, resetCar, cycleCamera, toggleDebug;
+        private bool shiftUp, shiftDown, toggleAutomatic, resetCar, cycleCamera, toggleDebug, toggleHeadlights;
+        private Vector2 orbitDelta;   // grados (x = giro, y = altura)
+        private float zoomDelta;      // muescas de la rueda
 
         private void Update()
         {
@@ -55,6 +62,14 @@ namespace HotLaps.Vehicle
                 cycleCamera |= kb.cKey.wasPressedThisFrame;
                 resetCar |= kb.rKey.wasPressedThisFrame;
                 toggleDebug |= kb.f3Key.wasPressedThisFrame;
+                toggleHeadlights |= kb.lKey.wasPressedThisFrame;
+            }
+
+            Mouse mouse = Mouse.current;
+            if (mouse != null)
+            {
+                orbitDelta += mouse.delta.ReadValue() * MouseOrbitSensitivity;
+                zoomDelta += mouse.scroll.ReadValue().y / 120f;
             }
 
             bool returning = Mathf.Abs(steerTarget) < Mathf.Abs(keyboardSteer) || steerTarget * keyboardSteer < 0f;
@@ -70,7 +85,10 @@ namespace HotLaps.Vehicle
                 shiftDown |= gp.buttonWest.wasPressedThisFrame;
                 cycleCamera |= gp.buttonNorth.wasPressedThisFrame;
                 resetCar |= gp.selectButton.wasPressedThisFrame;
+                orbitDelta += gp.rightStick.ReadValue() * StickOrbitRate * dt;
             }
+
+            LookBack = (kb != null && kb.vKey.isPressed) || (gp != null && gp.leftShoulder.isPressed);
         }
 
         /// <summary>Devuelve los controles actuales y limpia los botones ya leídos.</summary>
@@ -118,6 +136,22 @@ namespace HotLaps.Vehicle
             bool v = cycleCamera;
             cycleCamera = false;
             return v;
+        }
+
+        public bool ConsumeHeadlightToggle()
+        {
+            bool v = toggleHeadlights;
+            toggleHeadlights = false;
+            return v;
+        }
+
+        /// <summary>Giro acumulado para la cámara libre (grados) y muescas de la rueda.</summary>
+        public (Vector2 orbit, float zoom) ConsumeOrbit()
+        {
+            var result = (orbitDelta, zoomDelta);
+            orbitDelta = Vector2.zero;
+            zoomDelta = 0f;
+            return result;
         }
     }
 }

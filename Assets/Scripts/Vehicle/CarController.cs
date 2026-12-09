@@ -54,6 +54,7 @@ namespace HotLaps.Vehicle
         public float FeedbackOutput { get; private set; }  // −1..1
         /// <summary>Controles que recibió el auto en el último paso (ya suavizados), para el HUD.</summary>
         public CarControls LastControls { get; private set; }
+        public float BrakePedal { get; private set; }      // 0..1, freno real después de mapear la reversa (luces de freno)
         public Rigidbody Body => rb;
         public float Speed => rb != null ? rb.linearVelocity.magnitude : 0f;
         public float ForwardSpeed => rb != null ? Vector3.Dot(rb.linearVelocity, transform.forward) : 0f;
@@ -121,6 +122,7 @@ namespace HotLaps.Vehicle
             HandleButtons(c);
 
             (float throttle, float brake) = MapPedals(c, dt);
+            BrakePedal = brake;
             SteerAngle = Mathf.Clamp(c.Steer, -1f, 1f) * CarSpecs.MaxSteerAngle;
 
             UpdateSuspension(dt);
@@ -435,6 +437,7 @@ namespace HotLaps.Vehicle
             var car = root.AddComponent<CarController>();
             var visual = root.AddComponent<CarVisual>();
             visual.Car = car;
+            root.AddComponent<CarLights>().Car = car;
             if (model != null)
             {
                 GameObject instance = Instantiate(model, root.transform, false);

@@ -16,11 +16,15 @@ namespace HotLaps.EditorTools
         private const string MaterialFolder = "Assets/Models/MX5/Materials";
 
         // El FBX deja las luces en blanco: se tiñen para que se distingan.
+        // La óptica trasera va en un rojo oscuro y brillante, distinto de la pintura (0,55; 0,03; 0,05).
         private static readonly Dictionary<string, Color> ColorOverrides = new Dictionary<string, Color>
         {
             { "MX5_LightAmber", new Color(1f, 0.55f, 0.05f) },
-            { "MX5_LightRear", new Color(0.75f, 0.03f, 0.03f) }
+            { "MX5_LightRear", new Color(0.22f, 0f, 0.01f) }
         };
+
+        // Ópticas que CarLights enciende por emisión
+        private static readonly string[] EmissiveMaterials = { "MX5_LightRear", "MX5_LightClear" };
 
         [MenuItem("HotLaps/Preparar modelo MX-5")]
         public static void PrepareMenu()
@@ -55,8 +59,32 @@ namespace HotLaps.EditorTools
                 changed = true;
             }
 
+            ApplyLightOverrides();
             if (changed) importer.SaveAndReimport();
             return AssetDatabase.LoadAssetAtPath<GameObject>(ModelPath);
+        }
+
+        /// <summary>Color y emisión de las ópticas; se aplica también a los .mat ya creados.</summary>
+        private static void ApplyLightOverrides()
+        {
+            foreach (KeyValuePair<string, Color> kv in ColorOverrides)
+            {
+                var mat = AssetDatabase.LoadAssetAtPath<Material>($"{MaterialFolder}/{kv.Key}.mat");
+                if (mat == null) continue;
+                mat.SetColor("_BaseColor", kv.Value);
+                if (kv.Key == "MX5_LightRear") mat.SetFloat("_Smoothness", 0.95f);
+                EditorUtility.SetDirty(mat);
+            }
+            foreach (string name in EmissiveMaterials)
+            {
+                var mat = AssetDatabase.LoadAssetAtPath<Material>($"{MaterialFolder}/{name}.mat");
+                if (mat == null) continue;
+                mat.EnableKeyword("_EMISSION");
+                mat.SetColor("_EmissionColor", Color.black);
+                mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+                EditorUtility.SetDirty(mat);
+            }
+            AssetDatabase.SaveAssets();
         }
 
         /// <summary>Pasa el material físico de 3ds Max a URP Lit: color base, metal, suavidad = 1 − rugosidad, transparencia.</summary>

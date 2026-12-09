@@ -9,6 +9,7 @@
 - [x] Fase 5: Registro y resultados
 - [x] Fase 6: Validación y build
 - [x] Fase 7: Modelo 3D del MX-5 (se puede hacer en cualquier momento después de la 2)
+- [x] Fase 7c: Luces y cámaras extra (pedido de Manu tras la 7b)
 - [ ] Fase 8: Volante Moza R5 (solo con la 6 terminada y el volante a mano)
 - [ ] Fase 9: Extras (solo si sobra tiempo)
 
@@ -108,6 +109,16 @@ Leer: R8. Va en dos sesiones separadas:
 - **7b, en Unity:** importar, materiales URP, conectar a `CarVisual`, cámara de cockpit.
 
 **Listo cuando:** las 4 ruedas giran sobre su eje y apoyan en el piso, las medidas coinciden con R8, hay crédito en el README y los tests de la Fase 2 siguen en verde.
+
+## FASE 7c: Luces y cámaras extra
+Leer: R4 y R8.
+- Ópticas traseras con un rojo distinto de la pintura.
+- Luces de freno: las ópticas traseras emiten cuando el freno real (después de mapear la reversa) pasa del 5 %, más una luz roja chica de Unity atrás.
+- Faros: dos spot de Unity adelante, se prenden con L; con los faros prendidos las traseras quedan tenues (posición).
+- Cámara libre: cuarto modo en C, orbita alrededor del auto (mouse o stick derecho, rueda para acercar).
+- Mirar atrás: mientras se mantiene V / LB, la cámara activa mira hacia atrás.
+
+**Listo cuando:** las luces de freno se prenden al frenar, los faros iluminan la pista, la cámara libre deja ver el auto de frente y los tests siguen en verde.
 
 ## FASE 8: Volante Moza R5
 Leer: R4, R9. En dos pasos, con un commit cada uno:
@@ -215,13 +226,16 @@ Cada parámetro se define una sola vez (id, nombre, unidad, pestaña, mínimo, m
 | Freno de mano | Espacio | A |
 | Caja automática sí/no | T | — |
 | Cámara | C | Y |
+| Faros | L | — |
+| Mirar atrás (mantener) | V | LB |
+| Cámara libre: orbitar / acercar | mouse / rueda | stick derecho |
 | Volver a boxes (descarta la vuelta) | Tab | Start |
 | Volver a la pista (invalida la vuelta) | R | Select |
 
 - Arranca con caja automática. La marcha atrás entra con S estando detenido, soltándola y volviéndola a pisar (mantener S al frenar no la mete).
 - Teclado: suavizar dirección y pedales, y reducir el giro máximo con la velocidad. Joystick y volante: directo.
 - Volante: ver R9.
-- Cámaras: cockpit, capó y exterior suave.
+- Cámaras: cockpit, capó, exterior suave y libre (Fase 7c).
 
 ## R5. Circuito
 - Plano, cerrado, ~2 km (±10 %), 10 m de ancho, sentido horario. Spline con puntos en código: recta principal ~500 m → horquilla (radio ~15 m) → enlazada → chicana → curva rápida (radio ~120 m) → recta. Sin cruces ni autointersecciones; comprobarlo por código.
