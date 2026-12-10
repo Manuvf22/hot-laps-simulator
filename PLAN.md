@@ -18,7 +18,7 @@
 - [x] Fase 9c: Vuelta fantasma, sonido de motor y pausa (pedido de Manu)
 - [x] Fase 9d: Opciones, huellas y humo, motor con grabaciones (pedido de Manu)
 - [x] Fase 9e: Clima, temperatura de neumáticos, repetición, historial y decoración (pedido de Manu)
-- [ ] Fase 9f: Elegir auto y circuito, trazada recomendada (pedido de Manu)
+- [x] Fase 9f: Elegir auto y circuito, trazada recomendada (pedido de Manu)
 - [ ] Fase 9g: Ayudas, fantasma en pista y análisis de la vuelta (propuesta, después de la 9f)
 
 ---
@@ -213,14 +213,15 @@ Leer: R5, R6.
 
 ---
 
-## FASE 9g: Ayudas, fantasma en pista y análisis de la vuelta
-Leer: R2, R3, R7.
+## FASE 9g: Ayudas a la vista, delta, repetición y análisis de la vuelta
+Leer: R3 (frenos), R6, R7.
 
-- **ABS y control de tracción** (parámetros del setup, apagados por defecto): limitan la presión de freno o el par cuando |λ| supera el pico de la curva de neumático (λ = (ωR − Vx)/|Vx|). Se explican con la misma fórmula del deslizamiento.
-- **Fantasma en pista:** la mejor vuelta visible mientras se maneja, con barra de delta.
-- **Repetición:** cámaras a bordo y helicóptero además de las de TV, y gráfico de velocidad de la vuelta.
-- **Resumen de vuelta:** al cerrar una vuelta, dónde se ganó o perdió tiempo sector por sector contra la mejor.
-- **Trazada que se apaga sola:** tras 3 vueltas por debajo de un tiempo objetivo del circuito pasa a "solo frenadas".
+(ABS, control de tracción y el fantasma en pista ya estaban desde las fases 4 y 9c.)
+- **ABS y TC a la vista:** en el HUD se prenden "ABS" o "TC" mientras intervienen (κ < −0,15 frenando o κ trasero > 0,15 acelerando, los umbrales de `BrakeModel`).
+- **Barra de delta:** debajo del tiempo, barra que crece a la izquierda en verde o a la derecha en rojo según el delta contra la mejor vuelta (lleno a ±1 s).
+- **Repetición:** C cambia entre cámaras de TV, a bordo y helicóptero; abajo, gráfico de velocidad de la vuelta (v = Δs/Δt de la grabación) con la marca del instante que se ve.
+- **Aviso de vuelta:** además de la comparación con la vuelta anterior, cada sector contra la mejor vuelta válida y en qué sector se perdió más tiempo.
+- **Trazada que se apaga sola:** tiempo ideal del perfil T* = Σ Δs / v; tras 3 vueltas válidas por debajo de 1,15·T* la trazada pasa de "completa" a "solo frenadas" y lo avisa.
 
 **Listo cuando:** cada punto anda en los dos circuitos y los tests pasan.
 

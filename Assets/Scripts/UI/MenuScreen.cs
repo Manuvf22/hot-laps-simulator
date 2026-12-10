@@ -54,7 +54,7 @@ namespace HotLaps.UI
             var buttons = new VisualElement { name = "menu-buttons" };
             buttons.style.marginTop = 56;
             column.Add(buttons);
-            buttons.Add(MenuButton("Circuito", "Vueltas cronometradas con setup en boxes", () => SceneSwitcher.Load(SceneSwitcher.CircuitScene), true));
+            buttons.Add(MenuButton("Jugar", "Elegí el auto y el circuito", ShowCars, true));
             buttons.Add(MenuButton("Validación", "0–100 y velocidad máxima contra el auto real", () => SceneSwitcher.Load(SceneSwitcher.ValidationScene), false));
             buttons.Add(MenuButton("Controles", "Teclado y mando", ShowControls, false));
             buttons.Add(MenuButton("Tiempos", "Mejores vueltas guardadas con su setup", ShowTimes, false));
@@ -75,6 +75,178 @@ namespace HotLaps.UI
             BuildControls(root);
             BuildOptions(root);
             BuildTimes(root);
+            BuildCars(root);
+            BuildTracks(root);
+        }
+
+        /// <summary>Cierra todos los paneles de la derecha.</summary>
+        private void HideAll()
+        {
+            HideControls();
+            HideOptions();
+            HideTimes();
+            if (carsPanel != null) carsPanel.style.display = DisplayStyle.None;
+            if (tracksPanel != null) tracksPanel.style.display = DisplayStyle.None;
+        }
+
+        // ---------- Elegir auto y circuito (Fase 9f) ----------
+
+        private VisualElement carsPanel, tracksPanel;
+
+        private VisualElement SelectPanel(VisualElement root, string name, string title, out VisualElement cards)
+        {
+            var panel = new VisualElement { name = name };
+            panel.style.position = Position.Absolute;
+            panel.style.left = 680;
+            panel.style.right = 60;
+            panel.style.top = 90;
+            panel.style.display = DisplayStyle.None;
+            root.Add(panel);
+            Label head = HudStyle.Label(title, 40, HudStyle.Text, true);
+            head.style.marginBottom = 18;
+            panel.Add(head);
+            cards = HudStyle.Row(Justify.FlexStart, Align.FlexStart);
+            cards.style.flexWrap = Wrap.Wrap;
+            panel.Add(cards);
+            return panel;
+        }
+
+        /// <summary>Tarjeta con foto arriba (o el dibujo que se pase) y renglones de datos abajo; toda la tarjeta es el botón.</summary>
+        private static Button SelectCard(string name, string title, Texture2D photo, VisualElement drawing,
+            string[] lines, System.Action onClick)
+        {
+            var card = new Button(onClick) { name = name };
+            card.style.width = 470;
+            card.style.marginLeft = 0;
+            card.style.marginRight = 24;
+            card.style.marginBottom = 24;
+            card.style.paddingLeft = card.style.paddingRight = card.style.paddingTop = card.style.paddingBottom = 0;
+            card.style.flexDirection = FlexDirection.Column;
+            card.style.alignItems = Align.Stretch;
+            card.style.backgroundColor = new Color(0.05f, 0.05f, 0.06f, 0.95f);
+            HudStyle.Radius(card, 6);
+            HudStyle.Border(card, 2, new Color(1f, 1f, 1f, 0.08f));
+            card.style.overflow = Overflow.Hidden;
+            card.style.unityTextAlign = TextAnchor.MiddleLeft;
+
+            var picture = new VisualElement { pickingMode = PickingMode.Ignore };
+            picture.style.height = 250;
+            picture.style.backgroundColor = new Color(0.12f, 0.13f, 0.15f);
+            if (photo != null)
+            {
+                picture.style.backgroundImage = new StyleBackground(photo);
+                picture.style.backgroundSize = BackgroundPropertyHelper.ConvertScaleModeToBackgroundSize(ScaleMode.ScaleAndCrop);
+                picture.style.backgroundPositionX = BackgroundPropertyHelper.ConvertScaleModeToBackgroundPosition(ScaleMode.ScaleAndCrop);
+                picture.style.backgroundPositionY = BackgroundPropertyHelper.ConvertScaleModeToBackgroundPosition(ScaleMode.ScaleAndCrop);
+            }
+            card.Add(picture);
+            if (drawing != null)
+            {
+                // El trazado sobre la foto, abajo a la derecha, con un velo oscuro para que se lea.
+                var veil = new VisualElement { pickingMode = PickingMode.Ignore };
+                veil.style.position = Position.Absolute;
+                veil.style.right = 10;
+                veil.style.bottom = 10;
+                veil.style.width = 190;
+                veil.style.height = 150;
+                veil.style.backgroundColor = new Color(0f, 0f, 0f, 0.55f);
+                HudStyle.Radius(veil, 6);
+                picture.Add(veil);
+                drawing.style.position = Position.Absolute;
+                drawing.style.left = drawing.style.right = drawing.style.top = drawing.style.bottom = 0;
+                veil.Add(drawing);
+            }
+
+            var info = new VisualElement { pickingMode = PickingMode.Ignore };
+            info.style.paddingLeft = info.style.paddingRight = 20;
+            info.style.paddingTop = 14;
+            info.style.paddingBottom = 16;
+            card.Add(info);
+            info.Add(HudStyle.Label(title, 28, HudStyle.Text, true));
+            foreach (string line in lines)
+            {
+                Label l = HudStyle.Label(line, 18, HudStyle.Dim);
+                l.style.marginTop = 4;
+                info.Add(l);
+            }
+            card.RegisterCallback<MouseEnterEvent>(_ => HudStyle.Border(card, 2, HudStyle.Accent));
+            card.RegisterCallback<MouseLeaveEvent>(_ => HudStyle.Border(card, 2, new Color(1f, 1f, 1f, 0.08f)));
+            return card;
+        }
+
+        private void BuildCars(VisualElement root)
+        {
+            carsPanel = SelectPanel(root, "menu-cars", "Elegí el auto", out VisualElement cards);
+            // Potencia máxima P = T(rpm)·ω, con ω = rpm·2π/60, recorriendo la curva de par de CarSpecs cada 50 rpm.
+            float peakW = 0f, peakRpm = 0f;
+            for (float rpm = 1000f; rpm <= Physics.CarSpecs.RedlineRpm; rpm += 50f)
+            {
+                float w = Physics.CarSpecs.FullLoadTorque(rpm) * rpm * 2f * Mathf.PI / 60f;
+                if (w > peakW) { peakW = w; peakRpm = rpm; }
+            }
+            float hp = peakW / 745.7f;
+            cards.Add(SelectCard("car-mx5", "Mazda MX-5 NA 1.6", Resources.Load<Texture2D>("Covers/mx5"), null, new[]
+            {
+                $"{hp:0} hp a {peakRpm:0} rpm  ·  {Physics.CarSpecs.Mass:0} kg",
+                $"{Physics.CarSpecs.Mass / hp:0.0} kg/hp  ·  tracción trasera, caja de 5",
+            }, ShowTracks));
+            Button back = HudStyle.FlatButton("Volver", HideAll, "cars-back");
+            back.style.marginLeft = 0;
+            back.style.alignSelf = Align.FlexStart;
+            carsPanel.Add(back);
+        }
+
+        private void BuildTracks(VisualElement root)
+        {
+            tracksPanel = SelectPanel(root, "menu-tracks", "Elegí el circuito", out VisualElement cards);
+            foreach (string id in Track.TrackCatalog.Ids)
+            {
+                if (!Track.TrackCatalog.Exists(id)) continue;
+                Track.TrackDefinition def = Track.TrackCatalog.Get(id);
+                var map = new TrackMap();
+                map.SetPath(def.Path, def.FinishDistance);
+                LapHistory history = LapHistory.Load(LapHistory.PathFor(id));
+                float best = float.PositiveInfinity;
+                foreach (LapHistoryEntry e in history.Laps) best = Mathf.Min(best, e.Time);
+                string target = id;
+                cards.Add(SelectCard("track-" + id, def.Name, Resources.Load<Texture2D>("Covers/" + id), map, new[]
+                {
+                    $"{def.Path.Length / 1000f:0.00} km  ·  {CornerCount(def)} curvas".Replace(',', '.'),
+                    float.IsInfinity(best) ? "Mejor vuelta: todavía no hay" : "Mejor vuelta: " + FormatLap(best),
+                }, () => SceneSwitcher.Load(Track.TrackCatalog.SceneName(target))));
+            }
+            VisualElement buttons = HudStyle.Row();
+            tracksPanel.Add(buttons);
+            Button back = HudStyle.FlatButton("Volver", ShowCars, "tracks-back");
+            back.style.marginLeft = 0;
+            buttons.Add(back);
+        }
+
+        /// <summary>
+        /// Curvas del circuito: si tiene las curvas numeradas del real (T2, T3…; la T1 es la curva rápida de la
+        /// recta), se cuentan esas; si no, las que obligan a frenar más de 12 km/h según la trazada recomendada.
+        /// </summary>
+        private static int CornerCount(Track.TrackDefinition def)
+        {
+            int numbered = 0;
+            foreach (string name in def.Landmarks.Keys)
+                if (System.Text.RegularExpressions.Regex.IsMatch(name, "^T[0-9]+$")) numbered++;
+            if (numbered > 0) return numbered + (def.Landmarks.ContainsKey("T1") ? 0 : 1);
+            var k = new float[def.Path.Count];
+            for (int i = 0; i < k.Length; i++) k[i] = def.Path.Curvature(i);
+            return new Physics.RacingLine(k, def.Path.Step).CountCorners(12f / 3.6f);
+        }
+
+        private void ShowCars()
+        {
+            HideAll();
+            carsPanel.style.display = DisplayStyle.Flex;
+        }
+
+        private void ShowTracks()
+        {
+            HideAll();
+            tracksPanel.style.display = DisplayStyle.Flex;
         }
 
         // Acción → tecla. Tienen que coincidir con CarInput, Pits, CameraRig, CarHud, GhostCar y PauseMenu.
@@ -97,7 +269,7 @@ namespace HotLaps.UI
             ("Sesión", "Ocultar HUD", "H"),
             ("Sesión", "Datos de física", "F3"),
             ("Sesión", "Cerrar aviso de vuelta", "Enter"),
-            ("Sesión", "Circuito / Validación", "F1 / F2"),
+            ("Sesión", "Circuito propio / Validación", "F1 / F2"),
         };
 
         private static readonly (string group, string action, string key)[] GamepadControls =
@@ -199,8 +371,7 @@ namespace HotLaps.UI
 
         private void ShowControls()
         {
-            HideOptions();
-            HideTimes();
+            HideAll();
             ShowList(true);
             controlsPanel.style.display = DisplayStyle.Flex;
         }
@@ -233,6 +404,8 @@ namespace HotLaps.UI
                 i => GameSettings.UseMph = i == 1));
             body.Add(ChoiceOption("Calidad gráfica", "options-quality", GameSettings.QualityNames, GameSettings.Quality,
                 i => GameSettings.Quality = i));
+            body.Add(ChoiceOption("Trazada recomendada", "options-line", GameSettings.RacingLineNames, GameSettings.RacingLineMode,
+                i => GameSettings.RacingLineMode = i));
 
             Button close = HudStyle.FlatButton("Cerrar", HideOptions, "options-close");
             close.style.marginLeft = 0;
@@ -289,7 +462,7 @@ namespace HotLaps.UI
             {
                 int index = i;
                 buttons[i] = HudStyle.FlatButton(choices[i], () => { onChange(index); Paint(index); }, $"{name}-{i}");
-                buttons[i].style.width = 100;
+                buttons[i].style.width = 124;
                 buttons[i].style.marginLeft = 0;
                 buttons[i].style.marginRight = 0;
                 buttons[i].style.marginBottom = 0;
@@ -301,8 +474,7 @@ namespace HotLaps.UI
 
         private void ShowOptions()
         {
-            HideControls();
-            HideTimes();
+            HideAll();
             optionsPanel.style.display = DisplayStyle.Flex;
         }
 
@@ -335,8 +507,7 @@ namespace HotLaps.UI
 
         private void ShowTimes()
         {
-            HideControls();
-            HideOptions();
+            HideAll();
             timesList.Clear();
             LapHistory history = LapHistory.Load(LapHistory.DefaultPath);
             if (history.Laps.Count == 0)
@@ -414,7 +585,7 @@ namespace HotLaps.UI
         private void Update()
         {
             var kb = UnityEngine.InputSystem.Keyboard.current;
-            if (kb != null && kb.escapeKey.wasPressedThisFrame && controlsPanel != null) { HideControls(); HideOptions(); HideTimes(); }
+            if (kb != null && kb.escapeKey.wasPressedThisFrame && controlsPanel != null) HideAll();
             if (Showcase != null) Showcase.Rotate(0f, TurnSpeed * Time.deltaTime, 0f, Space.World);
         }
     }

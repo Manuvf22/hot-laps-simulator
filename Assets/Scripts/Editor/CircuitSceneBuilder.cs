@@ -114,6 +114,10 @@ namespace HotLaps.EditorTools
             AutopilotDriver autopilot = sessionGo.AddComponent<AutopilotDriver>();   // F9: piloto de depuración
             autopilot.Car = car;
             autopilot.Session = session;
+            RacingLineView racingLine = sessionGo.AddComponent<RacingLineView>();   // Fase 9f
+            racingLine.Session = session;
+            racingLine.Car = car;
+            racingLine.Material = RacingLineMaterial();
             WeatherEffects weather = sessionGo.AddComponent<WeatherEffects>();
             weather.Car = car;
             weather.Sun = light;
@@ -165,5 +169,33 @@ namespace HotLaps.EditorTools
             }
             AssetDatabase.SaveAssets();
         }
-    }
+    
+        /// <summary>
+        /// Material de la cinta de la trazada: Unlit transparente de URP. Se guarda como asset para que el build
+        /// incluya la variante transparente del shader.
+        /// </summary>
+        private static Material RacingLineMaterial()
+        {
+            const string path = "Assets/Materials/RacingLine.mat";
+            var m = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (m == null)
+            {
+                m = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
+                AssetDatabase.CreateAsset(m, path);
+            }
+            m.SetFloat("_Surface", 1f);
+            m.SetFloat("_Blend", 0f);
+            m.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            m.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            m.SetFloat("_SrcBlendAlpha", (float)UnityEngine.Rendering.BlendMode.One);
+            m.SetFloat("_DstBlendAlpha", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            m.SetFloat("_ZWrite", 0f);
+            m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            m.SetOverrideTag("RenderType", "Transparent");
+            m.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+            m.SetColor("_BaseColor", Color.white);
+            EditorUtility.SetDirty(m);
+            return m;
+        }
+}
 }

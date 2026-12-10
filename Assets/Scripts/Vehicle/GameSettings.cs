@@ -36,6 +36,16 @@ namespace HotLaps.Vehicle
 
         public static readonly string[] QualityNames = { "Baja", "Media", "Alta" };
 
+        private const string RacingLineKey = "HotLaps.RacingLine";
+        public static readonly string[] RacingLineNames = { "Apagada", "Frenadas", "Completa" };
+
+        /// <summary>Trazada recomendada (Fase 9f): 0 apagada, 1 solo zonas de frenada, 2 completa (por defecto).</summary>
+        public static int RacingLineMode
+        {
+            get => Mathf.Clamp(PlayerPrefs.GetInt(RacingLineKey, 2), 0, 2);
+            set { PlayerPrefs.SetInt(RacingLineKey, Mathf.Clamp(value, 0, 2)); PlayerPrefs.Save(); }
+        }
+
         /// <summary>
         /// Calidad gráfica, 0..2, aplicada a la cámara principal: Baja sin sombras ni antialiasing, Media con sombras
         /// y FXAA, Alta con sombras y SMAA. No toca los assets del proyecto.
