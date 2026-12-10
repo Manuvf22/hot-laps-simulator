@@ -123,7 +123,7 @@ namespace HotLaps.EditorTools
             return m;
         }
 
-        private static float Tileable(float u, float v, float freq)
+        internal static float Tileable(float u, float v, float freq)
         {
             float N(float a, float b) => Mathf.PerlinNoise(a * freq + 13.7f, b * freq + 71.3f);
             return N(u, v) * (1 - u) * (1 - v) + N(u - 1, v) * u * (1 - v)
@@ -134,7 +134,7 @@ namespace HotLaps.EditorTools
         /// Suelo lejano solo visual (sin collider): 6 km de lado, 0,4 m debajo del punto más bajo de la pista,
         /// para que el pasto no termine en un borde contra el cielo. UV en decenas de metros, como el terreno base.
         /// </summary>
-        public static Mesh FarGround(Transform trackRoot, TrackPath path, Material grassWorld)
+        public static Mesh FarGround(Transform trackRoot, TrackPath path, Material grassWorld, float yOverride = float.NaN)
         {
             const float half = 3000f;
             float y = float.MaxValue;
@@ -145,7 +145,7 @@ namespace HotLaps.EditorTools
                 c += path.Point(i);
             }
             c /= path.Count;
-            y -= 0.4f;
+            y = float.IsNaN(yOverride) ? y - 0.4f : yOverride;
             var mesh = new Mesh { name = "FarGround" };
             var v = new Vector3[4];
             var uv = new Vector2[4];

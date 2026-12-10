@@ -60,7 +60,7 @@ namespace HotLaps.EditorTools
 
             CircuitDecoration.ConfigureImports();
             CircuitDecoration.SetSky();
-            Material grass = own ? CircuitDecoration.GrassMaterial() : CircuitDecoration.GrassWorldMaterial();
+            Material grass = own ? CircuitDecoration.GrassMaterial() : LagunaEnvironment.GroundMaterial();
             var materials = new TrackMaterials
             {
                 Asphalt = CircuitDecoration.AsphaltMaterial(def.Width),
@@ -68,20 +68,32 @@ namespace HotLaps.EditorTools
                 CurbWhite = TestSceneBuilder.GetMaterial("CurbWhite", new Color(0.95f, 0.95f, 0.95f)),
                 Dirt = CircuitDecoration.DirtMaterial(),
                 Grass = grass,
-                Barrier = CircuitDecoration.BarrierMaterial(),
+                Barrier = own ? CircuitDecoration.BarrierMaterial() : LagunaEnvironment.Concrete(),
                 Line = TestSceneBuilder.GetMaterial("Line", Color.white),
                 SplitLine = TestSceneBuilder.GetMaterial("SplitLine", new Color(1f, 0.8f, 0.1f)),
             };
             var trackRoot = new GameObject("Track").transform;
-            List<Mesh> meshes = TrackBuilder.Build(trackRoot, def, path, materials);
-            meshes.Add(CircuitDecoration.FarGround(trackRoot, path, CircuitDecoration.GrassWorldMaterial()));
-            SaveMeshes(meshes, meshFolder);
+            // Laguna Seca trae su propio relieve (USGS 3DEP): sin el terreno base aproximado de TrackBuilder.
+            List<Mesh> meshes = TrackBuilder.Build(trackRoot, def, path, materials, baseTerrain: own);
             if (own)
             {
+                meshes.Add(CircuitDecoration.FarGround(trackRoot, path, CircuitDecoration.GrassWorldMaterial()));
+                SaveMeshes(meshes, meshFolder);
                 CircuitDecoration.TileGrass(trackRoot, grass);
                 CircuitDecoration.Place(path);
             }
-            else CircuitDecoration.PlaceTrees(path);
+            else
+            {
+                meshes.Add(CircuitDecoration.FarGround(trackRoot, path, LagunaEnvironment.FarMaterial(), LagunaEnvironment.LowestGround()));
+                meshes.AddRange(LagunaEnvironment.Build(def, path, grass));
+                SaveMeshes(meshes, meshFolder);
+                // Bruma lejana: la grilla de relieve termina a ~1,3 km y así el borde no se nota.
+                RenderSettings.fog = true;
+                RenderSettings.fogMode = FogMode.Linear;
+                RenderSettings.fogStartDistance = 600f;
+                RenderSettings.fogEndDistance = 3200f;
+                RenderSettings.fogColor = new Color(0.74f, 0.80f, 0.87f);
+            }
 
             (Vector3 spawn, Quaternion rotation) = TrackSession.StartPose(path, def.FinishDistance, 60f);
             CarController car = TestSceneBuilder.CreateCar(spawn, rotation);

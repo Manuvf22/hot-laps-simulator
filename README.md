@@ -74,4 +74,10 @@ Los CSV usan punto decimal y coma como separador (`InvariantCulture`), así abre
 
 "1990 Mazda Miata NA" (https://sketchfab.com/3d-models/1990-mazda-miata-na-7acee5044310499f85df631b203227b5) by Ricy (https://sketchfab.com/ngon_3d) is licensed under CC BY 4.0 (http://creativecommons.org/licenses/by/4.0/). Modificado.
 
-Laguna Seca: trazado © OpenStreetMap contributors (ODbL). Elevación: USGS 3DEP.
+Laguna Seca:
+- Trazado, muros, puentes y edificios: © OpenStreetMap contributors (ODbL).
+- Relieve: USGS 3DEP (dominio público).
+- Foto aérea del suelo: NAIP, USDA, servida por USGS The National Map (dominio público).
+- Logos de los carteles (Wikimedia Commons, marcados como dominio público por ser tipografía o forma simple): WeatherTech Raceway Laguna Seca, Mazda, Bosch, Yokohama, Yamaha, GoPro y Road & Track. Son marcas registradas de sus dueños y se usan solo como referencia del circuito real. Con `useRealBranding` apagado (componente `BrandingSwitch` del objeto Branding) se reemplazan por carteles neutros.
+- Fotos de referencia (no están en el juego): Wikimedia Commons, con las licencias de `TrackData/LagunaSeca/fotos/fuentes.json` (CC BY 2.0, CC BY-SA 2.0/3.0/4.0 y dominio público).
+- Texturas hechas por código para este proyecto: alambrado, detalle del suelo, grava y franjas de la barrera. Los robles, muros, puentes y edificios también se generan por código: no hay modelos 3D descargados.

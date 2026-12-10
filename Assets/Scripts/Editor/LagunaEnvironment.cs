@@ -1,0 +1,855 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using HotLaps.Track;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace HotLaps.EditorTools
+{
+    /// <summary>
+    /// Entorno de Laguna Seca desde TrackData/LagunaSeca/entorno.py: relieve real (USGS 3DEP) con la foto aérea NAIP
+    /// encima, robles en las copas que se ven en la foto, muros y alambrados, neumáticos, puentes y edificios de OSM,
+    /// y carteles con marcas (interruptor useRealBranding). Solo tienen collider el terreno cercano, los muros,
+    /// las pilas de los puentes y los edificios junto a la pista.
+    /// </summary>
+    public static class LagunaEnvironment
+    {
+        private const string DataPath = "Assets/Track/LagunaSeca/Entorno/entorno.json";
+        private const string NaipPath = "Assets/Art/LagunaSeca/naip_local.jpg";
+        private const string ArtFolder = "Assets/Art/LagunaSeca";
+        private const string BrandingFolder = "Assets/Art/Branding";
+
+        private const float FlatRadius = 42f;    // m: más cerca, el terreno sigue la altura de la pista (bajo las franjas)
+        private const float BlendRadius = 80f;   // m: de FlatRadius a esto, transición al relieve real
+        private const float TerrainDrop = 0.5f;  // m que el terreno queda por debajo de la pista junto a ella
+        private const int ChunkCells = 96;
+        private const float ColliderRange = 150f; // m: las zonas de terreno más cerca que esto tienen collider
+        private const float FineRange = 250f;     // m: las zonas más cerca que esto van con la grilla completa de 5 m
+        private const float TreeClearance = 30f;  // m mínimos de un árbol a la línea central
+
+        [Serializable]
+        private class Way
+        {
+            public long id;
+            public bool closed;
+            public string kind, name;
+            public float height;
+            public float[] xz;
+        }
+
+        [Serializable]
+        private class Data
+        {
+            public float cell, x0, z0;
+            public int nx, nz;
+            public float[] heights;
+            public float texX0, texZ0, texX1, texZ1;
+            public float[] treeX, treeZ, treeRadius;
+            public int bigOak;
+            public Way[] walls, bridges, buildings;
+        }
+
+        private static Data data;
+        private static float[,] ground;
+        private static TrackPath path;
+        private static Dictionary<Vector2Int, List<int>> buckets;
+        private const float BucketSize = 50f;
+
+        public static Material GroundMaterial()
+        {
+            Data d = Load();
+            var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(NaipPath);
+            if (AssetImporter.GetAtPath(NaipPath) is TextureImporter imp &&
+                (imp.wrapMode != TextureWrapMode.Clamp || imp.anisoLevel != 8 || imp.maxTextureSize != 2048))
+            {
+                imp.wrapMode = TextureWrapMode.Clamp;
+                imp.anisoLevel = 8;
+                imp.maxTextureSize = 2048;
+                imp.SaveAndReimport();
+                tex = AssetDatabase.LoadAssetAtPath<Texture2D>(NaipPath);
+            }
+            Material m = TestSceneBuilder.GetMaterial("LagunaGround", new Color(1.16f, 1.05f, 0.84f));
+            m.SetTexture("_BaseMap", tex);
+            // Las mallas del suelo tienen UV = (x, z) / 10 m; la foto cubre [texX0, texX1] × [texZ0, texZ1]:
+            // u_foto = (10·u − X0) / ancho = u · (10 / ancho) − X0 / ancho.
+            float w = d.texX1 - d.texX0, h = d.texZ1 - d.texZ0;
+            m.SetTextureScale("_BaseMap", new Vector2(10f / w, 10f / h));
+            m.SetTextureOffset("_BaseMap", new Vector2(-d.texX0 / w, -d.texZ0 / h));
+            m.SetTexture("_DetailAlbedoMap", DetailTexture());
+            m.SetTextureScale("_DetailAlbedoMap", Vector2.one * 2.5f);   // 10 m / 4 m
+            m.SetFloat("_DetailAlbedoMapScale", 1f);
+            m.EnableKeyword("_DETAIL_MULX2");
+            m.SetFloat("_Smoothness", 0.04f);
+            EditorUtility.SetDirty(m);
+            return m;
+        }
+
+        /// <summary>Suelo lejano: el dorado medio del pasto seco de la foto aérea, con el mismo detalle.</summary>
+        public static Material FarMaterial()
+        {
+            Material m = Lit("LagunaFarGround", new Color(0.62f, 0.55f, 0.40f), 0.03f);
+            m.SetTexture("_BaseMap", null);
+            m.SetTexture("_DetailAlbedoMap", DetailTexture());
+            m.SetTextureScale("_DetailAlbedoMap", Vector2.one * 2.5f);
+            m.EnableKeyword("_DETAIL_MULX2");
+            EditorUtility.SetDirty(m);
+            return m;
+        }
+
+        public static Material Concrete() => Lit("LagunaConcrete", new Color(0.74f, 0.74f, 0.71f), 0.1f);
+
+        /// <summary>Altura más baja del relieve (m), para el suelo lejano.</summary>
+        public static float LowestGround()
+        {
+            Data d = Load();
+            float min = float.MaxValue;
+            foreach (float v in d.heights) min = Mathf.Min(min, v);
+            return min - 2f;
+        }
+
+        /// <summary>Arma todo bajo un objeto "Environment" y devuelve las mallas para guardarlas como assets.</summary>
+        public static List<Mesh> Build(TrackDefinition def, TrackPath trackPath, Material groundMaterial)
+        {
+            data = null;
+            ground = null;
+            data = Load();
+            path = trackPath;
+            brands = new MeshKit();
+            frames = new MeshKit();
+            BuildBuckets();
+            UnityEngine.Physics.SyncTransforms();
+            var meshes = new List<Mesh>();
+            var root = new GameObject("Environment").transform;
+            meshes.AddRange(Terrain(root, groundMaterial));
+            meshes.AddRange(Trees(root));
+            meshes.AddRange(Walls(root, def));
+            meshes.AddRange(Bridges(root));
+            meshes.AddRange(Buildings(root));
+            meshes.Add(EdgeLines(root, def));
+            meshes.AddRange(Brands(root, def));
+            return meshes;
+        }
+
+        // ---------------------------------------------------------------- datos
+
+        private static Data Load()
+        {
+            if (data != null) return data;
+            return data = JsonUtility.FromJson<Data>(File.ReadAllText(DataPath));
+        }
+
+        private static void BuildBuckets()
+        {
+            buckets = new Dictionary<Vector2Int, List<int>>();
+            for (int i = 0; i < path.Count; i += 2)
+            {
+                Vector3 p = path.Point(i);
+                var key = new Vector2Int(Mathf.FloorToInt(p.x / BucketSize), Mathf.FloorToInt(p.z / BucketSize));
+                if (!buckets.TryGetValue(key, out var list)) buckets[key] = list = new List<int>();
+                list.Add(i);
+            }
+        }
+
+        /// <summary>Distancia en planta (m) al punto más cercano de la línea central y su índice; ∞ si está a más de maxR.</summary>
+        private static float Nearest(float x, float z, float maxR, out int index)
+        {
+            index = -1;
+            float best = maxR * maxR;
+            int r = Mathf.CeilToInt(maxR / BucketSize);
+            int cx = Mathf.FloorToInt(x / BucketSize), cz = Mathf.FloorToInt(z / BucketSize);
+            for (int bz = cz - r; bz <= cz + r; bz++)
+            for (int bx = cx - r; bx <= cx + r; bx++)
+            {
+                if (!buckets.TryGetValue(new Vector2Int(bx, bz), out var list)) continue;
+                foreach (int i in list)
+                {
+                    Vector3 p = path.Point(i);
+                    float d2 = (p.x - x) * (p.x - x) + (p.z - z) * (p.z - z);
+                    if (d2 < best) { best = d2; index = i; }
+                }
+            }
+            return index < 0 ? float.PositiveInfinity : Mathf.Sqrt(best);
+        }
+
+        /// <summary>Altura del terreno final (m) por interpolación bilineal de la grilla.</summary>
+        private static float Ground(float x, float z)
+        {
+            float fx = Mathf.Clamp((x - data.x0) / data.cell, 0f, data.nx - 1.001f);
+            float fz = Mathf.Clamp((z - data.z0) / data.cell, 0f, data.nz - 1.001f);
+            int ix = (int)fx, iz = (int)fz;
+            float u = fx - ix, v = fz - iz;
+            return Mathf.Lerp(Mathf.Lerp(ground[iz, ix], ground[iz, ix + 1], u),
+                Mathf.Lerp(ground[iz + 1, ix], ground[iz + 1, ix + 1], u), v);
+        }
+
+        private static int SideOf(Vector3 p, int i) => Vector3.Dot(p - path.Point(i), path.Right(i)) >= 0f ? 1 : -1;
+
+        // ---------------------------------------------------------------- terreno
+
+        private static List<Mesh> Terrain(Transform root, Material material)
+        {
+            int nx = data.nx, nz = data.nz;
+            ground = new float[nz, nx];
+            float far = LowestGround();
+            for (int iz = 0; iz < nz; iz++)
+            for (int ix = 0; ix < nx; ix++)
+            {
+                float x = data.x0 + ix * data.cell, z = data.z0 + iz * data.cell;
+                float dem = data.heights[iz * nx + ix];
+                float d = Nearest(x, z, BlendRadius, out int i);
+                float h = dem;
+                if (i >= 0)
+                {
+                    // Junto a la pista el suelo copia su altura (bajo las franjas de pasto, sin huecos ni cortes);
+                    // de 42 a 80 m pasa al relieve real con una curva suave t² (3 − 2t).
+                    float flat = path.Point(i).y - TerrainDrop;
+                    float t = Mathf.Clamp01((d - FlatRadius) / (BlendRadius - FlatRadius));
+                    h = Mathf.Lerp(flat, dem, t * t * (3f - 2f * t));
+                }
+                // Borde de la grilla: pollera hasta el suelo lejano para que no se vea el corte.
+                if (ix == 0 || iz == 0 || ix == nx - 1 || iz == nz - 1) h = far;
+                ground[iz, ix] = h;
+            }
+
+            var meshes = new List<Mesh>();
+            var parent = new GameObject("Terrain").transform;
+            parent.SetParent(root, false);
+            for (int cz = 0; cz < nz - 1; cz += ChunkCells)
+            for (int cx = 0; cx < nx - 1; cx += ChunkCells)
+            {
+                int ex = Mathf.Min(cx + ChunkCells, nx - 1), ez = Mathf.Min(cz + ChunkCells, nz - 1);
+                float mx = data.x0 + (cx + ex) * 0.5f * data.cell, mz = data.z0 + (cz + ez) * 0.5f * data.cell;
+                float halfDiag = new Vector2(ex - cx, ez - cz).magnitude * 0.5f * data.cell;
+                float near = Nearest(mx, mz, 3000f, out _) - halfDiag;
+                // Lejos de la pista basta un vértice cada 15 m (malla 9 veces más liviana); el borde lleva una
+                // pollera de 4 m hacia abajo que tapa las grietas con las zonas vecinas de 5 m.
+                int step = near < FineRange ? 1 : 3;
+                var kit = new TerrainKit();
+                for (int iz = cz; iz <= ez; iz += step)
+                for (int ix = cx; ix <= ex; ix += step)
+                    kit.Add(Vertex(ix, iz));
+                int w = (ex - cx) / step + 1, hgt = (ez - cz) / step + 1;
+                for (int iz = 0; iz < hgt - 1; iz++)
+                for (int ix = 0; ix < w - 1; ix++)
+                {
+                    int a = iz * w + ix, b = a + 1, c = a + w, d = c + 1;
+                    kit.T.Add(a); kit.T.Add(c); kit.T.Add(d);
+                    kit.T.Add(a); kit.T.Add(d); kit.T.Add(b);
+                }
+                if (step > 1)
+                {
+                    var ring = new List<int>();
+                    for (int ix = 0; ix < w; ix++) ring.Add(ix);
+                    for (int iz = 1; iz < hgt; iz++) ring.Add(iz * w + w - 1);
+                    for (int ix = w - 2; ix >= 0; ix--) ring.Add((hgt - 1) * w + ix);
+                    for (int iz = hgt - 2; iz > 0; iz--) ring.Add(iz * w);
+                    int baseIdx = kit.V.Count;
+                    foreach (int r in ring) kit.AddDropped(r, 4f);
+                    for (int k = 0; k < ring.Count; k++)
+                    {
+                        int a = ring[k], b = ring[(k + 1) % ring.Count];
+                        int a2 = baseIdx + k, b2 = baseIdx + (k + 1) % ring.Count;
+                        // Las dos caras: la pollera se ve desde cualquier lado.
+                        kit.T.Add(a); kit.T.Add(b); kit.T.Add(b2);
+                        kit.T.Add(a); kit.T.Add(b2); kit.T.Add(a2);
+                        kit.T.Add(a); kit.T.Add(b2); kit.T.Add(b);
+                        kit.T.Add(a); kit.T.Add(a2); kit.T.Add(b2);
+                    }
+                }
+                var mesh = new Mesh { name = $"LagunaTerrain_{cx}_{cz}" };
+                mesh.SetVertices(kit.V);
+                mesh.SetNormals(kit.N);
+                mesh.SetUVs(0, kit.UV);
+                mesh.SetTriangles(kit.T, 0);
+                mesh.RecalculateBounds();
+                var go = new GameObject(mesh.name);
+                go.transform.SetParent(parent, false);
+                go.AddComponent<MeshFilter>().sharedMesh = mesh;
+                var r2 = go.AddComponent<MeshRenderer>();
+                r2.sharedMaterial = material;
+                r2.shadowCastingMode = ShadowCastingMode.Off;
+                go.isStatic = true;
+                if (near < ColliderRange)
+                {
+                    go.AddComponent<MeshCollider>().sharedMesh = mesh;
+                    go.AddComponent<Surface>().Type = SurfaceType.Grass;
+                }
+                meshes.Add(mesh);
+            }
+            return meshes;
+        }
+
+        private struct TerrainVertex
+        {
+            public Vector3 P, N;
+            public Vector2 UV;
+        }
+
+        private static TerrainVertex Vertex(int ix, int iz)
+        {
+            int nx = data.nx, nz = data.nz;
+            float x = data.x0 + ix * data.cell, z = data.z0 + iz * data.cell;
+            // Normal por diferencias centrales: igual en los bordes de dos zonas vecinas, así no hay costura.
+            float hx = ground[iz, Mathf.Min(ix + 1, nx - 1)] - ground[iz, Mathf.Max(ix - 1, 0)];
+            float hz = ground[Mathf.Min(iz + 1, nz - 1), ix] - ground[Mathf.Max(iz - 1, 0), ix];
+            return new TerrainVertex
+            {
+                P = new Vector3(x, ground[iz, ix], z),
+                N = new Vector3(-hx, 2f * data.cell, -hz).normalized,
+                UV = new Vector2(x / 10f, z / 10f)
+            };
+        }
+
+        private sealed class TerrainKit
+        {
+            public readonly List<Vector3> V = new List<Vector3>(), N = new List<Vector3>();
+            public readonly List<Vector2> UV = new List<Vector2>();
+            public readonly List<int> T = new List<int>();
+
+            public void Add(TerrainVertex v)
+            {
+                V.Add(v.P);
+                N.Add(v.N);
+                UV.Add(v.UV);
+            }
+
+            public void AddDropped(int i, float drop)
+            {
+                V.Add(V[i] + Vector3.down * drop);
+                N.Add(N[i]);
+                UV.Add(UV[i]);
+            }
+        }
+
+        // ---------------------------------------------------------------- robles
+
+        private static List<Mesh> Trees(Transform root)
+        {
+            var list = new List<Vector4>();
+            for (int k = 0; k < data.treeX.Length; k++)
+            {
+                float x = data.treeX[k], z = data.treeZ[k], r = data.treeRadius[k];
+                bool big = k == data.bigOak;
+                if (Nearest(x, z, TreeClearance, out _) < (big ? 16f : TreeClearance)) continue;
+                if (big) r *= 1.4f;
+                list.Add(new Vector4(x, Ground(x, z) - 0.2f, z, r));
+            }
+            Mesh lod0 = Oak("OakLod0", 4, 7, 5, 6);
+            Mesh lod1 = Oak("OakLod1", 1, 6, 4, 4);
+            var go = new GameObject("Oaks");
+            go.transform.SetParent(root, false);
+            var inst = go.AddComponent<TreeInstancer>();
+            inst.Lod0 = lod0;
+            inst.Lod1 = lod1;
+            inst.Trunk = Instanced(Lit("OakTrunk", new Color(0.33f, 0.30f, 0.26f), 0.05f));
+            inst.Crown = Instanced(Lit("OakCrown", new Color(0.22f, 0.27f, 0.14f), 0.02f));
+            inst.CrownAlt = Instanced(Lit("OakCrownAlt", new Color(0.27f, 0.31f, 0.17f), 0.02f));
+            inst.Trees = list.ToArray();
+            Debug.Log($"Laguna Seca: {list.Count} robles");
+            return new List<Mesh> { lod0, lod1 };
+        }
+
+        private static Material Instanced(Material m)
+        {
+            m.enableInstancing = true;
+            EditorUtility.SetDirty(m);
+            return m;
+        }
+
+        /// <summary>
+        /// Roble de escala 1 (copa de ~1 m de radio, más ancha que alta, como los robles de California): tronco
+        /// cilíndrico (submalla 0) y copa de 'blobs' esferas deformadas (submalla 1). La instancia escala por el radio.
+        /// </summary>
+        private static Mesh Oak(string name, int blobs, int segments, int rings, int trunkSides)
+        {
+            var trunk = new MeshKit();
+            trunk.Cylinder(Vector3.zero, 0.075f, 0.85f, trunkSides);
+            var crown = new MeshKit();
+            var rng = new System.Random(3);
+            for (int b = 0; b < blobs; b++)
+            {
+                Vector3 c;
+                float r;
+                if (b == 0) { c = new Vector3(0f, 1.0f, 0f); r = blobs == 1 ? 1f : 0.62f; }
+                else
+                {
+                    float a = b * Mathf.PI * 2f / (blobs - 1) + 0.4f;
+                    c = new Vector3(Mathf.Cos(a) * 0.45f, 0.92f + 0.1f * (float)rng.NextDouble(), Mathf.Sin(a) * 0.45f);
+                    r = 0.46f + 0.08f * (float)rng.NextDouble();
+                }
+                Blob(crown, c, r, segments, rings, rng);
+            }
+            var mesh = new Mesh { name = name };
+            var v = new List<Vector3>(trunk.V);
+            v.AddRange(crown.V);
+            mesh.SetVertices(v);
+            mesh.subMeshCount = 2;
+            mesh.SetTriangles(trunk.T, 0);
+            var ct = new List<int>();
+            foreach (int i in crown.T) ct.Add(i + trunk.Count);
+            mesh.SetTriangles(ct, 1);
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        /// <summary>Esfera de latitud y longitud aplastada (alto 0,7 del ancho) con el radio de cada vértice ±12 %.</summary>
+        private static void Blob(MeshKit k, Vector3 c, float r, int seg, int rings, System.Random rng)
+        {
+            int k0 = k.Count;
+            for (int i = 0; i <= rings; i++)
+            {
+                float lat = Mathf.PI * i / rings;
+                for (int j = 0; j < seg; j++)
+                {
+                    float lon = Mathf.PI * 2f * j / seg;
+                    float jitter = (i == 0 || i == rings) ? 1f : 0.88f + 0.24f * (float)rng.NextDouble();
+                    var dir = new Vector3(Mathf.Sin(lat) * Mathf.Cos(lon), Mathf.Cos(lat) * 0.7f, Mathf.Sin(lat) * Mathf.Sin(lon));
+                    k.V.Add(c + dir * r * jitter);
+                    k.UV.Add(Vector2.zero);
+                }
+            }
+            for (int i = 0; i < rings; i++)
+            for (int j = 0; j < seg; j++)
+            {
+                int a = k0 + i * seg + j, b = k0 + i * seg + (j + 1) % seg;
+                int c2 = a + seg, d = b + seg;
+                k.T.Add(a); k.T.Add(b); k.T.Add(d);
+                k.T.Add(a); k.T.Add(d); k.T.Add(c2);
+            }
+        }
+
+        // ---------------------------------------------------------------- muros, alambrados y neumáticos
+
+        private static List<Mesh> Walls(Transform root, TrackDefinition def)
+        {
+            var wall = new MeshKit();
+            var fence = new MeshKit();
+            var posts = new MeshKit();
+            var tires = new MeshKit();
+            const float piece = 3f;
+            foreach (Way w in data.walls)
+            {
+                var pts = Points(w.xz);
+                if (w.closed && pts.Count > 2) pts.Add(pts[0]);
+                for (int s = 0; s + 1 < pts.Count; s++)
+                {
+                    Vector2 a = pts[s], b = pts[s + 1];
+                    int steps = Mathf.Max(1, Mathf.CeilToInt((b - a).magnitude / piece));
+                    for (int q = 0; q < steps; q++)
+                    {
+                        Vector2 p0 = Vector2.Lerp(a, b, q / (float)steps), p1 = Vector2.Lerp(a, b, (q + 1f) / steps);
+                        float d0 = Nearest(p0.x, p0.y, 60f, out int i0), d1 = Nearest(p1.x, p1.y, 60f, out int i1);
+                        // Un muro de OSM a menos de 10 m del centro pisaría la pista o el piano: ese tramo no va.
+                        if (d0 < 10f || d1 < 10f) continue;
+                        float g0 = Ground(p0.x, p0.y), g1 = Ground(p1.x, p1.y);
+                        float y0 = Mathf.Min(g0, g1), y1 = Mathf.Max(g0, g1);
+                        if (i0 >= 0) { y0 = Mathf.Min(y0, path.Point(i0).y); y1 = Mathf.Max(y1, path.Point(i0).y); }
+                        float bottom = y0 - 0.6f, top = y1 + 1.1f;
+                        var A = new Vector3(p0.x, 0f, p0.y);
+                        var B = new Vector3(p1.x, 0f, p1.y);
+                        Vector3 f = (B - A).normalized;
+                        Vector3 r = Vector3.Cross(Vector3.up, f);
+                        Vector3 mid = (A + B) * 0.5f + Vector3.up * (bottom + top) * 0.5f;
+                        wall.Box(mid, new Vector3(0.15f, (top - bottom) * 0.5f, (B - A).magnitude * 0.5f), r, Vector3.up, f);
+                        if (Mathf.Min(d0, d1) < 45f) Fence(fence, posts, A + Vector3.up * top, B + Vector3.up * top);
+                    }
+                }
+            }
+
+            // Alambrado sobre la barrera de la recta principal (de la salida del T11 al T1).
+            float L = path.Length;
+            for (int side = -1; side <= 1; side += 2)
+            for (float s = 0f; s < L; s += piece)
+            {
+                if (s > 280f && s < 3440f) continue;
+                if (!BarrierAt(s, side) || !BarrierAt(s + piece, side)) continue;
+                Vector3 a = BarrierTop(s, side), b = BarrierTop(s + piece, side);
+                Fence(fence, posts, a, b);
+            }
+
+            // Neumáticos apilados (de a 4) contra la barrera detrás de cada trampa de tierra.
+            foreach (TrackZone z in def.DirtZones)
+            for (int side = -1; side <= 1; side += 2)
+            {
+                if ((side < 0 && !z.Left) || (side > 0 && !z.Right)) continue;
+                for (float s = z.Start - 20f; s < z.End + 20f; s += 0.62f)
+                {
+                    if (!BarrierAt(s, side)) continue;
+                    float ws = path.WrapDistance(s);
+                    Vector3 c = path.PositionAt(ws);
+                    Vector3 right = Vector3.Cross(Vector3.up, path.ForwardAt(ws)).normalized;
+                    Vector3 p = c + right * side * (TrackBuilder.BarrierOffset - 0.32f);
+                    tires.Cylinder(p + Vector3.down * 0.05f, 0.3f, 0.85f, 8);
+                }
+            }
+
+            var meshes = new List<Mesh>();
+            var parent = new GameObject("Walls").transform;
+            parent.SetParent(root, false);
+            meshes.Add(Emit(parent, wall, "LagunaWalls", Concrete(), collider: true));
+            meshes.Add(Emit(parent, fence, "LagunaFence", FenceMaterial(), shadows: false));
+            meshes.Add(Emit(parent, posts, "LagunaFencePosts", Lit("FenceSteel", new Color(0.55f, 0.57f, 0.58f), 0.4f), shadows: false));
+            meshes.Add(Emit(parent, tires, "LagunaTires", Lit("Tires", new Color(0.05f, 0.05f, 0.05f), 0.15f)));
+            return meshes;
+        }
+
+        /// <summary>Alambrado de 2,4 m entre a y b (base), con poste en a. UV: la textura mide 0,5 m.</summary>
+        private static void Fence(MeshKit fence, MeshKit posts, Vector3 a, Vector3 b)
+        {
+            const float h = 2.4f;
+            float len = (b - a).magnitude;
+            fence.Quad(a, a + Vector3.up * h, b + Vector3.up * h, b, new Vector2(0, 0), new Vector2(0, h / 0.5f),
+                new Vector2(len / 0.5f, h / 0.5f), new Vector2(len / 0.5f, 0), twoSided: true);
+            posts.Cylinder(a, 0.04f, h, 4);
+        }
+
+        /// <summary>¿Hay barrera del circuito a la distancia s, de ese lado? Se pregunta con un rayo desde el centro.</summary>
+        private static bool BarrierAt(float s, int side)
+        {
+            s = path.WrapDistance(s);
+            Vector3 c = path.PositionAt(s) + Vector3.up * 0.5f;
+            Vector3 right = Vector3.Cross(Vector3.up, path.ForwardAt(s)).normalized;
+            return UnityEngine.Physics.Raycast(c, right * side, out RaycastHit hit, TrackBuilder.BarrierOffset + 0.6f)
+                   && hit.distance > TrackBuilder.BarrierOffset - 0.6f && hit.collider.name.StartsWith("Barrier");
+        }
+
+        private static Vector3 BarrierTop(float s, int side)
+        {
+            s = path.WrapDistance(s);
+            Vector3 right = Vector3.Cross(Vector3.up, path.ForwardAt(s)).normalized;
+            return path.PositionAt(s) + right * side * TrackBuilder.BarrierOffset + Vector3.up * TrackBuilder.BarrierHeight;
+        }
+
+        // ---------------------------------------------------------------- puentes
+
+        private static List<Mesh> Bridges(Transform root)
+        {
+            var deck = new MeshKit();
+            var red = new MeshKit();
+            var white = new MeshKit();
+            var pillars = new MeshKit();
+            float cork = 2724f;
+            int idx = 0;
+            foreach (Way w in data.bridges)
+            {
+                var pts = Points(w.xz);
+                var A = new Vector3(pts[0].x, 0f, pts[0].y);
+                var B = new Vector3(pts[pts.Count - 1].x, 0f, pts[pts.Count - 1].y);
+                Vector3 dir = (B - A).normalized;
+                // Se alarga hasta que las dos puntas queden a 14 m o más de la línea central (las pilas van afuera).
+                for (int e = 0; e < 40 && Nearest(A.x, A.z, 14f, out _) < 14f; e++) A -= dir;
+                for (int e = 0; e < 40 && Nearest(B.x, B.z, 14f, out _) < 14f; e++) B += dir;
+                // Altura: 6 m libres sobre el punto más alto de la pista debajo.
+                float top = float.MinValue;
+                int cross = -1;
+                float crossD = float.MaxValue;
+                for (float t = 0f; t <= 1f; t += 0.02f)
+                {
+                    Vector3 p = Vector3.Lerp(A, B, t);
+                    float d = Nearest(p.x, p.z, 20f, out int i);
+                    if (i < 0) continue;
+                    top = Mathf.Max(top, path.Point(i).y);
+                    if (d < crossD) { crossD = d; cross = i; }
+                }
+                if (cross < 0) continue;
+                bool road = w.kind != "footway";
+                float width = road ? 8f : 3f;
+                float deckY = top + 6f;
+                Vector3 r = Vector3.Cross(Vector3.up, dir);
+                float len = (B - A).magnitude;
+                Vector3 mid = (A + B) * 0.5f;
+                deck.Box(mid + Vector3.up * (deckY + 0.4f), new Vector3(width * 0.5f, 0.4f, len * 0.5f), r, Vector3.up, dir, bottom: true);
+                foreach (Vector3 end in new[] { A, B })
+                {
+                    float g = Ground(end.x, end.z) - 1f;
+                    float ps = road ? 0.7f : 0.45f;
+                    pillars.Box(end + Vector3.up * (g + deckY) * 0.5f, new Vector3(ps, (deckY - g) * 0.5f, ps), r, Vector3.up, dir);
+                }
+                // Reticulado rojo (cordones) y blanco (montantes y diagonales) a los dos lados.
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    Vector3 o = r * side * (width * 0.5f - 0.1f);
+                    Vector3 a0 = A + o + Vector3.up * (deckY + 0.8f), b0 = B + o + Vector3.up * (deckY + 0.8f);
+                    const float th = 1.5f;
+                    red.Beam(a0, b0, 0.18f, 0.22f);
+                    red.Beam(a0 + Vector3.up * th, b0 + Vector3.up * th, 0.18f, 0.22f);
+                    int bays = Mathf.Max(2, Mathf.RoundToInt(len / 2.5f));
+                    for (int k = 0; k <= bays; k++)
+                    {
+                        Vector3 p = Vector3.Lerp(a0, b0, k / (float)bays);
+                        white.Beam(p, p + Vector3.up * th, 0.1f, 0.1f);
+                        if (k < bays)
+                        {
+                            Vector3 q = Vector3.Lerp(a0, b0, (k + 1f) / bays);
+                            white.Beam(k % 2 == 0 ? p : p + Vector3.up * th, k % 2 == 0 ? q + Vector3.up * th : q, 0.08f, 0.08f);
+                        }
+                    }
+                }
+                // Cartel en las dos caras que miran a la pista: GoPro en el del Corkscrew, el resto alternado.
+                float sCross = cross * path.Step;
+                bool isCork = Mathf.Abs(path.DeltaDistance(sCross, cork)) < 60f;
+                int tile = isCork ? BrandingAtlas.GoPro : idx % 2 == 0 ? BrandingAtlas.Mazda : BrandingAtlas.WeatherTech;
+                Vector3 c = path.Point(cross);
+                Vector3 onDeck = A + Vector3.Project(new Vector3(c.x, 0f, c.z) - A, dir);
+                float bw = Mathf.Min(12f, len - 4f);
+                for (int side = -1; side <= 1; side += 2)
+                    BrandingAtlas.Board(brands, frames, onDeck + r * side * (width * 0.5f + 0.06f) + Vector3.up * (deckY - 0.2f),
+                        r * side, bw, 1.3f, tile, 0f);
+                idx++;
+            }
+            var parent = new GameObject("Bridges").transform;
+            parent.SetParent(root, false);
+            return new List<Mesh>
+            {
+                Emit(parent, deck, "LagunaBridgeDecks", Concrete()),
+                Emit(parent, red, "LagunaBridgeRed", Lit("BridgeRed", new Color(0.72f, 0.07f, 0.06f), 0.3f)),
+                Emit(parent, white, "LagunaBridgeWhite", Lit("BridgeWhite", new Color(0.92f, 0.92f, 0.9f), 0.3f)),
+                Emit(parent, pillars, "LagunaBridgePillars", Concrete(), collider: true),
+            };
+        }
+
+        // ---------------------------------------------------------------- edificios
+
+        private static List<Mesh> Buildings(Transform root)
+        {
+            var kits = new Dictionary<string, MeshKit>();
+            foreach (Way b in data.buildings)
+            {
+                var pts = Points(b.xz);
+                if (pts.Count < 3) continue;
+                float gMin = float.MaxValue, gMax = float.MinValue, dMin = float.MaxValue;
+                Vector2 centroid = Vector2.zero;
+                foreach (Vector2 p in pts)
+                {
+                    float g = Ground(p.x, p.y);
+                    gMin = Mathf.Min(gMin, g);
+                    gMax = Mathf.Max(gMax, g);
+                    dMin = Mathf.Min(dMin, Nearest(p.x, p.y, 300f, out _));
+                    centroid += p;
+                }
+                centroid /= pts.Count;
+                if (dMin < 12f) continue;   // nada encima de la pista
+                string kind = b.kind == "grandstand" ? "Grandstand" : b.kind == "garage" ? "Garage"
+                    : b.kind == "terrace" ? "Tower" : "Building";
+                bool near = dMin < 45f;
+                string key = kind + (near ? "Near" : "");
+                if (!kits.TryGetValue(key, out MeshKit k)) kits[key] = k = new MeshKit();
+                float top = gMax + b.height;
+                k.Prism(pts, gMin - 1f, top);
+
+                // Marcas: WeatherTech sobre el edificio de boxes y Mazda en el frente de las tribunas, mirando a la pista.
+                if (b.kind != "garage" && b.kind != "grandstand") continue;
+                Nearest(centroid.x, centroid.y, 400f, out int i);
+                Vector3 c = new Vector3(centroid.x, 0f, centroid.y);
+                Vector3 toTrack = path.Point(i) - c;
+                toTrack.y = 0f;
+                toTrack.Normalize();
+                float extent = 0f;
+                foreach (Vector2 p in pts) extent = Mathf.Max(extent, Vector2.Dot(p - centroid, new Vector2(toTrack.x, toTrack.z)));
+                Vector3 front = c + toTrack * (extent + 0.1f);
+                if (b.kind == "garage")
+                    BrandingAtlas.Board(brands, frames, front + Vector3.up * top, toTrack, 24f, 4f, BrandingAtlas.WeatherTech, 0.5f);
+                else
+                    BrandingAtlas.Board(brands, frames, front + Vector3.up * (top - 1.6f), toTrack, 12f, 1.5f, BrandingAtlas.Mazda, 0f);
+            }
+            var parent = new GameObject("Buildings").transform;
+            parent.SetParent(root, false);
+            var meshes = new List<Mesh>();
+            foreach (var kv in kits)
+            {
+                bool near = kv.Key.EndsWith("Near");
+                string kind = near ? kv.Key.Substring(0, kv.Key.Length - 4) : kv.Key;
+                Color col = kind == "Grandstand" ? new Color(0.36f, 0.42f, 0.52f) : kind == "Building" ? new Color(0.80f, 0.75f, 0.64f)
+                    : new Color(0.90f, 0.90f, 0.88f);
+                meshes.Add(Emit(parent, kv.Value, "Laguna" + kv.Key, Lit("Laguna" + kind, col, 0.15f), collider: near));
+            }
+            return meshes;
+        }
+
+        // ---------------------------------------------------------------- líneas y marcas
+
+        /// <summary>Línea blanca de 12 cm a 20 cm de cada borde del asfalto, como en las fotos (sin collider).</summary>
+        private static Mesh EdgeLines(Transform root, TrackDefinition def)
+        {
+            var k = new MeshKit();
+            float half = def.Width * 0.5f;
+            for (int i = 0; i < path.Count; i++)
+            {
+                int j = path.Wrap(i + 1);
+                Vector3 up = Vector3.up * TrackBuilder.LineY;
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    float o0 = side * (half - 0.2f), o1 = side * (half - 0.32f);
+                    Vector3 a0 = path.Point(i) + path.Right(i) * o0 + up, a1 = path.Point(i) + path.Right(i) * o1 + up;
+                    Vector3 b0 = path.Point(j) + path.Right(j) * o0 + up, b1 = path.Point(j) + path.Right(j) * o1 + up;
+                    if (side > 0) k.Quad(a1, b1, b0, a0);
+                    else k.Quad(a0, b0, b1, a1);
+                }
+            }
+            return Emit(root, k, "LagunaEdgeLines", TestSceneBuilder.GetMaterial("Line", Color.white), shadows: false);
+        }
+
+        private static MeshKit brands, frames;
+
+        private static List<Mesh> Brands(Transform root, TrackDefinition def)
+        {
+            // Pancartas sobre la cara interna de la barrera: recta principal, T5-T6 y Rainey.
+            int[] straightTiles = { BrandingAtlas.WeatherTech, BrandingAtlas.Mazda, BrandingAtlas.Yokohama, BrandingAtlas.Bosch };
+            int[] hillTiles = { BrandingAtlas.Yokohama, BrandingAtlas.Yamaha };
+            int n = 0;
+            for (int side = -1; side <= 1; side += 2)
+            for (float s = 0f; s < path.Length; s += 6f)
+            {
+                bool straight = s < 260f || s > 3450f;
+                bool hill = s > 1760f && s < 2040f;
+                bool rainey = s > 2740f && s < 2900f;
+                if (!(straight || hill || rainey) || !BarrierAt(s, side) || !BarrierAt(s + 4f, side)) continue;
+                float ws = path.WrapDistance(s + 2f);
+                Vector3 right = Vector3.Cross(Vector3.up, path.ForwardAt(ws)).normalized;
+                Vector3 p = path.PositionAt(ws) + right * side * (TrackBuilder.BarrierOffset - 0.03f) + Vector3.up * 0.1f;
+                int tile = straight ? straightTiles[n % straightTiles.Length] : hillTiles[n % hillTiles.Length];
+                BrandingAtlas.Board(brands, frames, p, -right * side, 3.6f, 0.8f, tile, 0f, back: false);
+                n++;
+            }
+
+            // Carteles grandes del lado de afuera, como en las fotos: R&T, Mazda y Yamaha subiendo al T6, Bosch,
+            // Mazda y WeatherTech en la cima del Corkscrew.
+            (float s, int tile)[] big =
+            {
+                (600f, BrandingAtlas.Mazda), (880f, BrandingAtlas.RoadTrack), (1600f, BrandingAtlas.Yamaha),
+                (1955f, BrandingAtlas.RoadTrack), (1985f, BrandingAtlas.Mazda), (2015f, BrandingAtlas.Yamaha),
+                (2530f, BrandingAtlas.Bosch), (2548f, BrandingAtlas.Mazda), (2566f, BrandingAtlas.WeatherTech),
+                (2800f, BrandingAtlas.Yokohama), (3360f, BrandingAtlas.WeatherTech),
+            };
+            foreach (var (s, tile) in big) BigBoard(s, tile);
+
+            var parent = new GameObject("Branding");
+            parent.transform.SetParent(root, false);
+            var sw = parent.AddComponent<BrandingSwitch>();
+            sw.Real = BrandingAtlas.RealMaterial();
+            sw.Neutral = BrandingAtlas.NeutralMaterial();
+            var meshes = new List<Mesh>
+            {
+                Emit(parent.transform, brands, "LagunaBrandBoards", sw.Real, shadows: false),
+                Emit(root, frames, "LagunaBoardFrames", Lit("BoardFrame", new Color(0.25f, 0.26f, 0.28f), 0.3f)),
+            };
+            brands = frames = null;
+            sw.Apply();
+            return meshes;
+        }
+
+        /// <summary>Cartel de 9 × 2,2 m sobre patas, del lado de afuera de la curva que viene, mirando a los autos.</summary>
+        private static void BigBoard(float s, int tile)
+        {
+            s = path.WrapDistance(s);
+            Vector3 f0 = path.ForwardAt(s), f1 = path.ForwardAt(path.WrapDistance(s + 30f));
+            Vector3 right = Vector3.Cross(Vector3.up, f0).normalized;
+            int outside = Vector3.Dot(f1, right) > 0f ? -1 : 1;   // curva a la derecha: afuera es la izquierda
+            foreach (float off in new[] { 32f, 38f, 44f, 29f })
+            {
+                Vector3 p = path.PositionAt(s) + right * outside * off;
+                if (Nearest(p.x, p.z, off + 5f, out int i) < off - 3f) continue;   // otro tramo más cerca: probar otro
+                float g = Mathf.Max(Ground(p.x, p.z), path.PositionAt(s).y - 0.5f);
+                Vector3 face = (-right * outside - f0 * 0.6f).normalized;
+                BrandingAtlas.Board(brands, frames, new Vector3(p.x, g, p.z), face, 9f, 2.25f, tile, 1.6f);
+                return;
+            }
+        }
+
+        // ---------------------------------------------------------------- utilidades
+
+        private static List<Vector2> Points(float[] xz)
+        {
+            var list = new List<Vector2>();
+            for (int i = 0; i + 1 < xz.Length; i += 2) list.Add(new Vector2(xz[i], xz[i + 1]));
+            return list;
+        }
+
+        private static Mesh Emit(Transform parent, MeshKit k, string name, Material material, bool collider = false, bool shadows = true)
+        {
+            Mesh mesh = k.ToMesh(name);
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var r = go.AddComponent<MeshRenderer>();
+            r.sharedMaterial = material;
+            r.shadowCastingMode = shadows ? ShadowCastingMode.On : ShadowCastingMode.Off;
+            if (collider && k.Count > 0) go.AddComponent<MeshCollider>().sharedMesh = mesh;
+            go.isStatic = true;
+            return mesh;
+        }
+
+        internal static Material Lit(string name, Color color, float smoothness)
+        {
+            Material m = TestSceneBuilder.GetMaterial(name, color);
+            m.SetFloat("_Smoothness", smoothness);
+            EditorUtility.SetDirty(m);
+            return m;
+        }
+
+        /// <summary>Alambrado: rombos de 6 cm (textura de 0,5 m) con recorte alfa, visible de los dos lados.</summary>
+        private static Material FenceMaterial()
+        {
+            string texPath = ArtFolder + "/ChainLink.asset";
+            var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(texPath);
+            if (tex == null)
+            {
+                const int size = 128;
+                tex = new Texture2D(size, size, TextureFormat.RGBA32, true) { name = "ChainLink" };
+                var px = new Color[size * size];
+                const int cell = 16;   // 128 px = 0,5 m → rombos de 6,25 cm
+                for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    int a = ((x + y) % cell + cell) % cell, b = ((x - y) % cell + cell) % cell;
+                    bool wire = a < 2 || b < 2;
+                    px[y * size + x] = wire ? new Color(0.62f, 0.64f, 0.65f, 1f) : new Color(0.62f, 0.64f, 0.65f, 0f);
+                }
+                tex.SetPixels(px);
+                tex.Apply();
+                AssetDatabase.CreateAsset(tex, texPath);
+            }
+            tex.wrapMode = TextureWrapMode.Repeat;
+            tex.filterMode = FilterMode.Trilinear;
+            Material m = Lit("ChainLink", Color.white, 0.3f);
+            m.SetTexture("_BaseMap", tex);
+            m.SetFloat("_AlphaClip", 1f);
+            m.SetFloat("_Cutoff", 0.4f);
+            m.EnableKeyword("_ALPHATEST_ON");
+            m.SetFloat("_Cull", (float)CullMode.Off);
+            m.renderQueue = (int)RenderQueue.AlphaTest;
+            EditorUtility.SetDirty(m);
+            return m;
+        }
+
+        /// <summary>Detalle gris (media 0,5 en sRGB, neutro con ×2) de 256 px = 4 m, para que la foto aérea no se vea borrosa de cerca.</summary>
+        private static Texture2D DetailTexture()
+        {
+            string texPath = ArtFolder + "/GroundDetail.asset";
+            var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(texPath);
+            if (tex != null) return tex;
+            const int size = 256;
+            tex = new Texture2D(size, size, TextureFormat.RGBA32, true) { name = "GroundDetail" };
+            var rng = new System.Random(11);
+            var px = new Color[size * size];
+            for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float u = (float)x / size, v = (float)y / size;
+                float n = 0.55f * CircuitDecoration.Tileable(u, v, 4f) + 0.45f * CircuitDecoration.Tileable(u, v, 32f);
+                float g = 0.5f + 0.16f * (n - 0.5f) * 2f + 0.06f * ((float)rng.NextDouble() - 0.5f);
+                px[y * size + x] = new Color(g, g, g, 1f);
+            }
+            tex.SetPixels(px);
+            tex.Apply();
+            tex.wrapMode = TextureWrapMode.Repeat;
+            tex.filterMode = FilterMode.Trilinear;
+            tex.anisoLevel = 4;
+            AssetDatabase.CreateAsset(tex, texPath);
+            return tex;
+        }
+    }
+}

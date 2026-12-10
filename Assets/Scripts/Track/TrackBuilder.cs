@@ -39,7 +39,7 @@ namespace HotLaps.Track
             => Build(root, TrackCatalog.FromLayout(layout), path, m);
 
         /// <summary>Crea todo bajo root y devuelve las mallas generadas (el editor las guarda como assets).</summary>
-        public static List<Mesh> Build(Transform root, TrackDefinition def, TrackPath path, TrackMaterials m)
+        public static List<Mesh> Build(Transform root, TrackDefinition def, TrackPath path, TrackMaterials m, bool baseTerrain = true)
         {
             var meshes = new List<Mesh>();
             float half = def.Width * 0.5f;
@@ -73,7 +73,7 @@ namespace HotLaps.Track
                 grassLeft = FreeWidth(path, -1f);
                 grassRight = FreeWidth(path, 1f);
                 meshes.AddRange(AddGrassStrips(root, path, grassLeft, grassRight, m.Grass));
-                meshes.Add(AddTerrain(root, path, m.Grass));
+                if (baseTerrain) meshes.Add(AddTerrain(root, path, m.Grass));
             }
             else meshes.Add(AddGrass(root, path, m.Grass));
 
