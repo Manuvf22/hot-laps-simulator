@@ -129,7 +129,139 @@ namespace HotLaps.EditorTools
             meshes.AddRange(Buildings(root));
             meshes.Add(EdgeLines(root, def));
             meshes.AddRange(Brands(root, def));
+            meshes.Add(FarHills(root));
             return meshes;
+        }
+
+        /// <summary>
+        /// Anillo de lomas lejanas (de 1,6 a 2,45 km del centro del circuito): tapa la franja del horizonte del cielo HDRI,
+        /// que muestra árboles de un parque y no las lomas secas de Laguna Seca. La altura de cada cresta sale de una
+        /// suma de senos (determinista); el color ya trae la bruma de la distancia porque con sol no hay niebla.
+        /// </summary>
+        private static Mesh FarHills(Transform root)
+        {
+            Vector3 c = Vector3.zero;
+            for (int i = 0; i < path.Count; i++) c += path.Point(i);
+            c /= path.Count;
+            float low = LowestGround();
+            const int seg = 160;
+            float[] radii = { 1600f, 2100f, 2450f };
+            float[] frac = { 0f, 0.55f, 1f };
+            var k = new MeshKit();
+            for (int j = 0; j <= seg; j++)
+            {
+                float a = j * Mathf.PI * 2f / seg;
+                // Cresta de 70 a 290 m sobre el piso del valle: tres ondas de distinta frecuencia.
+                float peak = 180f + 70f * Mathf.Sin(3f * a + 0.7f) + 35f * Mathf.Sin(7f * a + 2.1f) + 15f * Mathf.Sin(17f * a + 4.0f);
+                for (int q = 0; q < radii.Length; q++)
+                {
+                    var p = new Vector3(c.x + Mathf.Cos(a) * radii[q], low + peak * frac[q] * frac[q] * (3f - 2f * frac[q]), c.z + Mathf.Sin(a) * radii[q]);
+                    k.V.Add(p);
+                    k.UV.Add(new Vector2(j / 8f, frac[q]));
+                }
+            }
+            int rows = radii.Length;
+            for (int j = 0; j < seg; j++)
+            for (int q = 0; q < rows - 1; q++)
+            {
+                int a0 = j * rows + q, a1 = a0 + 1, b0 = a0 + rows, b1 = b0 + 1;
+                // Cara hacia el centro (y hacia arriba): se ve desde el circuito.
+                k.T.Add(a0); k.T.Add(b1); k.T.Add(a1);
+                k.T.Add(a0); k.T.Add(b0); k.T.Add(b1);
+            }
+            Material m = Lit("LagunaFarHills", Color.white, 0f);
+            m.SetTexture("_BaseMap", FarHillsTexture());
+            EditorUtility.SetDirty(m);
+            Mesh mesh = Emit(root, k, "LagunaFarHills", m, shadows: false);
+            return mesh;
+        }
+
+        /// <summary>
+        /// Fachada en gris claro (el color lo pone el material): ventanas oscuras con parantes en cada piso, o filas de
+        /// asientos para las tribunas.
+        /// </summary>
+        private static Texture2D FacadeTexture(bool stand)
+        {
+            string texPath = ArtFolder + (stand ? "/FacadeStand.asset" : "/FacadeWindows.asset");
+            var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(texPath);
+            if (tex != null) return tex;
+            const int size = 128;
+            tex = new Texture2D(size, size, TextureFormat.RGBA32, true) { name = Path.GetFileNameWithoutExtension(texPath) };
+            var px = new Color[size * size];
+            var wall = new Color(0.95f, 0.95f, 0.95f);
+            var glass = new Color(0.20f, 0.25f, 0.30f);
+            var seat = new Color(0.45f, 0.55f, 0.80f);
+            var step = new Color(0.70f, 0.70f, 0.70f);
+            for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float u = (float)x / size, v = (float)y / size;
+                Color c;
+                if (stand) c = v > 0.35f && v < 0.85f && (x % 16) > 1 ? seat : step;
+                else
+                {
+                    // Piso de 3,2 m: vidrio de 0,9 a 2,6 m (v 0,28 a 0,81) y parante de 0,15 m cada 2 m.
+                    bool band = v > 0.28f && v < 0.81f;
+                    bool mullion = (u * 4f) % 2f < 0.075f;
+                    c = band && !mullion ? glass : wall;
+                }
+                px[y * size + x] = c;
+            }
+            tex.SetPixels(px);
+            tex.Apply();
+            tex.wrapMode = TextureWrapMode.Repeat;
+            tex.filterMode = FilterMode.Trilinear;
+            tex.anisoLevel = 4;
+            AssetDatabase.CreateAsset(tex, texPath);
+            return tex;
+        }
+
+        /// <summary>
+        /// Cielo despejado como en las fotos (cielo procedural de Unity) con el suelo del horizonte dorado. El HDRI del
+        /// circuito propio muestra árboles de un parque en el horizonte, que en Laguna Seca no van.
+        /// </summary>
+        public static void SetSky()
+        {
+            string path = "Assets/Materials/LagunaSky.mat";
+            var sky = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (sky == null)
+            {
+                sky = new Material(Shader.Find("Skybox/Procedural"));
+                AssetDatabase.CreateAsset(sky, path);
+            }
+            sky.SetFloat("_SunSize", 0.035f);
+            sky.SetFloat("_AtmosphereThickness", 0.85f);
+            sky.SetColor("_SkyTint", new Color(0.46f, 0.52f, 0.62f));
+            sky.SetColor("_GroundColor", new Color(0.52f, 0.47f, 0.38f));
+            sky.SetFloat("_Exposure", 1.1f);
+            EditorUtility.SetDirty(sky);
+            RenderSettings.skybox = sky;
+        }
+
+        /// <summary>Manchas dorado y oliva, mezcladas un 28 % con el celeste de la bruma.</summary>
+        private static Texture2D FarHillsTexture()
+        {
+            string texPath = ArtFolder + "/FarHills.asset";
+            var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(texPath);
+            if (tex != null) return tex;
+            const int w = 256, h = 64;
+            tex = new Texture2D(w, h, TextureFormat.RGBA32, true) { name = "FarHills" };
+            var px = new Color[w * h];
+            var gold = new Color(0.56f, 0.47f, 0.31f);
+            var olive = new Color(0.25f, 0.28f, 0.18f);
+            var haze = new Color(0.60f, 0.66f, 0.74f);
+            for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                float n = CircuitDecoration.Tileable((float)x / w, (float)y / h, 6f);
+                Color col = Color.Lerp(gold, olive, Mathf.SmoothStep(0.45f, 0.75f, n));
+                px[y * w + x] = Color.Lerp(col, haze, 0.28f);
+            }
+            tex.SetPixels(px);
+            tex.Apply();
+            tex.wrapMode = TextureWrapMode.Repeat;
+            AssetDatabase.CreateAsset(tex, texPath);
+            return tex;
         }
 
         // ---------------------------------------------------------------- datos
@@ -664,7 +796,13 @@ namespace HotLaps.EditorTools
                 string kind = near ? kv.Key.Substring(0, kv.Key.Length - 4) : kv.Key;
                 Color col = kind == "Grandstand" ? new Color(0.36f, 0.42f, 0.52f) : kind == "Building" ? new Color(0.80f, 0.75f, 0.64f)
                     : new Color(0.90f, 0.90f, 0.88f);
-                meshes.Add(Emit(parent, kv.Value, "Laguna" + kv.Key, Lit("Laguna" + kind, col, 0.15f), collider: near));
+                Material m = Lit("Laguna" + kind, col, 0.15f);
+                bool stand = kind == "Grandstand";
+                m.SetTexture("_BaseMap", FacadeTexture(stand));
+                // Ventanas: una baldosa = 4 m de ancho × 3,2 m (un piso); gradas: 1 m × 0,8 m (una fila de asientos).
+                m.SetTextureScale("_BaseMap", stand ? new Vector2(1f, 1f / 0.8f) : new Vector2(1f / 4f, 1f / 3.2f));
+                EditorUtility.SetDirty(m);
+                meshes.Add(Emit(parent, kv.Value, "Laguna" + kv.Key, m, collider: near));
             }
             return meshes;
         }

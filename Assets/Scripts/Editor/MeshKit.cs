@@ -86,7 +86,10 @@ namespace HotLaps.EditorTools
             }
         }
 
-        /// <summary>Prisma de planta poligonal (x, z) entre y0 e y1: paredes y techo (triangulado por orejas).</summary>
+        /// <summary>
+        /// Prisma de planta poligonal (x, z) entre y0 e y1: paredes con UV en metros (perímetro, altura) y techo
+        /// triangulado por orejas.
+        /// </summary>
         public void Prism(IList<Vector2> poly, float y0, float y1)
         {
             var p = new List<Vector2>(poly);
@@ -107,7 +110,7 @@ namespace HotLaps.EditorTools
             foreach (Vector2 q in p)
             {
                 V.Add(new Vector3(q.x, y1, q.y));
-                UV.Add(q);
+                UV.Add(new Vector2(0.4f, 0.1f));   // techo liso: un punto de la fachada sin ventanas
             }
             foreach (int idx in EarClip(p))
                 T.Add(k0 + idx);

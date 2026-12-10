@@ -91,12 +91,7 @@ namespace HotLaps.EditorTools
                 meshes.AddRange(CircuitSigns.Build(def, path, branding.transform, branding.Real));
                 branding.Apply();
                 SaveMeshes(meshes, meshFolder);
-                // Bruma lejana: la grilla de relieve termina a ~1,3 km y así el borde no se nota.
-                RenderSettings.fog = true;
-                RenderSettings.fogMode = FogMode.Linear;
-                RenderSettings.fogStartDistance = 600f;
-                RenderSettings.fogEndDistance = 3200f;
-                RenderSettings.fogColor = new Color(0.74f, 0.80f, 0.87f);
+                LagunaEnvironment.SetSky();
             }
 
             (Vector3 spawn, Quaternion rotation) = TrackSession.StartPose(path, def.FinishDistance, 60f);
