@@ -216,7 +216,7 @@ namespace HotLaps.UI
             lapPanel.style.display = DisplayStyle.Flex;
             LapTimer timer = session.Timer;
             float now = session.Time;
-            if (!mapReady && session.Path != null) { trackMap.SetPath(session.Path); mapReady = true; }
+            if (!mapReady && session.Path != null) { trackMap.SetPath(session.Path, session.Definition.FinishDistance); mapReady = true; }
             trackMap.SetCar(Car.transform.position);
             UpdateBanner(timer);
 

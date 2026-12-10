@@ -36,7 +36,8 @@ namespace HotLaps.EditorTools
             RenderSettings.ambientMode = AmbientMode.Trilight;
 
             TrackLayout layout = TrackLayout.Default;
-            TrackPath path = TrackPath.FromLayout(layout);
+            TrackDefinition def = TrackCatalog.Own;
+            TrackPath path = def.Path;
 
             // El spline queda en la escena para verlo y editarlo con las herramientas de Splines (solo referencia).
             var splineGo = new GameObject("TrackSpline");
@@ -57,7 +58,7 @@ namespace HotLaps.EditorTools
                 SplitLine = TestSceneBuilder.GetMaterial("SplitLine", new Color(1f, 0.8f, 0.1f)),
             };
             var trackRoot = new GameObject("Track").transform;
-            List<Mesh> meshes = TrackBuilder.Build(trackRoot, layout, path, materials);
+            List<Mesh> meshes = TrackBuilder.Build(trackRoot, def, path, materials);
             SaveMeshes(meshes);
             CircuitDecoration.TileGrass(trackRoot, grass);
             CircuitDecoration.Place(path);

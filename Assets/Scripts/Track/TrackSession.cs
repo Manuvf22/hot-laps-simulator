@@ -10,9 +10,12 @@ namespace HotLaps.Track
     public sealed class TrackSession : MonoBehaviour
     {
         public CarController Car;
+        /// <summary>Circuito de esta escena (TrackCatalog). Cambiar de circuito es cambiar de escena: la sesión de vueltas arranca de cero.</summary>
+        public string TrackId = TrackCatalog.OwnId;
         /// <summary>Cuántos metros adelante del punto más cercano se reubica el auto con R.</summary>
         public float ResetAhead = 5f;
 
+        public TrackDefinition Definition { get; private set; }
         public TrackPath Path { get; private set; }
         public LapTimer Timer { get; private set; }
         public float Distance { get; private set; }       // s del auto (m)
@@ -28,8 +31,9 @@ namespace HotLaps.Track
 
         private void Awake()
         {
-            Path = TrackPath.FromLayout(TrackLayout.Default);
-            Timer = new LapTimer(Path.Length, TrackLayout.FinishDistance, TrackLayout.Split1Distance, TrackLayout.Split2Distance);
+            Definition = TrackCatalog.Get(TrackId);
+            Path = Definition.Path;
+            Timer = new LapTimer(Path.Length, Definition.FinishDistance, Definition.Split1Distance, Definition.Split2Distance);
             if (Car == null) Car = FindFirstObjectByType<CarController>();
         }
 
@@ -103,8 +107,11 @@ namespace HotLaps.Track
 
         /// <summary>Pose de salida: en la recta principal, antes de la meta.</summary>
         public static (Vector3 position, Quaternion rotation) StartPose(TrackPath path, float metersBeforeFinish)
+            => StartPose(path, TrackLayout.FinishDistance, metersBeforeFinish);
+
+        public static (Vector3 position, Quaternion rotation) StartPose(TrackPath path, float finishDistance, float metersBeforeFinish)
         {
-            float s = TrackLayout.FinishDistance - metersBeforeFinish;
+            float s = finishDistance - metersBeforeFinish;
             return (path.PositionAt(s), Quaternion.LookRotation(path.ForwardAt(s), Vector3.up));
         }
     }

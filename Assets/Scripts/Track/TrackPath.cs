@@ -10,26 +10,45 @@ namespace HotLaps.Track
     /// </summary>
     public sealed class TrackPath
     {
-        public int Count { get; }
-        public float Length { get; }
-        public float Step { get; }
+        public int Count { get; private set; }
+        public float Length { get; private set; }
+        public float Step { get; private set; }
 
-        private readonly Vector3[] points;
-        private readonly Vector3[] forwards;
-        private readonly float[] curvature;   // 1/m, positiva = curva a la derecha
+        private Vector3[] points;
+        private Vector3[] forwards;
+        private float[] curvature;   // 1/m, positiva = curva a la derecha
 
         public TrackPath(Spline spline, float targetStep = 1f)
         {
             // 1) Muestreo fino en t para medir el largo de arco.
             const int fine = 40000;
             var finePoints = new Vector3[fine + 1];
-            var fineDist = new float[fine + 1];
             for (int i = 0; i <= fine; i++)
             {
                 float3 p = spline.EvaluatePosition(i / (float)fine);
                 finePoints[i] = new Vector3(p.x, p.y, p.z);
-                if (i > 0) fineDist[i] = fineDist[i - 1] + Vector3.Distance(finePoints[i], finePoints[i - 1]);
             }
+            Init(finePoints, targetStep);
+        }
+
+        /// <summary>
+        /// Línea central cerrada dada como polilínea con altura (m), sin repetir el primer punto al final.
+        /// Se remuestrea a paso constante con interpolación lineal entre vértices.
+        /// </summary>
+        public TrackPath(Vector3[] closedPolyline, float targetStep = 1f)
+        {
+            var finePoints = new Vector3[closedPolyline.Length + 1];
+            closedPolyline.CopyTo(finePoints, 0);
+            finePoints[closedPolyline.Length] = closedPolyline[0];
+            Init(finePoints, targetStep);
+        }
+
+        /// <summary>finePoints: polilínea densa que termina donde empieza.</summary>
+        private void Init(Vector3[] finePoints, float targetStep)
+        {
+            int fine = finePoints.Length - 1;
+            var fineDist = new float[fine + 1];
+            for (int i = 1; i <= fine; i++) fineDist[i] = fineDist[i - 1] + Vector3.Distance(finePoints[i], finePoints[i - 1]);
             Length = fineDist[fine];
 
             // 2) Remuestreo a paso constante en distancia.
@@ -45,7 +64,7 @@ namespace HotLaps.Track
                 points[i] = Vector3.Lerp(finePoints[j], finePoints[j + 1], u);
             }
 
-            // 3) Dirección y curvatura: κ = Δrumbo/Δs con puntos a ±3 m.
+            // 3) Dirección y curvatura en planta: κ = Δrumbo/Δs con puntos a ±3 m (la altura no cuenta para el rumbo).
             forwards = new Vector3[Count];
             curvature = new float[Count];
             int k = Mathf.Max(1, Mathf.RoundToInt(3f / Step));
@@ -53,8 +72,8 @@ namespace HotLaps.Track
             {
                 Vector3 a = points[Wrap(i - 1)], b = points[Wrap(i + 1)];
                 forwards[i] = (b - a).normalized;
-                Vector3 back = (points[i] - points[Wrap(i - k)]);
-                Vector3 ahead = (points[Wrap(i + k)] - points[i]);
+                Vector3 back = Flat(points[i] - points[Wrap(i - k)]);
+                Vector3 ahead = Flat(points[Wrap(i + k)] - points[i]);
                 float turn = Vector3.SignedAngle(back, ahead, Vector3.up) * Mathf.Deg2Rad;
                 curvature[i] = turn / (back.magnitude * 0.5f + ahead.magnitude * 0.5f);
             }
@@ -73,8 +92,8 @@ namespace HotLaps.Track
 
         public Vector3 Point(int i) => points[Wrap(i)];
         public Vector3 Forward(int i) => forwards[Wrap(i)];
-        /// <summary>Derecha en el plano mirando hacia adelante: arriba × adelante.</summary>
-        public Vector3 Right(int i) => Vector3.Cross(Vector3.up, forwards[Wrap(i)]);
+        /// <summary>Derecha horizontal mirando hacia adelante: arriba × adelante, normalizada (en pendiente el producto mide cos θ).</summary>
+        public Vector3 Right(int i) => Vector3.Cross(Vector3.up, forwards[Wrap(i)]).normalized;
         public float Curvature(int i) => curvature[Wrap(i)];
 
         public Vector3 PositionAt(float s)
@@ -118,13 +137,16 @@ namespace HotLaps.Track
         {
             Vector3 p = Flat(position);
             Vector3 a = Flat(points[i]);
-            Vector3 fwd = forwards[i];
+            Vector3 fwd = Flat(forwards[i]).normalized;
             float along = Vector3.Dot(p - a, fwd);
             lateral = Vector3.Dot(p - a, Vector3.Cross(Vector3.up, fwd));
             return WrapDistance(i * Step + along);
         }
 
         private static Vector3 Flat(Vector3 v) => new Vector3(v.x, 0f, v.z);
+
+        /// <summary>Altura de la línea central en s (m).</summary>
+        public float HeightAt(float s) => PositionAt(s).y;
 
         /// <summary>
         /// Menor distancia entre dos puntos de la línea central separados más de minArc metros por la pista.

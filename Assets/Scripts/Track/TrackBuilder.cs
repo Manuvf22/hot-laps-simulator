@@ -11,7 +11,7 @@ namespace HotLaps.Track
 
     /// <summary>
     /// Arma la geometría del circuito a partir de la línea central (R5): asfalto, pianos en las curvas,
-    /// trampas de tierra en horquilla y chicana, pasto alrededor, barreras exteriores y líneas de meta e intermedios.
+    /// trampas de tierra donde lo pide la definición, pasto alrededor, barreras y líneas de meta e intermedios.
     /// Cada superficie lleva su collider y su componente Surface. Lo usan el menú del editor y los tests.
     /// </summary>
     public static class TrackBuilder
@@ -29,14 +29,22 @@ namespace HotLaps.Track
         public const float AsphaltY = 0f, CurbY = 0f, DirtY = -0.02f, GrassY = -0.03f, LineY = 0.015f;
         public const float GrassVisualY = -0.10f; // m: el pasto se dibuja más abajo que su collider para no pelear con la tierra
 
-        /// <summary>Crea todo bajo root y devuelve las mallas generadas (el editor las guarda como assets).</summary>
+        public const float GrassStripMax = 40f;          // m a cada lado del centro (circuitos con altura)
+        public const float TerrainCell = 10f;            // m entre vértices del terreno base
+        public const float TerrainDrop = 0.5f;           // m que el terreno base queda por debajo de la pista
+
+        /// <summary>Circuito propio desde su trazado (lo usan los tests de siempre).</summary>
         public static List<Mesh> Build(Transform root, TrackLayout layout, TrackPath path, TrackMaterials m)
+            => Build(root, TrackCatalog.FromLayout(layout), path, m);
+
+        /// <summary>Crea todo bajo root y devuelve las mallas generadas (el editor las guarda como assets).</summary>
+        public static List<Mesh> Build(Transform root, TrackDefinition def, TrackPath path, TrackMaterials m)
         {
             var meshes = new List<Mesh>();
-            float half = TrackLayout.Width * 0.5f;
+            float half = def.Width * 0.5f;
             int n = path.Count;
 
-            // Asfalto: cinta cerrada de 10 m.
+            // Asfalto: cinta cerrada del ancho del circuito.
             meshes.Add(AddSurface(root, "Asphalt", Strip(path, i => true, -half, half, AsphaltY), m.Asphalt, SurfaceType.Asphalt));
 
             // Pianos: donde |κ| > 1/200, extendidos unos metros; franjas alternadas cada 2 m.
@@ -48,32 +56,177 @@ namespace HotLaps.Track
             meshes.Add(AddSurface(root, "CurbRedRight", Strip(path, red, half, half + CurbWidth, CurbY), m.CurbRed, SurfaceType.Curb));
             meshes.Add(AddSurface(root, "CurbWhiteRight", Strip(path, white, half, half + CurbWidth, CurbY), m.CurbWhite, SurfaceType.Curb));
 
-            // Trampas de tierra: horquilla (afuera = izquierda) y chicana (ambos lados).
-            bool[] hairpin = Dilate(path, i => SegmentAt(layout, i * path.Step).Name == "Horquilla", 15);
-            bool[] chicane = Dilate(path, i => SegmentAt(layout, i * path.Step).Name.StartsWith("Chicana"), 15);
+            // Trampas de tierra: las zonas de la definición, extendidas 15 m.
+            bool[] dirtLeft = Dilate(path, i => def.IsDirt(i * path.Step, true), 15);
+            bool[] dirtRight = Dilate(path, i => def.IsDirt(i * path.Step, false), 15);
             float d0 = half + CurbWidth, d1 = d0 + DirtWidth;
-            meshes.Add(AddSurface(root, "DirtLeft", Strip(path, i => (hairpin[i] || chicane[i]) && Fits(path, i, -d1), -d1, -d0, DirtY),
+            meshes.Add(AddSurface(root, "DirtLeft", Strip(path, i => dirtLeft[i] && Fits(path, i, -d1), -d1, -d0, DirtY),
                 m.Dirt, SurfaceType.Dirt));
-            meshes.Add(AddSurface(root, "DirtRight", Strip(path, i => chicane[i] && Fits(path, i, d1), d0, d1, DirtY),
+            meshes.Add(AddSurface(root, "DirtRight", Strip(path, i => dirtRight[i] && Fits(path, i, d1), d0, d1, DirtY),
                 m.Dirt, SurfaceType.Dirt));
 
-            // Pasto: un plano grande debajo de todo.
-            meshes.Add(AddGrass(root, path, m.Grass));
+            // Pasto: plano en y = 0 o, si el circuito tiene altura, franjas que la siguen más un terreno base.
+            float[] grassLeft = null, grassRight = null;
+            if (def.FollowsTerrain)
+            {
+                grassLeft = FreeWidth(path, -1f);
+                grassRight = FreeWidth(path, 1f);
+                meshes.AddRange(AddGrassStrips(root, path, grassLeft, grassRight, m.Grass));
+                meshes.Add(AddTerrain(root, path, m.Grass));
+            }
+            else meshes.Add(AddGrass(root, path, m.Grass));
 
-            // Barreras exteriores, salvo donde el desplazamiento se pliega o queda cerca de otro tramo.
+            // Barreras, salvo donde el desplazamiento se pliega, queda cerca de otro tramo o fuera del pasto.
+            if (def.BarrierLeft) meshes.Add(AddBarrier(root, "Barrier", path, -BarrierOffset, grassLeft, m.Barrier));
+            if (def.BarrierRight) meshes.Add(AddBarrier(root, def.BarrierLeft ? "BarrierRight" : "Barrier", path, BarrierOffset, grassRight, m.Barrier));
+
+            // Líneas de meta e intermedios (sin collider).
+            meshes.Add(AddLine(root, "FinishLine", path, def.FinishDistance, 1.0f, def.Width, m.Line));
+            meshes.Add(AddLine(root, "Split1Line", path, def.Split1Distance, 0.5f, def.Width, m.SplitLine));
+            meshes.Add(AddLine(root, "Split2Line", path, def.Split2Distance, 0.5f, def.Width, m.SplitLine));
+            return meshes;
+        }
+
+        private static Mesh AddBarrier(Transform root, string name, TrackPath path, float offset, float[] free, Material material)
+        {
+            int n = path.Count;
             bool[] wall = new bool[n];
             for (int i = 0; i < n; i++)
             {
-                Vector3 p = path.Point(i) + path.Right(i) * -BarrierOffset;
-                wall[i] = Fits(path, i, -BarrierOffset) && ClearOfTrack(path, p, BarrierClearance);
+                Vector3 p = path.Point(i) + path.Right(i) * offset;
+                wall[i] = Fits(path, i, offset) && ClearOfTrack(path, p, BarrierClearance)
+                          && (free == null || free[i] >= Mathf.Abs(offset));
             }
-            meshes.Add(AddWall(root, "Barrier", path, i => wall[i] && wall[path.Wrap(i + 1)], -BarrierOffset, m.Barrier));
+            return AddWall(root, name, path, i => wall[i] && wall[path.Wrap(i + 1)], offset, material);
+        }
 
-            // Líneas de meta e intermedios (sin collider).
-            meshes.Add(AddLine(root, "FinishLine", path, TrackLayout.FinishDistance, 1.0f, m.Line));
-            meshes.Add(AddLine(root, "Split1Line", path, TrackLayout.Split1Distance, 0.5f, m.SplitLine));
-            meshes.Add(AddLine(root, "Split2Line", path, TrackLayout.Split2Distance, 0.5f, m.SplitLine));
-            return meshes;
+        /// <summary>
+        /// Ancho libre de cada punto hacia un lado (signo −1 izquierda, +1 derecha): la mitad de la distancia en planta
+        /// al tramo de pista más cercano de ese lado (separado más de 60 m por la pista), con tope GrassStripMax.
+        /// Así las franjas de pasto de dos tramos vecinos a distinta altura no se pisan.
+        /// </summary>
+        public static float[] FreeWidth(TrackPath path, float side)
+        {
+            int n = path.Count;
+            var result = new float[n];
+            int skip = Mathf.CeilToInt(60f / path.Step);
+            for (int i = 0; i < n; i++)
+            {
+                Vector3 p = path.Point(i), r = path.Right(i) * side;
+                float best = 2f * GrassStripMax;
+                for (int j = 0; j < n; j += 2)
+                {
+                    int gap = Mathf.Abs(i - j);
+                    if (Mathf.Min(gap, n - gap) < skip) continue;
+                    Vector3 d = path.Point(j) - p;
+                    d.y = 0f;
+                    if (Vector3.Dot(d, r) <= 0f) continue;
+                    best = Mathf.Min(best, d.magnitude);
+                }
+                float w = Mathf.Min(GrassStripMax, best * 0.5f - 1f);
+                // Tampoco más allá de donde la franja se pliega sobre sí misma en una curva cerrada.
+                while (w > 0f && !Fits(path, i, side * w)) w -= 1f;
+                result[i] = Mathf.Max(0f, w);
+            }
+            return result;
+        }
+
+        private static List<Mesh> AddGrassStrips(Transform root, TrackPath path, float[] left, float[] right, Material material)
+        {
+            // Malla visual un poco más abajo y malla de colisión en GrassY, como el plano del circuito propio.
+            Mesh visual = VariableStrip(path, left, right, GrassVisualY);
+            visual.name = "Grass";
+            Mesh collision = VariableStrip(path, left, right, GrassY);
+            collision.name = "GrassCollider";
+            var go = new GameObject("Grass");
+            go.transform.SetParent(root, false);
+            go.AddComponent<MeshFilter>().sharedMesh = visual;
+            go.AddComponent<MeshRenderer>().sharedMaterial = material;
+            go.AddComponent<MeshCollider>().sharedMesh = collision;
+            go.AddComponent<Surface>().Type = SurfaceType.Grass;
+            return new List<Mesh> { visual, collision };
+        }
+
+        /// <summary>Cinta de −left[i] a +right[i]; UV en metros del mundo (x, z) para que el pasto no se estire.</summary>
+        private static Mesh VariableStrip(TrackPath path, float[] left, float[] right, float y)
+        {
+            var v = new List<Vector3>();
+            var uv = new List<Vector2>();
+            var t = new List<int>();
+            for (int i = 0; i < path.Count; i++)
+            {
+                int j = path.Wrap(i + 1);
+                int k = v.Count;
+                Vector3 up = Vector3.up * y;
+                v.Add(path.Point(i) - path.Right(i) * left[i] + up);
+                v.Add(path.Point(i) + path.Right(i) * right[i] + up);
+                v.Add(path.Point(j) - path.Right(j) * left[j] + up);
+                v.Add(path.Point(j) + path.Right(j) * right[j] + up);
+                for (int q = k; q < k + 4; q++) uv.Add(new Vector2(v[q].x / 10f, v[q].z / 10f));
+                t.Add(k); t.Add(k + 2); t.Add(k + 3);
+                t.Add(k); t.Add(k + 3); t.Add(k + 1);
+            }
+            return MakeMesh(v, uv, t);
+        }
+
+        /// <summary>
+        /// Terreno base: grilla cada 10 m que cubre el circuito con margen. La altura de cada vértice es un promedio
+        /// de la línea central pesado por 1/(d² + 25 m²) (interpolación por distancia inversa), menos 0,5 m para quedar
+        /// debajo de la pista y del pasto. Tiene collider de pasto por si el auto se va lejos.
+        /// </summary>
+        private static Mesh AddTerrain(Transform root, TrackPath path, Material material)
+        {
+            Vector3 min = Vector3.positiveInfinity, max = Vector3.negativeInfinity;
+            for (int i = 0; i < path.Count; i++)
+            {
+                min = Vector3.Min(min, path.Point(i));
+                max = Vector3.Max(max, path.Point(i));
+            }
+            min -= Vector3.one * GrassMargin;
+            max += Vector3.one * GrassMargin;
+            int nx = Mathf.CeilToInt((max.x - min.x) / TerrainCell) + 1;
+            int nz = Mathf.CeilToInt((max.z - min.z) / TerrainCell) + 1;
+            var samples = new List<Vector3>();
+            for (int i = 0; i < path.Count; i += 5) samples.Add(path.Point(i));
+
+            var v = new List<Vector3>(nx * nz);
+            var uv = new List<Vector2>(nx * nz);
+            for (int iz = 0; iz < nz; iz++)
+            {
+                for (int ix = 0; ix < nx; ix++)
+                {
+                    float x = min.x + ix * TerrainCell, z = min.z + iz * TerrainCell;
+                    double sw = 0, sh = 0;
+                    foreach (Vector3 s in samples)
+                    {
+                        float dx = s.x - x, dz = s.z - z;
+                        double w = 1.0 / (dx * dx + dz * dz + 25.0);
+                        sw += w;
+                        sh += w * s.y;
+                    }
+                    v.Add(new Vector3(x, (float)(sh / sw) - TerrainDrop, z));
+                    uv.Add(new Vector2(x / 10f, z / 10f));
+                }
+            }
+            var t = new List<int>();
+            for (int iz = 0; iz < nz - 1; iz++)
+            {
+                for (int ix = 0; ix < nx - 1; ix++)
+                {
+                    int a = iz * nx + ix, b = a + 1, c = a + nx, d = c + 1;
+                    t.Add(a); t.Add(c); t.Add(d);
+                    t.Add(a); t.Add(d); t.Add(b);
+                }
+            }
+            Mesh mesh = MakeMesh(v, uv, t);
+            mesh.name = "Terrain";
+            var go = new GameObject("Terrain");
+            go.transform.SetParent(root, false);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            go.AddComponent<MeshRenderer>().sharedMaterial = material;
+            go.AddComponent<MeshCollider>().sharedMesh = mesh;
+            go.AddComponent<Surface>().Type = SurfaceType.Grass;
+            return mesh;
         }
 
         public static TrackSegment SegmentAt(TrackLayout layout, float s)
@@ -226,11 +379,11 @@ namespace HotLaps.Track
             return mesh;
         }
 
-        private static Mesh AddLine(Transform root, string name, TrackPath path, float s, float length, Material material)
+        private static Mesh AddLine(Transform root, string name, TrackPath path, float s, float length, float width, Material material)
         {
-            float half = TrackLayout.Width * 0.5f;
+            float half = width * 0.5f;
             Vector3 c = path.PositionAt(s), f = path.ForwardAt(s);
-            Vector3 r = Vector3.Cross(Vector3.up, f);
+            Vector3 r = Vector3.Cross(Vector3.up, f).normalized;
             Vector3 up = Vector3.up * LineY;
             var v = new List<Vector3>
             {

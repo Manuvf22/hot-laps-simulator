@@ -24,7 +24,9 @@ namespace HotLaps.UI
             generateVisualContent += Draw;
         }
 
-        public void SetPath(TrackPath path)
+        public void SetPath(TrackPath path) => SetPath(path, TrackLayout.FinishDistance);
+
+        public void SetPath(TrackPath path, float finishDistance)
         {
             int n = Mathf.Max(2, Mathf.CeilToInt(path.Length / SampleStep));
             points = new Vector2[n];
@@ -37,8 +39,8 @@ namespace HotLaps.UI
                 min = Vector2.Min(min, points[i]);
                 max = Vector2.Max(max, points[i]);
             }
-            Vector3 f = path.PositionAt(TrackLayout.FinishDistance);
-            Vector3 d = path.ForwardAt(TrackLayout.FinishDistance);
+            Vector3 f = path.PositionAt(finishDistance);
+            Vector3 d = path.ForwardAt(finishDistance);
             finish = new Vector2(f.x, f.z);
             finishDir = new Vector2(d.x, d.z).normalized;
             MarkDirtyRepaint();
