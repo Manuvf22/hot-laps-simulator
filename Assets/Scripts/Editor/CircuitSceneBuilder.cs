@@ -78,6 +78,7 @@ namespace HotLaps.EditorTools
             if (own)
             {
                 meshes.Add(CircuitDecoration.FarGround(trackRoot, path, CircuitDecoration.GrassWorldMaterial()));
+                meshes.AddRange(CircuitSigns.Build(def, path, null, null));
                 SaveMeshes(meshes, meshFolder);
                 CircuitDecoration.TileGrass(trackRoot, grass);
                 CircuitDecoration.Place(path);
@@ -86,6 +87,9 @@ namespace HotLaps.EditorTools
             {
                 meshes.Add(CircuitDecoration.FarGround(trackRoot, path, LagunaEnvironment.FarMaterial(), LagunaEnvironment.LowestGround()));
                 meshes.AddRange(LagunaEnvironment.Build(def, path, grass));
+                BrandingSwitch branding = Object.FindFirstObjectByType<BrandingSwitch>();
+                meshes.AddRange(CircuitSigns.Build(def, path, branding.transform, branding.Real));
+                branding.Apply();
                 SaveMeshes(meshes, meshFolder);
                 // Bruma lejana: la grilla de relieve termina a ~1,3 km y así el borde no se nota.
                 RenderSettings.fog = true;

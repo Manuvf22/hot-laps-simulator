@@ -238,8 +238,7 @@ namespace HotLaps.EditorTools
             float outside = -(TrackBuilder.BarrierOffset + 3f);                                      // izquierda = afuera
             float inside = half + TrackBuilder.CurbWidth + TrackBuilder.DirtWidth + 6f;              // derecha = adentro
 
-            // Pórtico de largada sobre la meta, de borde a borde de los pianos.
-            PlaceAt(root, "overhead", path, finish, 0f, true, Axis.Width, TrackLayout.Width + 2f * TrackBuilder.CurbWidth + 4f, 0f);
+            // El pórtico de largada lo arma CircuitSigns desde la definición del circuito.
             // Gradas del lado de afuera de la recta principal, mirando a la pista.
             for (int k = -1; k <= 1; k++)
                 PlaceAt(root, k == 0 ? "grandStandCovered" : "grandStand", path, finish + k * 24f, outside, false, Axis.Width, 22f, 4f, 9f);

@@ -49,13 +49,20 @@ namespace HotLaps.EditorTools
         public static void Board(MeshKit brands, MeshKit frames, Vector3 bottomCenter, Vector3 facing, float w, float h,
             int tile, float elevation, bool back = true)
         {
+            TileUV(tile, out Vector2 a, out Vector2 b);
+            Panel(brands, frames, bottomCenter, facing, w, h, a, b, elevation, back);
+        }
+
+        /// <summary>Lo mismo que Board con un rectángulo UV cualquiera (lo usan los carteles de pista).</summary>
+        public static void Panel(MeshKit brands, MeshKit frames, Vector3 bottomCenter, Vector3 facing, float w, float h,
+            Vector2 a, Vector2 b, float elevation, bool back = true)
+        {
             facing.y = 0f;
             facing.Normalize();
             // Quien mira el cartel mira hacia −facing: su derecha es up × (−facing).
             Vector3 right = Vector3.Cross(Vector3.up, -facing).normalized;
             Vector3 bl = bottomCenter + Vector3.up * elevation - right * w * 0.5f;
             Vector3 up = Vector3.up * h, across = right * w;
-            TileUV(tile, out Vector2 a, out Vector2 b);
             brands.Quad(bl, bl + up, bl + up + across, bl + across,
                 new Vector2(a.x, a.y), new Vector2(a.x, b.y), new Vector2(b.x, b.y), new Vector2(b.x, a.y));
             if (!back) return;
