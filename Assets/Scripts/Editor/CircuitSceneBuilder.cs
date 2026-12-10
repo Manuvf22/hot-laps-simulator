@@ -66,20 +66,22 @@ namespace HotLaps.EditorTools
                 Asphalt = CircuitDecoration.AsphaltMaterial(def.Width),
                 CurbRed = TestSceneBuilder.GetMaterial("CurbRed", new Color(0.8f, 0.05f, 0.05f)),
                 CurbWhite = TestSceneBuilder.GetMaterial("CurbWhite", new Color(0.95f, 0.95f, 0.95f)),
-                Dirt = TestSceneBuilder.GetMaterial("Dirt", new Color(0.55f, 0.42f, 0.28f)),
+                Dirt = CircuitDecoration.DirtMaterial(),
                 Grass = grass,
-                Barrier = TestSceneBuilder.GetMaterial("Barrier", new Color(0.85f, 0.85f, 0.2f)),
+                Barrier = CircuitDecoration.BarrierMaterial(),
                 Line = TestSceneBuilder.GetMaterial("Line", Color.white),
                 SplitLine = TestSceneBuilder.GetMaterial("SplitLine", new Color(1f, 0.8f, 0.1f)),
             };
             var trackRoot = new GameObject("Track").transform;
             List<Mesh> meshes = TrackBuilder.Build(trackRoot, def, path, materials);
+            meshes.Add(CircuitDecoration.FarGround(trackRoot, path, CircuitDecoration.GrassWorldMaterial()));
             SaveMeshes(meshes, meshFolder);
             if (own)
             {
                 CircuitDecoration.TileGrass(trackRoot, grass);
                 CircuitDecoration.Place(path);
             }
+            else CircuitDecoration.PlaceTrees(path);
 
             (Vector3 spawn, Quaternion rotation) = TrackSession.StartPose(path, def.FinishDistance, 60f);
             CarController car = TestSceneBuilder.CreateCar(spawn, rotation);

@@ -370,11 +370,18 @@ namespace HotLaps.Track
                 Vector3 a = path.Point(i) + path.Right(i) * offset;
                 Vector3 b = path.Point(j) + path.Right(j) * offset;
                 Vector3 h = Vector3.up * BarrierHeight;
-                int k = v.Count;
-                v.Add(a); v.Add(b); v.Add(a + h); v.Add(b + h);
-                uv.Add(new Vector2(0, 0)); uv.Add(new Vector2(1, 0)); uv.Add(new Vector2(0, 1)); uv.Add(new Vector2(1, 1));
-                t.Add(k); t.Add(k + 2); t.Add(k + 3); t.Add(k); t.Add(k + 3); t.Add(k + 1);
-                t.Add(k); t.Add(k + 3); t.Add(k + 2); t.Add(k); t.Add(k + 1); t.Add(k + 3);
+                // u = distancia recorrida / 4 m: la textura de franjas se repite cada 4 m.
+                float u0 = i * path.Step / 4f, u1 = u0 + path.Step / 4f;
+                // Cada cara con sus propios vértices: si las dos caras los compartieran, las normales se anularían
+                // y el muro se vería negro.
+                for (int side = 0; side < 2; side++)
+                {
+                    int k = v.Count;
+                    v.Add(a); v.Add(b); v.Add(a + h); v.Add(b + h);
+                    uv.Add(new Vector2(u0, 0)); uv.Add(new Vector2(u1, 0)); uv.Add(new Vector2(u0, 1)); uv.Add(new Vector2(u1, 1));
+                    if (side == 0) { t.Add(k); t.Add(k + 2); t.Add(k + 3); t.Add(k); t.Add(k + 3); t.Add(k + 1); }
+                    else { t.Add(k); t.Add(k + 3); t.Add(k + 2); t.Add(k); t.Add(k + 1); t.Add(k + 3); }
+                }
             }
             Mesh mesh = MakeMesh(v, uv, t);
             mesh.name = name;

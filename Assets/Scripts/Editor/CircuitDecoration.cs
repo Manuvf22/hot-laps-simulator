@@ -60,6 +60,115 @@ namespace HotLaps.EditorTools
             return m;
         }
 
+        /// <summary>Barrera con franjas rojas y blancas de 2 m (la malla tiene u = distancia / 4 m).</summary>
+        public static Material BarrierMaterial()
+        {
+            string texPath = Textures + "/BarrierStripes.asset";
+            var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(texPath);
+            if (tex == null)
+            {
+                tex = new Texture2D(2, 1, TextureFormat.RGBA32, false) { name = "BarrierStripes" };
+                tex.SetPixels(new[] { new Color(0.78f, 0.06f, 0.05f), new Color(0.93f, 0.93f, 0.92f) });
+                tex.Apply();
+                AssetDatabase.CreateAsset(tex, texPath);
+            }
+            tex.filterMode = FilterMode.Point;
+            tex.wrapMode = TextureWrapMode.Repeat;
+            EditorUtility.SetDirty(tex);
+            Material m = TestSceneBuilder.GetMaterial("Barrier", Color.white);
+            m.SetTexture("_BaseMap", tex);
+            m.SetTextureScale("_BaseMap", Vector2.one);
+            m.SetFloat("_Smoothness", 0.35f);
+            EditorUtility.SetDirty(m);
+            return m;
+        }
+
+        /// <summary>
+        /// Tierra con grava: textura generada de 256 px = 4 m, que se repite sin costura. La malla de tierra tiene
+        /// u de 0 a 1 en sus 14 m de ancho y v = distancia / 4 m, así que a lo ancho se repite 14 / 4 veces.
+        /// </summary>
+        public static Material DirtMaterial()
+        {
+            string texPath = Textures + "/DirtGravel.asset";
+            var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(texPath);
+            if (tex == null)
+            {
+                const int size = 256;
+                tex = new Texture2D(size, size, TextureFormat.RGBA32, true) { name = "DirtGravel" };
+                var rng = new System.Random(5);
+                var px = new Color[size * size];
+                for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    float u = (float)x / size, v = (float)y / size;
+                    // Ruido de dos escalas que empalma en los bordes: mezcla de la muestra con sus copias corridas
+                    // un período, pesadas por la distancia al borde.
+                    float n = 0.65f * Tileable(u, v, 6f) + 0.35f * Tileable(u, v, 24f);
+                    float speck = (float)rng.NextDouble();
+                    float shade = 0.80f + 0.35f * n + (speck > 0.97f ? 0.25f : speck < 0.03f ? -0.25f : 0f);
+                    px[y * size + x] = new Color(0.56f * shade, 0.46f * shade, 0.34f * shade);
+                }
+                tex.SetPixels(px);
+                tex.Apply();
+                AssetDatabase.CreateAsset(tex, texPath);
+            }
+            tex.wrapMode = TextureWrapMode.Repeat;
+            tex.filterMode = FilterMode.Trilinear;
+            EditorUtility.SetDirty(tex);
+            Material m = TestSceneBuilder.GetMaterial("Dirt", Color.white);
+            m.SetTexture("_BaseMap", tex);
+            m.SetTextureScale("_BaseMap", new Vector2(TrackBuilder.DirtWidth / 4f, 1f));
+            m.SetFloat("_Smoothness", 0.05f);
+            EditorUtility.SetDirty(m);
+            return m;
+        }
+
+        private static float Tileable(float u, float v, float freq)
+        {
+            float N(float a, float b) => Mathf.PerlinNoise(a * freq + 13.7f, b * freq + 71.3f);
+            return N(u, v) * (1 - u) * (1 - v) + N(u - 1, v) * u * (1 - v)
+                 + N(u, v - 1) * (1 - u) * v + N(u - 1, v - 1) * u * v;
+        }
+
+        /// <summary>
+        /// Suelo lejano solo visual (sin collider): 6 km de lado, 0,4 m debajo del punto más bajo de la pista,
+        /// para que el pasto no termine en un borde contra el cielo. UV en decenas de metros, como el terreno base.
+        /// </summary>
+        public static Mesh FarGround(Transform trackRoot, TrackPath path, Material grassWorld)
+        {
+            const float half = 3000f;
+            float y = float.MaxValue;
+            Vector3 c = Vector3.zero;
+            for (int i = 0; i < path.Count; i++)
+            {
+                y = Mathf.Min(y, path.Point(i).y);
+                c += path.Point(i);
+            }
+            c /= path.Count;
+            y -= 0.4f;
+            var mesh = new Mesh { name = "FarGround" };
+            var v = new Vector3[4];
+            var uv = new Vector2[4];
+            for (int k = 0; k < 4; k++)
+            {
+                float x = c.x + (k % 2 == 0 ? -half : half), z = c.z + (k < 2 ? -half : half);
+                v[k] = new Vector3(x, y, z);
+                uv[k] = new Vector2(x / 10f, z / 10f);
+            }
+            mesh.vertices = v;
+            mesh.uv = uv;
+            mesh.triangles = new[] { 0, 2, 1, 1, 2, 3 };
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            var go = new GameObject("FarGround");
+            go.transform.SetParent(trackRoot, false);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var r = go.AddComponent<MeshRenderer>();
+            r.sharedMaterial = grassWorld;
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            return mesh;
+        }
+
         public static Material GrassMaterial()
         {
             Material m = TestSceneBuilder.GetMaterial("TrackGrass", new Color(0.85f, 0.95f, 0.8f));
@@ -164,6 +273,38 @@ namespace HotLaps.EditorTools
             }
         }
 
+        /// <summary>
+        /// Árboles para circuitos medidos (con altura): a más de 45 m de la pista, apoyados en el terreno.
+        /// La altura del piso sale de un rayo hacia abajo contra los colliders del pasto y el terreno base;
+        /// fuera del terreno, el suelo lejano (0,4 m debajo del punto más bajo de la pista).
+        /// </summary>
+        public static void PlaceTrees(TrackPath path, int count = 320)
+        {
+            var root = new GameObject("Decoration").transform;
+            var rng = new System.Random(9);
+            UnityEngine.Physics.SyncTransforms();
+            float farY = float.MaxValue;
+            for (int i = 0; i < path.Count; i++) farY = Mathf.Min(farY, path.Point(i).y);
+            farY -= 0.4f;
+            Bounds area = PathBounds(path);
+            area.Expand(new Vector3(400f, 0f, 400f));
+            int placed = 0;
+            for (int tries = 0; tries < 6000 && placed < count; tries++)
+            {
+                var p = new Vector3(Mathf.Lerp(area.min.x, area.max.x, (float)rng.NextDouble()), 0f,
+                    Mathf.Lerp(area.min.z, area.max.z, (float)rng.NextDouble()));
+                if (MinDistance(path, p) < 45f) continue;
+                float ground = UnityEngine.Physics.Raycast(new Vector3(p.x, 2000f, p.z), Vector3.down, out RaycastHit hit, 4000f)
+                    ? hit.point.y - 0.05f : farY;
+                p.y = ground;
+                string model = rng.NextDouble() < 0.55 ? "treeLarge" : "treeSmall";
+                float height = 7f + 6f * (float)rng.NextDouble();
+                Spawn(root, model, p, Quaternion.Euler(0f, (float)rng.NextDouble() * 360f, 0f), Axis.Height, height,
+                    groundY: ground);
+                placed++;
+            }
+        }
+
         private enum Axis { Width, Height }
 
         /// <summary>
@@ -192,7 +333,7 @@ namespace HotLaps.EditorTools
         /// y el objeto crece hacia afuera.
         /// </summary>
         private static void Spawn(Transform root, string model, Vector3 position, Quaternion rotation, Axis axis, float size,
-            float maxHeight = 14f, Vector3 outward = default)
+            float maxHeight = 14f, Vector3 outward = default, float groundY = TrackBuilder.GrassVisualY)
         {
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>($"{Kenney}/{model}.fbx");
             if (prefab == null) return;
@@ -208,7 +349,7 @@ namespace HotLaps.EditorTools
             float halfDepth = Mathf.Abs(b.extents.x * outward.x) + Mathf.Abs(b.extents.z * outward.z);
             Vector3 target = position + outward * halfDepth;
             Vector3 shift = target - b.center;
-            shift.y = TrackBuilder.GrassVisualY - b.min.y;   // apoyado en el piso
+            shift.y = groundY - b.min.y;   // apoyado en el piso
             go.transform.position += shift;
             foreach (Collider c in go.GetComponentsInChildren<Collider>()) Object.DestroyImmediate(c);
             go.isStatic = true;
