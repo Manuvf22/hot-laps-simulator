@@ -107,6 +107,13 @@ namespace HotLaps.UI
             return row;
         }
 
+        /// <summary>Sombra suave abajo del texto: se lee sobre el cielo o el asfalto sin poner un panel atrás.</summary>
+        public static T Shadow<T>(T e, float blur = 6f) where T : VisualElement
+        {
+            e.style.textShadow = new TextShadow { offset = new Vector2(0f, 2f), blurRadius = blur, color = new Color(0f, 0f, 0f, 0.8f) };
+            return e;
+        }
+
         /// <summary>Tarjeta: esquinas redondeadas, borde fino translúcido; recorta a los hijos para que sigan la curva.</summary>
         public static void Card(VisualElement e, float radius = CardRadius)
         {

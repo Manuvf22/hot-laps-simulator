@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using HotLaps.Physics;
 using HotLaps.Vehicle;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -29,6 +30,11 @@ namespace HotLaps.Track
 
         private readonly List<Vector3> cameras = new List<Vector3>();
         private Transform copy;
+        private readonly Transform[] wheels = new Transform[4];   // FL, FR, RL, RR
+        private Vector3 lastPosition;
+        private Quaternion lastRotation;
+        private bool hasLast;
+        private float spin, steer;   // grados
         private GhostLap lap;
         private float time;
         private float previousTimeScale = 1f;
@@ -107,6 +113,10 @@ namespace HotLaps.Track
             foreach (Renderer r in Car.GetComponentsInChildren<Renderer>())
                 if (r.enabled) { r.enabled = false; hidden.Add(r); }
             copy = GhostCar.CopyMeshes(Car, null, "ReplayCar");
+            string[] names = { "Wheel_FL", "Wheel_FR", "Wheel_RL", "Wheel_RR" };
+            for (int i = 0; i < 4; i++) wheels[i] = copy.Find(names[i]);
+            hasLast = false;
+            spin = steer = 0f;
 
             hiddenUi.Clear();
             foreach (UIDocument doc in FindObjectsByType<UIDocument>(FindObjectsSortMode.None))
@@ -153,6 +163,33 @@ namespace HotLaps.Track
             if (Car != null && Car.Input != null) Car.Input.Consume();
         }
 
+        /// <summary>
+        /// La vuelta grabada guarda solo la pose del auto, así que las ruedas se animan con lo que avanza:
+        /// giro Δθ = Δs / R (Δs = avance en la dirección del auto, R = radio de la rueda) y dirección por la
+        /// geometría de Ackermann, δ = atan(L·κ), con κ = Δψ / Δs (cambio de rumbo por metro) y L la distancia entre ejes.
+        /// </summary>
+        private void AnimateWheels(Vector3 p, Quaternion r, float dt)
+        {
+            Vector3 forward = r * Vector3.forward;
+            if (hasLast && (p - lastPosition).sqrMagnitude < 400f)   // más de 20 m: volvió a empezar la vuelta
+            {
+                float ds = Vector3.Dot(p - lastPosition, forward);
+                spin = Mathf.Repeat(spin + ds / CarSpecs.WheelRadius * Mathf.Rad2Deg, 360f);
+                if (Mathf.Abs(ds) > 0.02f)
+                {
+                    float dPsi = Vector3.SignedAngle(lastRotation * Vector3.forward, forward, r * Vector3.up) * Mathf.Deg2Rad;
+                    float target = Mathf.Clamp(Mathf.Atan(CarSpecs.Wheelbase * dPsi / ds) * Mathf.Rad2Deg, -35f, 35f);
+                    steer = HotLaps.UI.HudStyle.Smooth(steer, target, 0.1f, dt);
+                }
+            }
+            lastPosition = p;
+            lastRotation = r;
+            hasLast = true;
+            for (int i = 0; i < 4; i++)
+                if (wheels[i] != null)
+                    wheels[i].localRotation = Quaternion.Euler(spin, i < 2 ? steer : 0f, 0f);
+        }
+
         /// <summary>Una cámara cada 150 m, alternando el lado, a 24 m del centro y 6 m de alto.</summary>
         private void PlaceCameras()
         {
@@ -178,6 +215,7 @@ namespace HotLaps.Track
             if (time > lap.Duration) time = 0f;
             if (!lap.Sample(time, out Vector3 p, out Quaternion r)) return;
             copy.SetPositionAndRotation(p, r);
+            AnimateWheels(p, r, Time.unscaledDeltaTime);
             int seconds = (int)time;
             clock.text = $"{seconds / 60}:{seconds % 60:00}.{(int)((time - seconds) * 10f)}";
 

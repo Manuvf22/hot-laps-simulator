@@ -99,11 +99,17 @@ namespace HotLaps.Track
             ghost.gameObject.SetActive(false);
         }
 
-        /// <summary>Copia las mallas del auto en un objeto nuevo; con material null deja los originales.</summary>
+        /// <summary>
+        /// Copia las mallas del auto en un objeto nuevo; con material null deja los originales. Las mallas de cada rueda
+        /// cuelgan de un pivote (Wheel_FL, Wheel_FR, Wheel_RL, Wheel_RR) en el centro de la rueda, con los ejes del auto
+        /// y sin el giro de dirección que tenía al copiarse, para que la repetición las pueda hacer girar.
+        /// </summary>
         public static Transform CopyMeshes(CarController car, Material material, string name)
         {
             Transform copy = new GameObject(name).transform;
             Transform root = car.transform;
+            var pivots = new System.Collections.Generic.Dictionary<Transform, Transform>();
+            Quaternion unsteer = Quaternion.Euler(0f, -car.SteerAngle * Mathf.Rad2Deg, 0f);
             foreach (MeshRenderer r in car.GetComponentsInChildren<MeshRenderer>())
             {
                 var filter = r.GetComponent<MeshFilter>();
@@ -123,8 +129,31 @@ namespace HotLaps.Track
                     renderer.sharedMaterials = mats;
                     renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 }
+
+                Transform wheel = WheelOf(r.transform, root);
+                if (wheel == null) continue;
+                if (!pivots.TryGetValue(wheel, out Transform pivot))
+                {
+                    pivot = new GameObject(wheel.name).transform;
+                    pivot.SetParent(copy, false);
+                    pivot.localPosition = root.InverseTransformPoint(wheel.position);
+                    pivots.Add(wheel, pivot);
+                }
+                part.transform.SetParent(pivot, true);
+                if (wheel.name.EndsWith("FL") || wheel.name.EndsWith("FR"))
+                {
+                    part.transform.localPosition = unsteer * part.transform.localPosition;
+                    part.transform.localRotation = unsteer * part.transform.localRotation;
+                }
             }
             return copy;
+        }
+
+        private static Transform WheelOf(Transform t, Transform root)
+        {
+            for (; t != null && t != root; t = t.parent)
+                if (t.name == "Wheel_FL" || t.name == "Wheel_FR" || t.name == "Wheel_RL" || t.name == "Wheel_RR") return t;
+            return null;
         }
 
         private static bool IsGauge(Transform t)
