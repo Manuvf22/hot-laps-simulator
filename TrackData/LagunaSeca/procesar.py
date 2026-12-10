@@ -132,6 +132,8 @@ def main():
         h.append(h0 + (h1 - h0) * u / HEIGHT_EVERY)
     h = geo.smooth_closed(h, 5)
     base = min(h)
+    # Altura real (m sobre el nivel del mar) del y = 0 de Unity: la usa la decoración para el relieve de alrededor.
+    open(os.path.join(HERE, "base_altura.txt"), "w").write(f"{base:.3f}\n")
     y = [v - base for v in h]
     y = y[first:] + y[:first]
 
