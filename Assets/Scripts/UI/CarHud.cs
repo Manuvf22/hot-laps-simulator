@@ -69,6 +69,7 @@ namespace HotLaps.UI
         private readonly BalanceDetector balance = new BalanceDetector();
         private Vector3 lastVelocity;
         private bool hasLastVelocity;
+        private const float RightClusterWidth = 200 + 10 + 270;   // G + separación + cubiertas
         private float gLateral, gLongitudinal;   // en g, filtrados
         // Valores mostrados, suavizados para que las barras se muevan sin saltos.
         private float shownRpm, shownThrottle, shownBrake, shownSteer, shownGx, shownGy;
@@ -508,10 +509,12 @@ namespace HotLaps.UI
         {
             VisualElement dash = HudStyle.Row(Justify.FlexStart, Align.Stretch);
             dash.style.position = Position.Absolute;
-            dash.style.bottom = 16;
-            dash.style.left = Length.Percent(50);
-            dash.style.translate = new Translate(Length.Percent(-50), 0);
-            dash.style.width = 900;   // deja lugar al bloque de G y cubiertas de la derecha
+            dash.style.bottom = 24;
+            // Entre el borde izquierdo y el bloque de G y cubiertas (24 + 200 + 10 + 270 = 504 desde la derecha,
+            // más 16 de aire): se achica en pantallas angostas en vez de pisarlo.
+            dash.style.left = 24;
+            dash.style.right = RightClusterWidth + 24 + 16;
+            dash.style.maxWidth = 900;
             dash.style.height = 88;
             dash.style.backgroundColor = HudStyle.Panel;
             HudStyle.Card(dash, 20);
@@ -611,6 +614,7 @@ namespace HotLaps.UI
             // Pedales en barras verticales (freno rojo, acelerador verde)
             VisualElement pedals = HudStyle.Row(Justify.Center, Align.Center);
             pedals.style.width = 84;
+            pedals.style.flexShrink = 0;
             dash.Add(pedals);
             pedals.Add(Pedal("F", Red, out brakeFill));
             pedals.Add(Pedal("A", Green, out throttleFill));
@@ -620,6 +624,7 @@ namespace HotLaps.UI
         {
             var c = new VisualElement { pickingMode = PickingMode.Ignore };
             c.style.width = width;
+            c.style.flexShrink = 0;   // si falta lugar, se achica solo la parte del medio (luces y barras)
             c.style.alignItems = Align.Center;
             c.style.justifyContent = Justify.Center;
             return c;
