@@ -18,6 +18,8 @@
 - [x] Fase 9c: Vuelta fantasma, sonido de motor y pausa (pedido de Manu)
 - [x] Fase 9d: Opciones, huellas y humo, motor con grabaciones (pedido de Manu)
 - [x] Fase 9e: Clima, temperatura de neumáticos, repetición, historial y decoración (pedido de Manu)
+- [ ] Fase 9f: Elegir auto y circuito, trazada recomendada (pedido de Manu)
+- [ ] Fase 9g: Ayudas, fantasma en pista y análisis de la vuelta (propuesta, después de la 9f)
 
 ---
 
@@ -197,6 +199,30 @@ Leer: R2, R3 (neumáticos), R5.
 - **Decoración:** asfalto y pasto con texturas de Poly Haven, cielo HDRI, gradas, boxes, carpas, pórtico de largada, carteles y árboles del Racing Kit de Kenney (todo CC0, en `Assets/Art`). Sin colliders y lejos de la pista: no cambian la física.
 
 **Listo cuando:** el clima cambia agarre y aspecto, las cubiertas se calientan y lo muestran, la repetición anda desde la pausa, el historial se guarda y se ve en el menú, el circuito tiene decoración, y los tests pasan.
+
+---
+
+## FASE 9f: Elegir auto y circuito, trazada recomendada
+Leer: R5, R6.
+
+- **Flujo de inicio:** Jugar → pantalla de auto (por ahora solo el MX-5 NA 1.6, con su foto y datos de `CarSpecs`: potencia, peso, relación peso/potencia) → pantalla de circuito. Cada circuito es una tarjeta con foto de portada, el dibujo del trazado (el mismo de `TrackMap`), largo, cantidad de curvas y mejor tiempo del historial. El circuito deja de elegirse en boxes; el setup sigue ahí. Las portadas son capturas propias del juego.
+- **Trazada recomendada** (clase pura `RacingLine`): perfil de velocidad sobre la línea central con el mismo cálculo de los carteles de frenada: v_máx(s) = √(μ·g/|κ(s)|), pasada hacia adelante con la aceleración del auto y hacia atrás con frenada a = μ·g. Cada tramo se clasifica: acelerar (verde), mantener o soltar (amarillo) y frenar (rojo, más oscuro cuanto mayor la caída de velocidad pedida). Se dibuja como una cinta sobre el asfalto, sin collider; no cambia la física. Opción en el menú: apagada / solo frenadas / completa (por defecto completa para quien juega por primera vez).
+- **Tests:** el perfil nunca supera v_máx, la distancia de frenada antes de cada curva cumple v² = v₀² − 2·a·d, y el tramo rojo empieza antes del cartel de 50 m.
+
+**Listo cuando:** se entra al circuito eligiendo auto y circuito desde el menú, los dos circuitos muestran su tarjeta, la trazada se ve con sus colores en las dos pistas y se puede apagar, 60 fps se mantienen, y los tests pasan.
+
+---
+
+## FASE 9g: Ayudas, fantasma en pista y análisis de la vuelta
+Leer: R2, R3, R7.
+
+- **ABS y control de tracción** (parámetros del setup, apagados por defecto): limitan la presión de freno o el par cuando |λ| supera el pico de la curva de neumático (λ = (ωR − Vx)/|Vx|). Se explican con la misma fórmula del deslizamiento.
+- **Fantasma en pista:** la mejor vuelta visible mientras se maneja, con barra de delta.
+- **Repetición:** cámaras a bordo y helicóptero además de las de TV, y gráfico de velocidad de la vuelta.
+- **Resumen de vuelta:** al cerrar una vuelta, dónde se ganó o perdió tiempo sector por sector contra la mejor.
+- **Trazada que se apaga sola:** tras 3 vueltas por debajo de un tiempo objetivo del circuito pasa a "solo frenadas".
+
+**Listo cuando:** cada punto anda en los dos circuitos y los tests pasan.
 
 ---
 
