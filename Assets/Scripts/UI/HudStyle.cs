@@ -10,9 +10,11 @@ namespace HotLaps.UI
     /// </summary>
     public static class HudStyle
     {
-        public static readonly Color Panel = new Color(0.055f, 0.055f, 0.07f, 0.86f);
-        public static readonly Color PanelDark = new Color(0.02f, 0.02f, 0.03f, 0.92f);
-        public static readonly Color Strip = new Color(0.12f, 0.12f, 0.15f, 0.95f);
+        public static readonly Color Panel = new Color(0.06f, 0.065f, 0.08f, 0.78f);
+        public static readonly Color PanelDark = new Color(0.03f, 0.035f, 0.045f, 0.88f);
+        public static readonly Color Strip = new Color(0.13f, 0.135f, 0.16f, 0.90f);
+        public static readonly Color Edge = new Color(1f, 1f, 1f, 0.07f);           // borde fino de las tarjetas
+        public const float CardRadius = 14f;
         public static readonly Color Track = new Color(1f, 1f, 1f, 0.10f);
         public static readonly Color Text = new Color(0.96f, 0.96f, 0.97f);
         public static readonly Color Dim = new Color(0.60f, 0.61f, 0.66f);
@@ -91,10 +93,12 @@ namespace HotLaps.UI
         {
             VisualElement row = Row();
             row.style.backgroundColor = Strip;
-            row.style.height = 30;
+            row.style.height = 32;
+            row.style.paddingLeft = 12;
             var mark = new VisualElement { pickingMode = PickingMode.Ignore };
-            mark.style.width = 6;
-            mark.style.height = Length.Percent(100);
+            mark.style.width = 4;
+            mark.style.height = 14;
+            Radius(mark, 2);
             mark.style.backgroundColor = accent ?? Accent;
             mark.style.marginRight = 10;
             row.Add(mark);
@@ -102,6 +106,18 @@ namespace HotLaps.UI
             row.Add(titleLabel);
             return row;
         }
+
+        /// <summary>Tarjeta: esquinas redondeadas, borde fino translúcido; recorta a los hijos para que sigan la curva.</summary>
+        public static void Card(VisualElement e, float radius = CardRadius)
+        {
+            Radius(e, radius);
+            Border(e, 1, Edge);
+            e.style.overflow = Overflow.Hidden;
+        }
+
+        /// <summary>Suavizado exponencial independiente de los cuadros: alcanza el 63 % del objetivo en tau segundos.</summary>
+        public static float Smooth(float current, float target, float tau, float dt) =>
+            current + (target - current) * (1f - Mathf.Exp(-dt / tau));
 
         public static VisualElement Fill(Color color)
         {
@@ -135,7 +151,7 @@ namespace HotLaps.UI
             b.style.height = 44;
             b.style.paddingLeft = b.style.paddingRight = 18;
             b.style.marginLeft = 8;
-            Radius(b, 0);
+            Radius(b, 10);
             Border(b, 0, Color.clear);
             b.style.borderBottomWidth = 3;
             b.style.borderBottomColor = Strip;
@@ -154,7 +170,7 @@ namespace HotLaps.UI
                 Border(input, 0, Color.clear);
                 input.style.borderBottomWidth = 3;
                 input.style.borderBottomColor = underline;
-                Radius(input, 0);
+                Radius(input, 8);
                 input.style.height = 36;
                 input.style.paddingTop = input.style.paddingBottom = 0;
                 input.style.paddingLeft = 10;
@@ -175,7 +191,7 @@ namespace HotLaps.UI
             {
                 tracker.style.backgroundColor = Track;
                 Border(tracker, 0, Color.clear);
-                Radius(tracker, 0);
+                Radius(tracker, 3);
                 tracker.style.height = 6;
                 tracker.style.marginTop = -3;
             }
@@ -184,9 +200,9 @@ namespace HotLaps.UI
             {
                 dragger.style.backgroundColor = Accent;
                 Border(dragger, 2, Text);
-                Radius(dragger, 0);
-                dragger.style.width = 14;
-                dragger.style.height = 24;
+                Radius(dragger, 11);
+                dragger.style.width = 22;
+                dragger.style.height = 22;
                 dragger.style.marginTop = -12;
             }
         }

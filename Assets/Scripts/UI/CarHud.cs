@@ -70,6 +70,10 @@ namespace HotLaps.UI
         private Vector3 lastVelocity;
         private bool hasLastVelocity;
         private float gLateral, gLongitudinal;   // en g, filtrados
+        // Valores mostrados, suavizados para que las barras se muevan sin saltos.
+        private float shownRpm, shownThrottle, shownBrake, shownSteer, shownGx, shownGy;
+        private const float BarTau = 0.05f;      // s
+        private const float DotTau = 0.08f;      // s
         private bool visible = true;
 
         private void OnEnable()
@@ -126,7 +130,9 @@ namespace HotLaps.UI
             modeLabel.text = Car.Powertrain.Automatic ? "AUTO" : "MANUAL";
             float rpm = Car.Powertrain.EngineRpm;
             rpmLabel.text = (Mathf.RoundToInt(rpm / 10f) * 10).ToString();
-            float rpmFraction = Mathf.Clamp01(rpm / CarSpecs.RedlineRpm);
+            float dt = Time.unscaledDeltaTime;
+            shownRpm = HudStyle.Smooth(shownRpm, rpm, BarTau, dt);
+            float rpmFraction = Mathf.Clamp01(shownRpm / CarSpecs.RedlineRpm);
             rpmFill.style.width = Length.Percent(rpmFraction * 100f);
             bool atLimiter = rpm >= CarSpecs.RedlineRpm - 50f;
             bool blink = Mathf.Repeat(Time.unscaledTime, 0.2f) < 0.1f;
@@ -144,9 +150,12 @@ namespace HotLaps.UI
 
             // Pedales y dirección que recibe el auto
             CarControls c = Car.LastControls;
-            throttleFill.style.height = Length.Percent(Mathf.Clamp01(c.Throttle) * 100f);
-            brakeFill.style.height = Length.Percent(Mathf.Clamp01(c.Brake) * 100f);
-            float steer = Mathf.Clamp(c.Steer, -1f, 1f);
+            shownThrottle = HudStyle.Smooth(shownThrottle, Mathf.Clamp01(c.Throttle), BarTau, dt);
+            shownBrake = HudStyle.Smooth(shownBrake, Mathf.Clamp01(c.Brake), BarTau, dt);
+            shownSteer = HudStyle.Smooth(shownSteer, Mathf.Clamp(c.Steer, -1f, 1f), BarTau, dt);
+            throttleFill.style.height = Length.Percent(shownThrottle * 100f);
+            brakeFill.style.height = Length.Percent(shownBrake * 100f);
+            float steer = shownSteer;
             steerFill.style.left = Length.Percent(50f + Mathf.Min(0f, steer) * 50f);
             steerFill.style.width = Length.Percent(Mathf.Abs(steer) * 50f);
 
@@ -154,8 +163,10 @@ namespace HotLaps.UI
             // con un rastro de los últimos 1,2 s (una marca cada 50 ms).
             float gx = Mathf.Clamp(gLateral / GMeterRange, -1f, 1f);
             float gy = Mathf.Clamp(gLongitudinal / GMeterRange, -1f, 1f);
-            gDot.style.left = Length.Percent(50f + gx * 50f);
-            gDot.style.top = Length.Percent(50f - gy * 50f);
+            shownGx = HudStyle.Smooth(shownGx, gx, DotTau, dt);
+            shownGy = HudStyle.Smooth(shownGy, gy, DotTau, dt);
+            gDot.style.left = Length.Percent(50f + shownGx * 50f);
+            gDot.style.top = Length.Percent(50f - shownGy * 50f);
             if (Time.unscaledTime >= nextTrailTime)
             {
                 nextTrailTime = Time.unscaledTime + 0.05f;
@@ -297,7 +308,11 @@ namespace HotLaps.UI
 
             // Visible BannerSeconds y se desvanece en 0,3 s
             float left = bannerUntil - Time.unscaledTime;
-            banner.style.opacity = Mathf.Clamp01(left / 0.3f);
+            float shown = BannerSeconds - left;   // s desde que apareció
+            float slideIn = 1f - Mathf.Clamp01(shown / 0.25f);
+            slideIn *= slideIn;                   // entra rápido y frena al llegar (curva cuadrática)
+            banner.style.opacity = Mathf.Clamp01(left / 0.3f) * (1f - slideIn);
+            banner.style.translate = new Translate(Length.Percent(-50), -24f * slideIn);
             banner.style.display = left > 0f ? DisplayStyle.Flex : DisplayStyle.None;
         }
 
@@ -350,6 +365,7 @@ namespace HotLaps.UI
             balanceLabel.style.paddingLeft = balanceLabel.style.paddingRight = 22;
             balanceLabel.style.paddingTop = balanceLabel.style.paddingBottom = 6;
             balanceLabel.style.letterSpacing = 3f;
+            HudStyle.Radius(balanceLabel, 22);   // píldora
             r.Add(balanceLabel);
 
             BuildBanner(r);
@@ -366,6 +382,7 @@ namespace HotLaps.UI
             lapPanel.style.top = 24;
             lapPanel.style.left = 24;
             lapPanel.style.width = 380;
+            HudStyle.Card(lapPanel);
             r.Add(lapPanel);
 
             lapPanel.Add(HudStyle.Header("", out lapNumberLabel));
@@ -378,6 +395,7 @@ namespace HotLaps.UI
             lapTimeLabel = HudStyle.Label("", 46, Text, true);
             timeBox.Add(lapTimeLabel);
             deltaBox = HudStyle.Box(HudStyle.Strip, 10, 4);
+            HudStyle.Radius(deltaBox, 10);
             deltaBox.style.minWidth = 112;
             deltaBox.style.alignItems = Align.Center;
             timeBox.Add(deltaBox);
@@ -393,6 +411,8 @@ namespace HotLaps.UI
             for (int i = 0; i < 3; i++)
             {
                 VisualElement cell = HudStyle.Box(HudStyle.Strip, 8, 0);
+                HudStyle.Radius(cell, 8);
+                cell.style.overflow = Overflow.Hidden;
                 cell.style.paddingBottom = 4;
                 cell.style.flexGrow = 1;
                 cell.style.flexBasis = 0;
@@ -417,6 +437,9 @@ namespace HotLaps.UI
 
             invalidLabel = HudStyle.Label("", 18, Color.white, true);
             invalidLabel.style.backgroundColor = Red;
+            HudStyle.Radius(invalidLabel, 8);
+            invalidLabel.style.marginLeft = invalidLabel.style.marginRight = 6;
+            invalidLabel.style.marginBottom = 6;
             invalidLabel.style.paddingLeft = invalidLabel.style.paddingRight = 14;
             invalidLabel.style.paddingTop = invalidLabel.style.paddingBottom = 5;
             invalidLabel.style.letterSpacing = 1f;
@@ -443,6 +466,7 @@ namespace HotLaps.UI
             banner.style.minWidth = 460;
             banner.style.height = 64;
             banner.style.display = DisplayStyle.None;
+            HudStyle.Card(banner, 16);
             r.Add(banner);
             bannerMark = HudStyle.Box(HudStyle.Accent);
             bannerMark.style.width = 10;
@@ -490,6 +514,7 @@ namespace HotLaps.UI
             dash.style.width = 900;   // deja lugar al bloque de G y cubiertas de la derecha
             dash.style.height = 88;
             dash.style.backgroundColor = HudStyle.Panel;
+            HudStyle.Card(dash, 20);
             r.Add(dash);
 
             VisualElement speedCol = Column(140);
@@ -543,6 +568,7 @@ namespace HotLaps.UI
                 leds[i].style.flexGrow = 1;
                 leds[i].style.height = Length.Percent(100);
                 leds[i].style.marginLeft = leds[i].style.marginRight = 2;
+                HudStyle.Radius(leds[i], 7);
                 if (i == 5 || i == 10) leds[i].style.marginLeft = 8;
                 ledRow.Add(leds[i]);
             }
@@ -551,6 +577,7 @@ namespace HotLaps.UI
             rpmBar.style.height = 8;
             rpmBar.style.marginTop = 8;
             rpmBar.style.overflow = Overflow.Hidden;
+            HudStyle.Radius(rpmBar, 4);
             middle.Add(rpmBar);
             rpmFill = HudStyle.Box(Text);
             rpmFill.style.height = Length.Percent(100);
@@ -569,6 +596,7 @@ namespace HotLaps.UI
             steerBar.style.flexGrow = 1;
             steerBar.style.height = 6;
             steerBar.style.marginLeft = 10;
+            HudStyle.Radius(steerBar, 3);
             steerRow.Add(steerBar);
             steerFill = HudStyle.Fill(Yellow);
             steerFill.style.top = steerFill.style.bottom = 0;
@@ -607,6 +635,7 @@ namespace HotLaps.UI
             bar.style.height = 54;
             bar.style.justifyContent = Justify.FlexEnd;
             bar.style.overflow = Overflow.Hidden;
+            HudStyle.Radius(bar, 8);
             col.Add(bar);
             fill = HudStyle.Box(color);
             fill.style.width = Length.Percent(100);
@@ -629,7 +658,8 @@ namespace HotLaps.UI
 
             var gPanel = new VisualElement { pickingMode = PickingMode.Ignore };
             gPanel.style.width = 200;
-            gPanel.style.marginRight = 8;
+            gPanel.style.marginRight = 10;
+            HudStyle.Card(gPanel);
             right.Add(gPanel);
             gPanel.Add(HudStyle.Header("Fuerza G", out _));
             VisualElement gBody = HudStyle.Box(HudStyle.Panel, 12, 10);
@@ -677,6 +707,7 @@ namespace HotLaps.UI
 
             var tires = new VisualElement { pickingMode = PickingMode.Ignore };
             tires.style.width = 270;
+            HudStyle.Card(tires);
             right.Add(tires);
             tires.Add(HudStyle.Header("Cubiertas", out _));
             VisualElement tireBody = HudStyle.Box(HudStyle.Panel, 12, 10);
@@ -705,7 +736,7 @@ namespace HotLaps.UI
                 if (isLeft) box.style.left = 0; else box.style.right = 0;
                 box.style.alignItems = Align.Center;
                 box.style.justifyContent = Justify.Center;
-                HudStyle.Radius(box, 3);
+                HudStyle.Radius(box, 10);
                 car.Add(box);
                 wheelBoxes[i] = box;
                 box.Add(HudStyle.Caption(WheelTitles[i], 13, new Color(0f, 0f, 0f, 0.7f)));
