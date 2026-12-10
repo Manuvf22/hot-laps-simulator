@@ -46,5 +46,19 @@ namespace HotLaps.Track
             rotation = Quaternion.Slerp(rotations[lo], rotations[hi], u);
             return true;
         }
-    }
+    
+        /// <summary>Velocidad entre muestras, v = |Δp| / Δt (m/s), en el tiempo medio de cada intervalo.</summary>
+        public void SpeedProfile(out float[] time, out float[] speed)
+        {
+            int n = Mathf.Max(0, times.Count - 1);
+            time = new float[n];
+            speed = new float[n];
+            for (int i = 0; i < n; i++)
+            {
+                float dt = times[i + 1] - times[i];
+                time[i] = 0.5f * (times[i] + times[i + 1]);
+                speed[i] = dt > 0f ? (positions[i + 1] - positions[i]).magnitude / dt : 0f;
+            }
+        }
+}
 }

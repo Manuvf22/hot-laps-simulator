@@ -17,6 +17,9 @@ namespace HotLaps.Track
         public float Width = 0.9f;        // m
         public float Lift = 0.03f;        // m sobre el asfalto (las líneas de borde están a 0,015 m)
         public float SampleSpacing = 2f;  // m entre puntos de la cinta y píxeles de la textura
+        /// <summary>Vueltas válidas por debajo de TargetFactor·T* para pasar a "solo frenadas" (Fase 9g).</summary>
+        public int LapsToGraduate = 3;
+        public float TargetFactor = 1.15f;
 
         private static readonly Color AccelColor = new Color(0.10f, 0.85f, 0.30f, 0.55f);
         private static readonly Color HoldColor = new Color(1.00f, 0.82f, 0.10f, 0.60f);
@@ -24,6 +27,20 @@ namespace HotLaps.Track
         private static readonly Color HardBrake = new Color(0.55f, 0.00f, 0.02f, 0.85f);
 
         public RacingLine Line { get; private set; }
+        /// <summary>Vueltas válidas que ya bajaron del objetivo en esta sesión.</summary>
+        public int FastLaps { get; private set; }
+
+        /// <summary>Tiempo ideal del perfil: T* = Σ Δs / v (s).</summary>
+        public float IdealLapTime
+        {
+            get
+            {
+                if (Line == null) return float.NaN;
+                double sum = 0;
+                for (int i = 0; i < Line.Count; i++) sum += Line.Step / Mathf.Max(Line.Speed[i], 1f);
+                return (float)sum;
+            }
+        }
         private MeshRenderer view;
         private Texture2D colors;
         private float builtMu = -1f;
@@ -35,6 +52,32 @@ namespace HotLaps.Track
             if (Car == null) Car = FindFirstObjectByType<CarController>();
             if (Session == null || Session.Path == null) { enabled = false; return; }
             BuildMesh(Session.Path);
+            if (Session.Timer != null) Session.Timer.LapCompleted += OnLap;
+        }
+
+        private void OnDestroy()
+        {
+            if (Session != null && Session.Timer != null) Session.Timer.LapCompleted -= OnLap;
+        }
+
+        /// <summary>
+        /// Cuando el piloto ya va rápido (LapsToGraduate vueltas válidas por debajo de TargetFactor·T*), la trazada
+        /// completa pasa a mostrar solo las frenadas.
+        /// </summary>
+        private void OnLap(LapResult lap)
+        {
+            if (!lap.Valid || !(lap.Time < TargetFactor * IdealLapTime)) return;
+            FastLaps++;
+            if (FastLaps < LapsToGraduate || GameSettings.RacingLineMode != 2) return;
+            GameSettings.RacingLineMode = 1;
+            var hud = FindFirstObjectByType<HotLaps.UI.CarHud>();
+            if (hud != null) hud.Announce("Trazada: solo frenadas", $"{FastLaps} vueltas bajo {FormatTime(TargetFactor * IdealLapTime)}");
+        }
+
+        private static string FormatTime(float s)
+        {
+            int m = (int)(s / 60f);
+            return m + ":" + (s - m * 60f).ToString("00.000", System.Globalization.CultureInfo.InvariantCulture);
         }
 
         private void Update()

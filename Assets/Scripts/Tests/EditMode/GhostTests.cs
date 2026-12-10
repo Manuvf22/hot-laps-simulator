@@ -26,6 +26,18 @@ namespace HotLaps.Tests
         }
 
         [Test]
+        public void SpeedProfileIsDistanceOverTime()
+        {
+            // 10 m cada 0,5 s en línea recta: 20 m/s en todos los intervalos
+            var lap = new GhostLap();
+            for (int i = 0; i <= 10; i++) lap.Add(i * 0.5f, new Vector3(0f, 0f, 10f * i), Quaternion.identity);
+            lap.SpeedProfile(out float[] t, out float[] v);
+            Assert.AreEqual(10, v.Length);
+            foreach (float x in v) Assert.AreEqual(20f, x, 1e-4f);
+            Assert.AreEqual(0.25f, t[0], 1e-6f);
+        }
+
+        [Test]
         public void FiringFrequencyIsTwoPulsesPerRevolution()
         {
             // 4 cilindros, 4 tiempos: 6000 rpm = 100 rev/s → 200 encendidos por segundo

@@ -15,6 +15,11 @@ namespace HotLaps.Track
     [RequireComponent(typeof(UIDocument))]
     public sealed class LapReplay : MonoBehaviour
     {
+        /// <summary>C cambia de cámara (Fase 9g).</summary>
+        public enum View { Tv, Onboard, Helicopter }
+        public const float HeliHeight = 28f;      // m sobre el auto
+        public const float HeliBack = 30f;        // m detrás del auto
+
         public const float CameraSpacing = 150f;   // m entre cámaras de TV
         public const float CameraOffset = 24f;     // m al costado de la línea central
         public const float CameraHeight = 6f;      // m
@@ -45,7 +50,9 @@ namespace HotLaps.Track
         private readonly List<Renderer> hidden = new List<Renderer>();
         private readonly List<UIDocument> hiddenUi = new List<UIDocument>();
         private VisualElement overlay;
-        private Label clock;
+        private Label clock, viewLabel;
+        private SpeedGraph graph;
+        public View CurrentView { get; private set; } = View.Tv;
 
         public bool CanPlay => Ghost != null && Ghost.Last != null && Ghost.Last.Duration > 1f;
 
@@ -97,6 +104,22 @@ namespace HotLaps.Track
             hint.style.marginLeft = 12;
             hint.style.alignSelf = Align.Center;
             overlay.Add(hint);
+            viewLabel = new Label("") { pickingMode = PickingMode.Ignore };
+            viewLabel.style.color = Color.white;
+            viewLabel.style.fontSize = 18;
+            viewLabel.style.marginLeft = 16;
+            viewLabel.style.alignSelf = Align.Center;
+            overlay.Add(viewLabel);
+
+            graph = new SpeedGraph();
+            graph.style.position = Position.Absolute;
+            graph.style.left = Length.Percent(50);
+            graph.style.translate = new Translate(Length.Percent(-50), 0);
+            graph.style.bottom = 28;
+            graph.style.width = 900;
+            graph.style.height = 130;
+            graph.style.display = DisplayStyle.None;
+            root.Add(graph);
         }
 
         public void Play()
@@ -117,6 +140,10 @@ namespace HotLaps.Track
             for (int i = 0; i < 4; i++) wheels[i] = copy.Find(names[i]);
             hasLast = false;
             spin = steer = 0f;
+            lap.SpeedProfile(out float[] graphTime, out float[] graphSpeed);
+            graph.SetData(graphTime, graphSpeed);
+            graph.style.display = DisplayStyle.Flex;
+            CurrentView = View.Tv;
 
             hiddenUi.Clear();
             foreach (UIDocument doc in FindObjectsByType<UIDocument>(FindObjectsSortMode.None))
@@ -153,6 +180,7 @@ namespace HotLaps.Track
             foreach (UIDocument doc in hiddenUi) if (doc != null) doc.rootVisualElement.style.display = DisplayStyle.Flex;
             hiddenUi.Clear();
             overlay.style.display = DisplayStyle.None;
+            graph.style.display = DisplayStyle.None;
             Camera cam = Camera.main;
             if (cam != null)
             {
@@ -210,6 +238,7 @@ namespace HotLaps.Track
             if (!Active) return;
             Keyboard kb = Keyboard.current;
             if (kb != null && kb.escapeKey.wasPressedThisFrame) { Stop(); return; }
+            if (kb != null && kb.cKey.wasPressedThisFrame) CycleView();
 
             time += Time.unscaledDeltaTime;
             if (time > lap.Duration) time = 0f;
@@ -219,8 +248,28 @@ namespace HotLaps.Track
             int seconds = (int)time;
             clock.text = $"{seconds / 60}:{seconds % 60:00}.{(int)((time - seconds) * 10f)}";
 
+            graph.Cursor = time;
+            viewLabel.text = "C: " + (CurrentView == View.Tv ? "cámaras de TV" : CurrentView == View.Onboard ? "a bordo" : "helicóptero");
+
             Camera cam = Camera.main;
             if (cam == null) return;
+            if (CurrentView == View.Onboard)
+            {
+                // Ojo del piloto, el mismo de la cámara de cabina
+                Vector3 eye = rigOffset;
+                cam.transform.SetPositionAndRotation(copy.TransformPoint(eye), r * Quaternion.Euler(6f, 0f, 0f));
+                cam.fieldOfView = 72f;
+                return;
+            }
+            if (CurrentView == View.Helicopter)
+            {
+                Vector3 back = r * Vector3.forward;
+                back.y = 0f;
+                Vector3 heli = p - back.normalized * HeliBack + Vector3.up * HeliHeight;
+                cam.transform.SetPositionAndRotation(heli, Quaternion.LookRotation(p - heli));
+                cam.fieldOfView = 45f;
+                return;
+            }
             Vector3 target = p + Vector3.up * 0.6f;
             Vector3 best = target + Vector3.up * 10f;
             float bestDistance = float.MaxValue;
@@ -234,5 +283,10 @@ namespace HotLaps.Track
             // fov = 2·atan(tamaño/2 / distancia), entre 6° y 60°
             cam.fieldOfView = Mathf.Clamp(2f * Mathf.Atan(FramedSize * 0.5f / Mathf.Max(distance, 1f)) * Mathf.Rad2Deg, 6f, 60f);
         }
+
+        /// <summary>TV → a bordo → helicóptero → TV.</summary>
+        public void CycleView() => CurrentView = (View)(((int)CurrentView + 1) % 3);
+
+        private Vector3 rigOffset => rig is CameraRig cr ? cr.CockpitOffset : new Vector3(-0.40f, 1.00f, -0.42f);
     }
 }

@@ -19,7 +19,7 @@
 - [x] Fase 9d: Opciones, huellas y humo, motor con grabaciones (pedido de Manu)
 - [x] Fase 9e: Clima, temperatura de neumáticos, repetición, historial y decoración (pedido de Manu)
 - [x] Fase 9f: Elegir auto y circuito, trazada recomendada (pedido de Manu)
-- [ ] Fase 9g: Ayudas, fantasma en pista y análisis de la vuelta (propuesta, después de la 9f)
+- [x] Fase 9g: Ayudas a la vista, delta, repetición y análisis de la vuelta (pedido de Manu)
 
 ---
 

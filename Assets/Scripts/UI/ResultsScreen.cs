@@ -117,6 +117,27 @@ namespace HotLaps.UI
             for (int i = 0; i < 3; i++)
                 diffBox.Add(DiffRow($"S{i + 1}", last.Sectors[i] - previous.Sectors[i], 20, $"diff-s{i + 1}"));
 
+            // Contra la mejor vuelta válida anterior (Fase 9g): sector por sector y dónde se perdió más.
+            LapRecord best = null;
+            for (int i = 0; i < laps.Count - 1; i++)
+                if (laps[i].Valid && (best == null || laps[i].Time < best.Time)) best = laps[i];
+            if (best != null)
+            {
+                diffBox.Add(Section($"Contra la mejor (vuelta {best.Number})"));
+                diffBox.Add(DiffRow("Total", last.Time - best.Time, 20, "best-total"));
+                int worst = 0;
+                for (int i = 0; i < 3; i++)
+                {
+                    float d = last.Sectors[i] - best.Sectors[i];
+                    diffBox.Add(DiffRow($"S{i + 1}", d, 18, $"best-s{i + 1}"));
+                    if (d > last.Sectors[worst] - best.Sectors[worst]) worst = i;
+                }
+                float lost = last.Sectors[worst] - best.Sectors[worst];
+                diffBox.Add(MakeLabel(lost > 0f
+                        ? $"Donde más perdiste: S{worst + 1} (+{lost.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture)} s)"
+                        : "Mejoraste en los tres sectores", 18, lost > 0f ? Slower : Text, true, "best-worst"));
+            }
+
             var diff = SessionLog.Diff(previous.Setup, last.Setup);
             if (diff.Count == 0)
             {

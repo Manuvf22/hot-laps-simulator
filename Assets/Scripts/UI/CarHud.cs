@@ -37,7 +37,8 @@ namespace HotLaps.UI
 
         private VisualElement root;
         private Label speedLabel, speedUnit, gearLabel, rpmLabel, modeLabel, balanceLabel, gLabel;
-        private VisualElement rpmFill, throttleFill, brakeFill, gDot;
+        private VisualElement rpmFill, throttleFill, brakeFill, gDot, deltaFill;
+        private Label absLabel, tcLabel;
         private readonly VisualElement[] leds = new VisualElement[LedCount];
         private readonly VisualElement[] trail = new VisualElement[TrailLength];
         private readonly Vector2[] trailPoints = new Vector2[TrailLength];
@@ -154,6 +155,16 @@ namespace HotLaps.UI
             throttleFill.style.height = Length.Percent(shownThrottle * 100f);
             brakeFill.style.height = Length.Percent(shownBrake * 100f);
 
+            // Ayudas: se ven solo si están activadas en el setup y se encienden mientras intervienen, con los mismos
+            // umbrales de BrakeModel (ABS: alguna rueda con κ < −0,15 frenando; TC: trasera con κ > 0,15 acelerando).
+            CarSetup setup = Car.Setup;
+            bool absActing = false;
+            for (int i = 0; i < 4; i++) absActing |= Car.Wheels[i].Tire.SlipRatio < BrakeModel.AbsSlipThreshold;
+            absActing &= c.Brake > 0.05f;
+            bool tcActing = c.Throttle > 0.05f && Mathf.Max(Car.Wheels[2].Tire.SlipRatio, Car.Wheels[3].Tire.SlipRatio) > BrakeModel.TcSlipThreshold;
+            Assist(absLabel, setup.Abs, absActing);
+            Assist(tcLabel, setup.TractionControl, tcActing);
+
             // Medidor de G: punto dentro del círculo (derecha = G lateral positiva, arriba = aceleración),
             // con un rastro de los últimos segundos (una marca cada 50 ms).
             float gx = Mathf.Clamp(gLateral / GMeterRange, -1f, 1f);
@@ -236,6 +247,12 @@ namespace HotLaps.UI
             float delta = timer.Delta(now);
             deltaLabel.text = float.IsNaN(delta) ? "" : delta.ToString("+0.000;-0.000", Inv);
             deltaLabel.style.color = delta <= 0f ? Green : Red;
+            // Barra de delta: desde el centro, a la izquierda (verde) si se gana, a la derecha (roja) si se pierde;
+            // llena a ±1 s.
+            float fraction = float.IsNaN(delta) ? 0f : Mathf.Clamp(delta, -1f, 1f) * 0.5f;
+            deltaFill.style.left = Length.Percent(50f + Mathf.Min(0f, fraction) * 100f);
+            deltaFill.style.width = Length.Percent(Mathf.Abs(fraction) * 100f);
+            deltaFill.style.backgroundColor = delta <= 0f ? Green : Red;
 
             bestLabel.text = timer.BestLap.HasValue ? "Mejor  " + FormatTime(timer.BestLap.Value.Time) : "";
             if (timer.LastLap.HasValue)
@@ -304,6 +321,9 @@ namespace HotLaps.UI
             banner.style.translate = new Translate(Length.Percent(-50), -24f * slideIn);
             banner.style.display = left > 0f ? DisplayStyle.Flex : DisplayStyle.None;
         }
+
+        /// <summary>Cartel gris arriba al centro con un aviso de otro componente (por ejemplo, la trazada).</summary>
+        public void Announce(string title, string detail) => ShowBanner(HudStyle.Strip, title, detail);
 
         private void ShowBanner(Color color, string title, string detail)
         {
@@ -385,6 +405,23 @@ namespace HotLaps.UI
             deltaLabel.style.marginLeft = 16;
             deltaLabel.style.marginBottom = 7;
             timeRow.Add(deltaLabel);
+
+            var deltaBar = HudStyle.Box(new Color(1f, 1f, 1f, 0.16f));
+            deltaBar.style.width = 320;
+            deltaBar.style.height = 4;
+            deltaBar.style.marginTop = 2;
+            HudStyle.Radius(deltaBar, 2);
+            lapPanel.Add(deltaBar);
+            deltaFill = HudStyle.Fill(Green);
+            deltaFill.style.top = deltaFill.style.bottom = 0;
+            HudStyle.Radius(deltaFill, 2);
+            deltaBar.Add(deltaFill);
+            VisualElement zero = HudStyle.Fill(Text);
+            zero.style.left = Length.Percent(50);
+            zero.style.top = -3;
+            zero.style.bottom = -3;
+            zero.style.width = 2;
+            deltaBar.Add(zero);
 
             VisualElement sectors = HudStyle.Row(Justify.FlexStart, Align.FlexStart);
             sectors.style.marginTop = 6;
@@ -533,6 +570,31 @@ namespace HotLaps.UI
             rpmBar.Add(marker);
 
             dash.Add(Pedal(Green, out throttleFill));
+
+            // ABS y TC sobre las luces de cambio, a los costados
+            absLabel = AssistTag("ABS");
+            absLabel.style.left = 0;
+            center.Add(absLabel);
+            tcLabel = AssistTag("TC");
+            tcLabel.style.right = 0;
+            center.Add(tcLabel);
+        }
+
+        private static Label AssistTag(string text)
+        {
+            Label l = HudStyle.Shadow(HudStyle.Label(text, 16, Dim, true));
+            l.style.position = Position.Absolute;
+            l.style.top = -5;
+            l.style.width = 50;
+            l.style.unityTextAlign = TextAnchor.MiddleCenter;
+            return l;
+        }
+
+        /// <summary>Apagada si la ayuda no está en el setup; tenue si está; amarilla mientras actúa.</summary>
+        private static void Assist(Label l, bool enabledInSetup, bool acting)
+        {
+            l.style.display = enabledInSetup ? DisplayStyle.Flex : DisplayStyle.None;
+            l.style.color = acting ? Yellow : new Color(1f, 1f, 1f, 0.35f);
         }
 
         private static VisualElement Pedal(Color color, out VisualElement fill)
