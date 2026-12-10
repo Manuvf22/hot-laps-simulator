@@ -327,9 +327,45 @@ namespace HotLaps.UI
             }
 
             rows.Clear();
+            if (tab == "Pista") rows.Add(MakeTrackRow());
             foreach (ParamDef d in CarSetup.Definitions)
                 if (d.Tab == tab) rows.Add(MakeRow(d));
             UpdateEnabled();
+        }
+
+        /// <summary>
+        /// Selector de circuito (pestaña Pista). Cada circuito es su propia escena: cambiar carga la otra escena,
+        /// así la sesión de vueltas, la mejor vuelta y el delta arrancan de cero para ese circuito.
+        /// </summary>
+        private VisualElement MakeTrackRow()
+        {
+            var row = new VisualElement { name = "track-select" };
+            row.style.marginBottom = 8;
+            row.style.marginRight = 12;
+            row.style.backgroundColor = HudStyle.Panel;
+            row.style.paddingLeft = row.style.paddingRight = 14;
+            row.style.paddingTop = 8;
+            row.style.paddingBottom = 10;
+            row.style.borderLeftWidth = 3;
+            row.style.borderLeftColor = HudStyle.Strip;
+            row.Add(MakeLabel("Circuito", 21, Text, true));
+            var buttons = Row();
+            string current = Track.TrackCatalog.IdForScene(UnityEngine.SceneManagement.SceneManager.GetActiveScene().name);
+            foreach (string id in Track.TrackCatalog.Ids)
+            {
+                if (!Track.TrackCatalog.Exists(id)) continue;
+                string target = id;
+                string label = id == Track.TrackCatalog.OwnId ? "Circuito propio" : Track.TrackCatalog.Get(id).Name;
+                Button b = MakeButton(label, () => SceneSwitcher.Load(Track.TrackCatalog.SceneName(target)));
+                b.name = "track-" + id;
+                bool active = id == current;
+                b.style.backgroundColor = active ? HudStyle.Green : HudStyle.Strip;
+                b.style.color = active ? Color.black : Dim;
+                buttons.Add(b);
+            }
+            row.Add(buttons);
+            row.Add(HudStyle.Caption("Cambiar de circuito reinicia la sesión de vueltas.", 12));
+            return row;
         }
 
         /// <summary>El bloqueo solo tiene sentido con autoblocante.</summary>

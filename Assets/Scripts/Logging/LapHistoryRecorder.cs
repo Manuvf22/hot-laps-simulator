@@ -32,7 +32,7 @@ namespace HotLaps.Logging
             if (!lap.Valid) return;
             try
             {
-                string path = LapHistory.DefaultPath;
+                string path = LapHistory.PathFor(Session.TrackId);
                 LapHistory history = LapHistory.Load(path);
                 history.Add(LapHistory.FromLap(lap, Car.Setup, DateTime.Now));
                 history.Save(path);

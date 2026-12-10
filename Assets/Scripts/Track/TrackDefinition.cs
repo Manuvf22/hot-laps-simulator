@@ -39,6 +39,8 @@ namespace HotLaps.Track
         public Spline Spline;
         /// <summary>Para circuitos medidos: polilínea cerrada con altura (m).</summary>
         public Vector3[] Centerline;
+        /// <summary>Puntos con nombre (m de s), por ejemplo "corkscrew" o "t6Exit" en Laguna Seca.</summary>
+        public Dictionary<string, float> Landmarks = new Dictionary<string, float>();
 
         private TrackPath path;
 

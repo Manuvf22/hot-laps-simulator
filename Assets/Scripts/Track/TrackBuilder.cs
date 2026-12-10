@@ -32,6 +32,7 @@ namespace HotLaps.Track
         public const float GrassStripMax = 40f;          // m a cada lado del centro (circuitos con altura)
         public const float TerrainCell = 10f;            // m entre vértices del terreno base
         public const float TerrainDrop = 0.5f;           // m que el terreno base queda por debajo de la pista
+        public const float TerrainClampRadius = 45f;     // m: más cerca que esto, el terreno no supera a la pista
 
         /// <summary>Circuito propio desde su trazado (lo usan los tests de siempre).</summary>
         public static List<Mesh> Build(Transform root, TrackLayout layout, TrackPath path, TrackMaterials m)
@@ -171,8 +172,8 @@ namespace HotLaps.Track
 
         /// <summary>
         /// Terreno base: grilla cada 10 m que cubre el circuito con margen. La altura de cada vértice es un promedio
-        /// de la línea central pesado por 1/(d² + 25 m²) (interpolación por distancia inversa), menos 0,5 m para quedar
-        /// debajo de la pista y del pasto. Tiene collider de pasto por si el auto se va lejos.
+        /// de la línea central pesado por 1/(d² + 25 m²) (interpolación por distancia inversa), sin pasar la altura más baja
+        /// de la pista a menos de 45 m, menos 0,5 m para quedar debajo de la pista y del pasto. Tiene collider de pasto por si el auto se va lejos.
         /// </summary>
         private static Mesh AddTerrain(Transform root, TrackPath path, Material material)
         {
@@ -197,14 +198,20 @@ namespace HotLaps.Track
                 {
                     float x = min.x + ix * TerrainCell, z = min.z + iz * TerrainCell;
                     double sw = 0, sh = 0;
+                    float nearMin = float.MaxValue;
                     foreach (Vector3 s in samples)
                     {
                         float dx = s.x - x, dz = s.z - z;
-                        double w = 1.0 / (dx * dx + dz * dz + 25.0);
+                        float d2 = dx * dx + dz * dz;
+                        double w = 1.0 / (d2 + 25.0);
                         sw += w;
                         sh += w * s.y;
+                        if (d2 < TerrainClampRadius * TerrainClampRadius) nearMin = Mathf.Min(nearMin, s.y);
                     }
-                    v.Add(new Vector3(x, (float)(sh / sw) - TerrainDrop, z));
+                    // El promedio sube en los pozos de la pista (abajo del Corkscrew, T3): cerca de la pista el terreno
+                    // queda por debajo del punto más bajo de la pista en ese radio, así nunca asoma sobre el asfalto.
+                    float h = Mathf.Min((float)(sh / sw), nearMin) - TerrainDrop;
+                    v.Add(new Vector3(x, h, z));
                     uv.Add(new Vector2(x / 10f, z / 10f));
                 }
             }

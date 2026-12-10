@@ -14,17 +14,31 @@ namespace HotLaps.EditorTools
 {
     /// <summary>
     /// HotLaps/Construir circuito: arma Assets/Scenes/Circuit.unity desde cero (R5).
+    /// HotLaps/Construir Laguna Seca: lo mismo con el circuito extra en Assets/Scenes/LagunaSeca.unity.
     /// Rehace la escena y regenera las mallas cada vez, así nunca duplica objetos.
     /// </summary>
     public static class CircuitSceneBuilder
     {
         public const string ScenePath = "Assets/Scenes/Circuit.unity";
-        private const string MeshFolder = "Assets/Track";
+        public const string LagunaScenePath = "Assets/Scenes/LagunaSeca.unity";
 
         [MenuItem("HotLaps/Construir circuito")]
-        public static void Build()
+        public static void Build() => Build(TrackCatalog.Own, ScenePath, "Assets/Track");
+
+        [MenuItem("HotLaps/Construir Laguna Seca")]
+        public static void BuildLagunaSeca()
+        {
+            Build(TrackCatalog.Get(TrackCatalog.LagunaSecaId), LagunaScenePath, "Assets/Track/LagunaSeca");
+            // Que entre en el build sin depender de volver a armar el menú.
+            var scenes = new List<EditorBuildSettingsScene>(EditorBuildSettings.scenes);
+            if (!scenes.Exists(s => s.path == LagunaScenePath)) scenes.Add(new EditorBuildSettingsScene(LagunaScenePath, true));
+            EditorBuildSettings.scenes = scenes.ToArray();
+        }
+
+        public static void Build(TrackDefinition def, string scenePath, string meshFolder)
         {
             if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+            bool own = def.Id == TrackCatalog.OwnId;
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
             var lightGo = new GameObject("Directional Light");
@@ -35,20 +49,21 @@ namespace HotLaps.EditorTools
             lightGo.transform.rotation = Quaternion.Euler(50f, -30f, 0f);
             RenderSettings.ambientMode = AmbientMode.Trilight;
 
-            TrackLayout layout = TrackLayout.Default;
-            TrackDefinition def = TrackCatalog.Own;
             TrackPath path = def.Path;
 
             // El spline queda en la escena para verlo y editarlo con las herramientas de Splines (solo referencia).
-            var splineGo = new GameObject("TrackSpline");
-            splineGo.AddComponent<SplineContainer>().Spline = layout.BuildSpline();
+            if (def.Spline != null)
+            {
+                var splineGo = new GameObject("TrackSpline");
+                splineGo.AddComponent<SplineContainer>().Spline = def.Spline;
+            }
 
             CircuitDecoration.ConfigureImports();
             CircuitDecoration.SetSky();
-            Material grass = CircuitDecoration.GrassMaterial();
+            Material grass = own ? CircuitDecoration.GrassMaterial() : CircuitDecoration.GrassWorldMaterial();
             var materials = new TrackMaterials
             {
-                Asphalt = CircuitDecoration.AsphaltMaterial(),
+                Asphalt = CircuitDecoration.AsphaltMaterial(def.Width),
                 CurbRed = TestSceneBuilder.GetMaterial("CurbRed", new Color(0.8f, 0.05f, 0.05f)),
                 CurbWhite = TestSceneBuilder.GetMaterial("CurbWhite", new Color(0.95f, 0.95f, 0.95f)),
                 Dirt = TestSceneBuilder.GetMaterial("Dirt", new Color(0.55f, 0.42f, 0.28f)),
@@ -59,16 +74,20 @@ namespace HotLaps.EditorTools
             };
             var trackRoot = new GameObject("Track").transform;
             List<Mesh> meshes = TrackBuilder.Build(trackRoot, def, path, materials);
-            SaveMeshes(meshes);
-            CircuitDecoration.TileGrass(trackRoot, grass);
-            CircuitDecoration.Place(path);
+            SaveMeshes(meshes, meshFolder);
+            if (own)
+            {
+                CircuitDecoration.TileGrass(trackRoot, grass);
+                CircuitDecoration.Place(path);
+            }
 
-            (Vector3 spawn, Quaternion rotation) = TrackSession.StartPose(path, 60f);
+            (Vector3 spawn, Quaternion rotation) = TrackSession.StartPose(path, def.FinishDistance, 60f);
             CarController car = TestSceneBuilder.CreateCar(spawn, rotation);
             car.TireTemperature = true;
 
             var sessionGo = new GameObject("TrackSession");
             TrackSession session = sessionGo.AddComponent<TrackSession>();
+            session.TrackId = def.Id;
             session.Car = car;
             SessionLogger logger = sessionGo.AddComponent<SessionLogger>();
             logger.Car = car;
@@ -79,6 +98,9 @@ namespace HotLaps.EditorTools
             LapHistoryRecorder history = sessionGo.AddComponent<LapHistoryRecorder>();
             history.Car = car;
             history.Session = session;
+            AutopilotDriver autopilot = sessionGo.AddComponent<AutopilotDriver>();   // F9: piloto de depuración
+            autopilot.Car = car;
+            autopilot.Session = session;
             WeatherEffects weather = sessionGo.AddComponent<WeatherEffects>();
             weather.Car = car;
             weather.Sun = light;
@@ -112,17 +134,19 @@ namespace HotLaps.EditorTools
             replay.Ghost = ghost;
             replay.Session = session;
 
-            EditorSceneManager.SaveScene(scene, ScenePath);
-            Debug.Log($"Circuito guardado en {ScenePath}: {path.Length:F0} m");
+            EditorSceneManager.SaveScene(scene, scenePath);
+            Debug.Log($"{def.Name} guardado en {scenePath}: {path.Length:F0} m");
         }
 
         /// <summary>Guarda las mallas como assets (las reemplaza si ya estaban) para que la escena no las lleve adentro.</summary>
-        private static void SaveMeshes(List<Mesh> meshes)
+        private static void SaveMeshes(List<Mesh> meshes, string meshFolder)
         {
-            if (!AssetDatabase.IsValidFolder(MeshFolder)) AssetDatabase.CreateFolder("Assets", "Track");
+            if (!AssetDatabase.IsValidFolder("Assets/Track")) AssetDatabase.CreateFolder("Assets", "Track");
+            if (!AssetDatabase.IsValidFolder(meshFolder))
+                AssetDatabase.CreateFolder(System.IO.Path.GetDirectoryName(meshFolder).Replace('\\', '/'), System.IO.Path.GetFileName(meshFolder));
             foreach (Mesh mesh in meshes)
             {
-                string meshPath = $"{MeshFolder}/{mesh.name}.asset";
+                string meshPath = $"{meshFolder}/{mesh.name}.asset";
                 AssetDatabase.DeleteAsset(meshPath);
                 AssetDatabase.CreateAsset(mesh, meshPath);
             }

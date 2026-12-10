@@ -66,7 +66,8 @@ namespace HotLaps.EditorTools
             {
                 new EditorBuildSettingsScene(ScenePath, true),
                 new EditorBuildSettingsScene(CircuitSceneBuilder.ScenePath, true),
-                new EditorBuildSettingsScene(ValidationSceneBuilder.ScenePath, true)
+                new EditorBuildSettingsScene(ValidationSceneBuilder.ScenePath, true),
+                new EditorBuildSettingsScene(CircuitSceneBuilder.LagunaScenePath, true)
             };
             Debug.Log($"Menú guardado en {ScenePath} y puesto primero en el build");
         }

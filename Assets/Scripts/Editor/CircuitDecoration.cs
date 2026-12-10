@@ -41,10 +41,22 @@ namespace HotLaps.EditorTools
             }
         }
 
-        public static Material AsphaltMaterial()
+        public static Material AsphaltMaterial() => AsphaltMaterial(TrackLayout.Width);
+
+        /// <summary>La UV del asfalto va de 0 a 1 a lo ancho: cada ancho de pista necesita su propio material.</summary>
+        public static Material AsphaltMaterial(float width)
         {
-            Material m = TestSceneBuilder.GetMaterial("TrackAsphalt", new Color(0.82f, 0.82f, 0.85f));
-            SetMaps(m, "asphalt_02", new Vector2(TrackLayout.Width / AsphaltTile, 4f / AsphaltTile), 0.25f);
+            string name = Mathf.Approximately(width, TrackLayout.Width) ? "TrackAsphalt" : $"TrackAsphalt{width:F0}m";
+            Material m = TestSceneBuilder.GetMaterial(name, new Color(0.82f, 0.82f, 0.85f));
+            SetMaps(m, "asphalt_02", new Vector2(width / AsphaltTile, 4f / AsphaltTile), 0.25f);
+            return m;
+        }
+
+        /// <summary>Pasto para mallas con UV en decenas de metros del mundo (franjas y terreno base): 10 m / 5 m = 2 repeticiones.</summary>
+        public static Material GrassWorldMaterial()
+        {
+            Material m = TestSceneBuilder.GetMaterial("TrackGrassWorld", new Color(0.85f, 0.95f, 0.8f));
+            SetMaps(m, "leafy_grass", Vector2.one * (10f / GrassTile), 0.1f);
             return m;
         }
 

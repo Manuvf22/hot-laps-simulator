@@ -73,3 +73,5 @@ Los CSV usan punto decimal y coma como separador (`InvariantCulture`), así abre
 ## Créditos
 
 "1990 Mazda Miata NA" (https://sketchfab.com/3d-models/1990-mazda-miata-na-7acee5044310499f85df631b203227b5) by Ricy (https://sketchfab.com/ngon_3d) is licensed under CC BY 4.0 (http://creativecommons.org/licenses/by/4.0/). Modificado.
+
+Laguna Seca: trazado © OpenStreetMap contributors (ODbL). Elevación: USGS 3DEP.

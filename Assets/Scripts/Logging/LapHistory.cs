@@ -33,6 +33,12 @@ namespace HotLaps.Logging
 
         public static string DefaultPath => System.IO.Path.Combine(Application.persistentDataPath, FileName);
 
+        /// <summary>Un historial por circuito: el propio sigue en lap_history.json; los demás, lap_history_&lt;id&gt;.json.</summary>
+        public static string PathFor(string trackId) =>
+            string.IsNullOrEmpty(trackId) || trackId == Track.TrackCatalog.OwnId
+                ? DefaultPath
+                : System.IO.Path.Combine(Application.persistentDataPath, $"lap_history_{trackId}.json");
+
         public static LapHistory Load(string path)
         {
             try

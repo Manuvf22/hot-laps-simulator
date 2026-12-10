@@ -15,6 +15,8 @@ namespace HotLaps.Track
         public float[] x, y, z;        // línea central cerrada, m (y = altura)
         public TrackZone[] dirt;
         public bool barrierLeft, barrierRight;
+        public string[] landmarkNames;
+        public float[] landmarkDistances;   // m de s, en el mismo orden
     }
 
     /// <summary>Circuitos disponibles. El propio es el principal; los demás son extras.</summary>
@@ -100,6 +102,8 @@ namespace HotLaps.Track
                 Centerline = points,
             };
             if (f.dirt != null) def.DirtZones.AddRange(f.dirt);
+            if (f.landmarkNames != null)
+                for (int i = 0; i < f.landmarkNames.Length; i++) def.Landmarks[f.landmarkNames[i]] = f.landmarkDistances[i];
             return def;
         }
     }

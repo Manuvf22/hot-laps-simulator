@@ -57,10 +57,15 @@ namespace HotLaps.Logging
         private readonly List<(string id, CarSetup setup)> setups = new List<(string, CarSetup)>();
         private int nextSetupNumber = 2;
 
-        /// <summary>Crea sesion_AAAA-MM-DD_HH-mm-ss dentro de root, con los encabezados de los dos CSV.</summary>
-        public SessionLog(string root, DateTime start)
+        /// <summary>
+        /// Crea sesion_AAAA-MM-DD_HH-mm-ss[_circuito] dentro de root, con los encabezados de los dos CSV.
+        /// El circuito va al final para que las carpetas sigan ordenadas por fecha.
+        /// </summary>
+        public SessionLog(string root, DateTime start, string trackId = null)
         {
-            Folder = Path.Combine(root, "sesion_" + start.ToString("yyyy-MM-dd_HH-mm-ss", Inv));
+            string name = "sesion_" + start.ToString("yyyy-MM-dd_HH-mm-ss", Inv);
+            if (!string.IsNullOrEmpty(trackId)) name += "_" + trackId;
+            Folder = Path.Combine(root, name);
             Directory.CreateDirectory(SetupsFolder);
             File.WriteAllText(ChangesFile, ChangesHeader + "\n");
             File.WriteAllText(LapsFile, LapsHeader + "\n");
