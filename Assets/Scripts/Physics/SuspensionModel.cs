@@ -6,7 +6,7 @@ namespace HotLaps.Physics
     public static class SuspensionModel
     {
         // Tope progresivo: empieza 2 cm antes del final del recorrido, F = k_tope · (x − x_tope)²
-        public const float BumpStopStart = CarSpecs.SuspensionTravel - 0.02f;   // m
+        public static float BumpStopStart => CarSpecs.SuspensionTravel - 0.02f;   // m
         public const float BumpStopRate = 5e7f;                                  // N/m²
 
         /// <summary>

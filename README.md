@@ -74,6 +74,8 @@ Los CSV usan punto decimal y coma como separador (`InvariantCulture`), así abre
 
 "1990 Mazda Miata NA" (https://sketchfab.com/3d-models/1990-mazda-miata-na-7acee5044310499f85df631b203227b5) by Ricy (https://sketchfab.com/ngon_3d) is licensed under CC BY 4.0 (http://creativecommons.org/licenses/by/4.0/). Modificado.
 
+"1990 BMW M3 Sport Evolution (E30)" (https://sketchfab.com/3d-models/1990-bmw-m3-sport-evolution-e30-99eaf66a49764c13b80bf8145ebefb2d) by OUTPISTON (https://sketchfab.com/outpiston) is licensed under CC Attribution-NonCommercial-ShareAlike (http://creativecommons.org/licenses/by-nc-sa/4.0/). Modificado (sin motor, menos triángulos, ruedas separadas, pintura blanca).
+
 Laguna Seca:
 - Trazado, muros, puentes y edificios: © OpenStreetMap contributors (ODbL).
 - Relieve: USGS 3DEP (dominio público).

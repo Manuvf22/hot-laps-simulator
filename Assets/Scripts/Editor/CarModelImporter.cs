@@ -14,6 +14,9 @@ namespace HotLaps.EditorTools
     {
         public const string ModelPath = "Assets/Models/MX5/MX5_NA.fbx";
         private const string MaterialFolder = "Assets/Models/MX5/Materials";
+        // Fase 9i: BMW M3 E30 Sport Evolution (preparado en 3ds Max con las mismas reglas de R8)
+        public const string E30ModelPath = "Assets/Models/E30/E30.fbx";
+        private const string E30MaterialFolder = "Assets/Models/E30/Materials";
 
         // El FBX deja las luces en blanco: se tiñen para que se distingan.
         // La óptica trasera va en un rojo oscuro y brillante, distinto de la pintura (0,55; 0,03; 0,05).
@@ -24,7 +27,7 @@ namespace HotLaps.EditorTools
         };
 
         // Ópticas que CarLights enciende por emisión
-        private static readonly string[] EmissiveMaterials = { "MX5_LightRear", "MX5_LightClear" };
+        private static readonly string[] EmissiveMaterials = { "MX5_LightRear", "MX5_LightClear", "E30_LightRear", "E30_LightClear" };
 
         [MenuItem("HotLaps/Preparar modelo MX-5")]
         public static void PrepareMenu()
@@ -34,9 +37,21 @@ namespace HotLaps.EditorTools
         }
 
         /// <summary>Prepara el FBX y lo devuelve; null si no está (los builders usan entonces las primitivas).</summary>
-        public static GameObject LoadCarModel()
+        public static GameObject LoadCarModel() => Prepare(ModelPath, MaterialFolder);
+
+        /// <summary>El modelo del E30, o null si todavía no está (el E30 usa entonces el del MX-5).</summary>
+        public static GameObject LoadE30Model() => Prepare(E30ModelPath, E30MaterialFolder);
+
+        [MenuItem("HotLaps/Preparar modelo E30")]
+        public static void PrepareE30Menu()
         {
-            var importer = AssetImporter.GetAtPath(ModelPath) as ModelImporter;
+            GameObject model = LoadE30Model();
+            Debug.Log(model != null ? $"Modelo listo: {E30ModelPath}" : $"No se encontró {E30ModelPath}");
+        }
+
+        private static GameObject Prepare(string modelPath, string materialFolder)
+        {
+            var importer = AssetImporter.GetAtPath(modelPath) as ModelImporter;
             if (importer == null) return null;
 
             bool changed = false;
@@ -45,39 +60,40 @@ namespace HotLaps.EditorTools
             if (!importer.useFileScale) { importer.useFileScale = true; changed = true; }
             if (importer.addCollider) { importer.addCollider = false; changed = true; }
 
-            if (!AssetDatabase.IsValidFolder(MaterialFolder)) AssetDatabase.CreateFolder("Assets/Models/MX5", "Materials");
+            if (!AssetDatabase.IsValidFolder(materialFolder))
+                AssetDatabase.CreateFolder(System.IO.Path.GetDirectoryName(materialFolder).Replace('\\', '/'), "Materials");
             Dictionary<string, Material> remaps = importer.GetExternalObjectMap()
                 .Where(kv => kv.Value is Material)
                 .ToDictionary(kv => kv.Key.name, kv => (Material)kv.Value);
 
             // Materiales embebidos que todavía no tienen su .mat URP
-            foreach (Material source in AssetDatabase.LoadAllAssetsAtPath(ModelPath).OfType<Material>())
+            foreach (Material source in AssetDatabase.LoadAllAssetsAtPath(modelPath).OfType<Material>())
             {
                 if (remaps.ContainsKey(source.name)) continue;
-                Material urp = GetOrCreateUrpMaterial(source);
+                Material urp = GetOrCreateUrpMaterial(source, materialFolder);
                 importer.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), source.name), urp);
                 changed = true;
             }
 
-            ApplyLightOverrides();
+            ApplyLightOverrides(materialFolder);
             if (changed) importer.SaveAndReimport();
-            return AssetDatabase.LoadAssetAtPath<GameObject>(ModelPath);
+            return AssetDatabase.LoadAssetAtPath<GameObject>(modelPath);
         }
 
         /// <summary>Color y emisión de las ópticas; se aplica también a los .mat ya creados.</summary>
-        private static void ApplyLightOverrides()
+        private static void ApplyLightOverrides(string materialFolder)
         {
             foreach (KeyValuePair<string, Color> kv in ColorOverrides)
             {
-                var mat = AssetDatabase.LoadAssetAtPath<Material>($"{MaterialFolder}/{kv.Key}.mat");
+                var mat = AssetDatabase.LoadAssetAtPath<Material>($"{materialFolder}/{kv.Key}.mat");
                 if (mat == null) continue;
                 mat.SetColor("_BaseColor", kv.Value);
-                if (kv.Key == "MX5_LightRear") mat.SetFloat("_Smoothness", 0.95f);
+                if (kv.Key.EndsWith("_LightRear")) mat.SetFloat("_Smoothness", 0.95f);
                 EditorUtility.SetDirty(mat);
             }
             foreach (string name in EmissiveMaterials)
             {
-                var mat = AssetDatabase.LoadAssetAtPath<Material>($"{MaterialFolder}/{name}.mat");
+                var mat = AssetDatabase.LoadAssetAtPath<Material>($"{materialFolder}/{name}.mat");
                 if (mat == null) continue;
                 mat.EnableKeyword("_EMISSION");
                 mat.SetColor("_EmissionColor", Color.black);
@@ -88,11 +104,32 @@ namespace HotLaps.EditorTools
         }
 
         /// <summary>Pasa el material físico de 3ds Max a URP Lit: color base, metal, suavidad = 1 − rugosidad, transparencia.</summary>
-        private static Material GetOrCreateUrpMaterial(Material source)
+        private static Material GetOrCreateUrpMaterial(Material source, string materialFolder)
         {
-            string path = $"{MaterialFolder}/{source.name}.mat";
+            string path = $"{materialFolder}/{source.name}.mat";
             var existing = AssetDatabase.LoadAssetAtPath<Material>(path);
             if (existing != null) return existing;
+
+            // Modelo con texturas (E30, exportado desde Blender): Unity ya lo importó como URP Lit con sus mapas; se copia tal cual
+            if (source.shader != null && source.shader.name.StartsWith("Universal Render Pipeline"))
+            {
+                var copy = new Material(source) { name = source.name };
+                if (source.name.Contains("Window") || source.name.Contains("glass") || source.name.Contains("TailGlass"))
+                    MakeTransparent(copy, source.name.Contains("Window") ? 0.35f : 0.75f);
+                // El original deja la pintura en negro (el juego de origen la tiñe en ejecución): blanco alpino del Evo
+                if (source.name.Contains("Paint_Material")) copy.SetColor("_BaseColor", new Color(0.92f, 0.92f, 0.90f));
+                // Capa emisiva de las ópticas: invisible apagada (alfa 0, premultiplicado), solo suma la emisión de CarLights
+                if (source.name == "E30_LightClear" || source.name == "E30_LightRear")
+                {
+                    MakeTransparent(copy, 0f);
+                    copy.SetFloat("_Blend", 1f);   // Premultiply: el albedo se multiplica por alfa, la emisión no
+                    copy.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.One);
+                    copy.EnableKeyword("_ALPHAPREMULTIPLY_ON");
+                    copy.SetFloat("_Smoothness", 0f);
+                }
+                AssetDatabase.CreateAsset(copy, path);
+                return copy;
+            }
 
             var mat = new Material(Shader.Find("Universal Render Pipeline/Lit")) { name = source.name };
             Color baseColor = source.HasProperty("_BASE_COLOR") ? source.GetColor("_BASE_COLOR") : Color.gray;
@@ -119,6 +156,22 @@ namespace HotLaps.EditorTools
 
             AssetDatabase.CreateAsset(mat, path);
             return mat;
+        }
+
+        /// <summary>Vidrio: transparencia alfa con la opacidad dada (0 a 1).</summary>
+        private static void MakeTransparent(Material mat, float alpha)
+        {
+            Color c = mat.HasProperty("_BaseColor") ? mat.GetColor("_BaseColor") : Color.white;
+            c.a = alpha;
+            mat.SetColor("_BaseColor", c);
+            mat.SetFloat("_Surface", 1f);
+            mat.SetFloat("_Blend", 0f);
+            mat.SetFloat("_ZWrite", 0f);
+            mat.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            mat.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            mat.SetOverrideTag("RenderType", "Transparent");
+            mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
         }
     }
 }

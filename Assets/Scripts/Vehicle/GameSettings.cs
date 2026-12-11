@@ -36,6 +36,24 @@ namespace HotLaps.Vehicle
 
         public static readonly string[] QualityNames = { "Baja", "Media", "Alta" };
 
+        private const string CarKey = "HotLaps.Car";
+
+        /// <summary>Auto elegido en el menú (Fase 9i): id de <see cref="Physics.CarData"/>. Fija CarSpecs.Current.</summary>
+        public static string CarId
+        {
+            get => Physics.CarData.ById(PlayerPrefs.GetString(CarKey, Physics.CarData.Mx5.Id)).Id;
+            set
+            {
+                Physics.CarSpecs.Current = Physics.CarData.ById(value);
+                PlayerPrefs.SetString(CarKey, Physics.CarSpecs.Current.Id);
+                PlayerPrefs.Save();
+            }
+        }
+
+        /// <summary>Antes de cargar la primera escena: el auto guardado pasa a ser el actual.</summary>
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        private static void LoadCar() => Physics.CarSpecs.Current = Physics.CarData.ById(CarId);
+
         private const string RacingLineKey = "HotLaps.RacingLine";
         public static readonly string[] RacingLineNames = { "Apagada", "Frenadas", "Completa" };
 

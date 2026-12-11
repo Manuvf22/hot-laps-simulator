@@ -14,6 +14,7 @@ namespace HotLaps.UI
 
         private void OnEnable()
         {
+            ShowcaseCar(GameSettings.CarId);
             VisualElement root = GetComponent<UIDocument>().rootVisualElement;
             root.Clear();
             HudStyle.ApplyFont(root);
@@ -187,28 +188,42 @@ namespace HotLaps.UI
         private void BuildCars(VisualElement root)
         {
             carsPanel = SelectPanel(root, "menu-cars", "Elegí el auto", out VisualElement cards);
-            // Potencia máxima P = T(rpm)·ω, con ω = rpm·2π/60, recorriendo la curva de par de CarSpecs cada 50 rpm.
-            float peakW = 0f, peakRpm = 0f;
-            for (float rpm = 1000f; rpm <= Physics.CarSpecs.RedlineRpm; rpm += 50f)
+            foreach (Physics.CarData car in Physics.CarData.All)
             {
-                float w = Physics.CarSpecs.FullLoadTorque(rpm) * rpm * 2f * Mathf.PI / 60f;
-                if (w > peakW) { peakW = w; peakRpm = rpm; }
+                // Potencia máxima P = T(rpm)·ω, con ω = rpm·2π/60, recorriendo la curva de par del auto cada 50 rpm.
+                float peakW = 0f, peakRpm = 0f;
+                for (float rpm = 1000f; rpm <= car.RedlineRpm; rpm += 50f)
+                {
+                    float w = car.FullLoadTorque(rpm) * rpm * 2f * Mathf.PI / 60f;
+                    if (w > peakW) { peakW = w; peakRpm = rpm; }
+                }
+                float hp = peakW / 745.7f;
+                Physics.CarData chosen = car;
+                cards.Add(SelectCard("car-" + car.Id, car.DisplayName, Resources.Load<Texture2D>("Covers/" + car.Id), null, new[]
+                {
+                    $"{hp:0} hp a {peakRpm:0} rpm  ·  {car.Mass:0} kg",
+                    $"{car.Mass / hp:0.0} kg/hp  ·  {car.Drivetrain}",
+                }, () => { GameSettings.CarId = chosen.Id; ShowcaseCar(chosen.Id); RefreshTracks(); ShowTracks(); }));
             }
-            float hp = peakW / 745.7f;
-            cards.Add(SelectCard("car-mx5", "Mazda MX-5 NA 1.6", Resources.Load<Texture2D>("Covers/mx5"), null, new[]
-            {
-                $"{hp:0} hp a {peakRpm:0} rpm  ·  {Physics.CarSpecs.Mass:0} kg",
-                $"{Physics.CarSpecs.Mass / hp:0.0} kg/hp  ·  tracción trasera, caja de 5",
-            }, ShowTracks));
             Button back = HudStyle.FlatButton("Volver", HideAll, "cars-back");
             back.style.marginLeft = 0;
             back.style.alignSelf = Align.FlexStart;
             carsPanel.Add(back);
         }
 
+        private VisualElement tracksRoot;
+
+        /// <summary>Rehace las tarjetas de circuito: la mejor vuelta es la del auto elegido (Fase 9i).</summary>
+        private void RefreshTracks()
+        {
+            tracksPanel?.RemoveFromHierarchy();
+            BuildTracks(tracksRoot);
+        }
+
         private void BuildTracks(VisualElement root)
         {
-            tracksPanel = SelectPanel(root, "menu-tracks", "Elegí el circuito", out VisualElement cards);
+            tracksRoot = root;
+            tracksPanel = SelectPanel(root, "menu-tracks", "Elegí el circuito · " + Physics.CarSpecs.Current.DisplayName, out VisualElement cards);
             foreach (string id in Track.TrackCatalog.Ids)
             {
                 if (!Track.TrackCatalog.Exists(id)) continue;
@@ -590,6 +605,14 @@ namespace HotLaps.UI
             b.RegisterCallback<MouseEnterEvent>(_ => b.style.borderLeftColor = Color.white);
             b.RegisterCallback<MouseLeaveEvent>(_ => b.style.borderLeftColor = primary ? Color.white : HudStyle.Strip);
             return b;
+        }
+
+        /// <summary>Deja visible en la vitrina solo el modelo del auto dado ("Model_&lt;id&gt;"), si existe.</summary>
+        public void ShowcaseCar(string id)
+        {
+            if (Showcase == null || Showcase.Find("Model_" + id) == null) return;
+            foreach (Transform child in Showcase)
+                if (child.name.StartsWith("Model_")) child.gameObject.SetActive(child.name == "Model_" + id);
         }
 
         private void Update()

@@ -3,90 +3,82 @@ using System;
 namespace HotLaps.Physics
 {
     /// <summary>
-    /// Datos fijos del Mazda MX-5 NA 1.6 (R1). Todo en SI.
-    /// Los marcados "calibrable" se ajustaron con el banco de aceleración.
+    /// Datos fijos del auto elegido (R1 / R1b), en SI. Fase 9i: cada auto es un <see cref="CarData"/> y acá se lee
+    /// el de <see cref="Current"/>; la física es la misma para todos.
     /// </summary>
     public static class CarSpecs
     {
         public const float Gravity = 9.81f;
 
+        /// <summary>Auto elegido. Lo fija GameSettings al arrancar y el menú al elegir auto.</summary>
+        public static CarData Current { get; set; } = CarData.Mx5;
+
         // --- Auto real ---
-        public const float Mass = 955f;
-        public const float Wheelbase = 2.265f;
-        public static readonly float[] GearRatios = { 3.136f, 1.888f, 1.330f, 1.000f, 0.814f };
-        public const float ReverseRatio = 3.758f;
+        public static float Mass => Current.Mass;
+        public static float Wheelbase => Current.Wheelbase;
+        public static float[] GearRatios => Current.GearRatios;
+        public static float ReverseRatio => Current.ReverseRatio;
 
         // --- Motor ---
-        // Curva de torque a plena carga: rpm -> Nm. Calibrable solo por debajo de 5000 rpm.
-        public static readonly float[] TorqueCurveRpm = { 1000f, 2000f, 3000f, 4000f, 5500f, 6500f, 7200f };
-        public static readonly float[] TorqueCurveNm = { 85f, 110f, 126f, 134f, 135f, 126f, 105f };
-        public const float IdleRpm = 850f;
-        public const float RedlineRpm = 7200f;
-        public const float EngineInertia = 0.12f;      // kg·m²
-        // Freno motor al soltar: T = 20 Nm + 0,004 Nm/rpm · rpm
-        public const float EngineBrakeBase = 20f;
-        public const float EngineBrakePerRpm = 0.004f;
+        public static float[] TorqueCurveRpm => Current.TorqueCurveRpm;
+        public static float[] TorqueCurveNm => Current.TorqueCurveNm;
+        public static float IdleRpm => Current.IdleRpm;
+        public static float RedlineRpm => Current.RedlineRpm;
+        public static float EngineInertia => Current.EngineInertia;
+        // Freno motor al soltar: T = base + k · rpm
+        public static float EngineBrakeBase => Current.EngineBrakeBase;
+        public static float EngineBrakePerRpm => Current.EngineBrakePerRpm;
 
         // --- Transmisión ---
-        public const float FinalDrive = 4.30f;
-        public const float DrivetrainEfficiency = 0.92f;   // calibrable 0,83–0,92
-        public const float ShiftTime = 0.25f;              // s, calibrable 0,25–0,50
-        public const float ClutchCapacity = 220f;          // Nm
+        public static float FinalDrive => Current.FinalDrive;
+        public static float DrivetrainEfficiency => Current.DrivetrainEfficiency;
+        public static float ShiftTime => Current.ShiftTime;
+        public static float ClutchCapacity => Current.ClutchCapacity;
 
         // --- Aire y rodadura ---
-        public const float DragArea = 0.82f;               // Cd·A en m², calibrable 0,60–0,82
-        public const float AirDensity = 1.20f;             // kg/m³
-        public const float RollingCoefficient = 0.010f;    // calibrable 0,010–0,016
+        public static float DragArea => Current.DragArea;
+        public static float AirDensity => Current.AirDensity;
+        public static float RollingCoefficient => Current.RollingCoefficient;
 
         // --- Ruedas ---
-        public const float WheelRadius = 0.289f;           // 185/60 R14
-        public const float WheelInertia = 0.9f;            // kg·m² por rueda
-        public const float TrackFront = 1.41f;
-        public const float TrackRear = 1.43f;
-        public const float MaxSteerAngle = 35f * (MathF.PI / 180f); // rad
+        public static float WheelRadius => Current.WheelRadius;
+        public static float WheelInertia => Current.WheelInertia;
+        public static float TrackFront => Current.TrackFront;
+        public static float TrackRear => Current.TrackRear;
+        public static float MaxSteerAngle => Current.MaxSteerAngle;
 
         // --- Chasis ---
-        public const float CgHeight = 0.46f;
-        public const float PitchInertia = 1200f;           // kg·m²
-        public const float YawInertia = 1350f;
-        public const float RollInertia = 350f;
+        public static float CgHeight => Current.CgHeight;
+        public static float PitchInertia => Current.PitchInertia;
+        public static float YawInertia => Current.YawInertia;
+        public static float RollInertia => Current.RollInertia;
 
         // --- Suspensión (en rueda) ---
-        public const float MotionRatio = 0.72f;            // rigidez en rueda = k · 0,72²
-        public const float DamperFront = 1500f;            // N·s/m
-        public const float DamperRear = 1300f;
-        public const float AntiRollFront = 8000f;          // N/m de diferencia entre ruedas
-        public const float AntiRollRear = 4000f;
-        public const float SuspensionTravel = 0.09f;       // ± m respecto de la altura estática
+        public static float MotionRatio => Current.MotionRatio;
+        public static float DamperFront => Current.DamperFront;
+        public static float DamperRear => Current.DamperRear;
+        public static float AntiRollFront => Current.AntiRollFront;
+        public static float AntiRollRear => Current.AntiRollRear;
+        public static float SuspensionTravel => Current.SuspensionTravel;
 
         // --- Frenos ---
-        public const float BrakeTorqueTotal = 3200f;       // Nm entre las 4 ruedas al 100 %
-        public const float HandbrakeTorque = 1200f;        // Nm por rueda trasera
+        public static float BrakeTorqueTotal => Current.BrakeTorqueTotal;
+        public static float HandbrakeTorque => Current.HandbrakeTorque;
 
         // --- Neumático (Pacejka) ---
-        public const float LongB = 10f, LongC = 1.65f, LongE = 0.97f;
-        public const float LatB = 9f, LatC = 1.30f, LatE = -0.5f;
-        public const float RelaxationLengthLong = 0.30f;   // m
-        public const float RelaxationLengthLat = 0.40f;    // m
+        public static float LongB => Current.LongB;
+        public static float LongC => Current.LongC;
+        public static float LongE => Current.LongE;
+        public static float LatB => Current.LatB;
+        public static float LatC => Current.LatC;
+        public static float LatE => Current.LatE;
+        public static float RelaxationLengthLong => Current.RelaxationLengthLong;
+        public static float RelaxationLengthLat => Current.RelaxationLengthLat;
 
         /// <summary>Carga estática de fábrica por rueda: Fz0 = m·g/4 (reparto 50/50).</summary>
-        public const float NominalWheelLoad = Mass * Gravity / 4f;
+        public static float NominalWheelLoad => Mass * Gravity / 4f;
 
         /// <summary>Torque a plena carga interpolado linealmente en la curva (Nm).</summary>
-        public static float FullLoadTorque(float rpm)
-        {
-            float[] x = TorqueCurveRpm;
-            float[] y = TorqueCurveNm;
-            if (rpm <= x[0]) return y[0] * MathF.Max(0f, rpm / x[0]);
-            for (int i = 1; i < x.Length; i++)
-            {
-                if (rpm <= x[i])
-                {
-                    float t = (rpm - x[i - 1]) / (x[i] - x[i - 1]);
-                    return y[i - 1] + t * (y[i] - y[i - 1]);
-                }
-            }
-            return y[y.Length - 1];
-        }
+        public static float FullLoadTorque(float rpm) => Current.FullLoadTorque(rpm);
     }
 }

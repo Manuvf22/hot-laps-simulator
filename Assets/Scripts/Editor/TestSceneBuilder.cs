@@ -227,7 +227,8 @@ namespace HotLaps.EditorTools
             return CarController.CreateCar(position, rotation, CarModelImporter.LoadCarModel(),
                 GetFrictionlessPhysicsMaterial(),
                 GetMaterial("CarBody", new Color(0.75f, 0.08f, 0.08f)),
-                GetMaterial("CarWheel", new Color(0.08f, 0.08f, 0.08f)));
+                GetMaterial("CarWheel", new Color(0.08f, 0.08f, 0.08f)),
+                CarModelImporter.LoadE30Model());
         }
 
         internal static Material GetMaterial(string name, Color color)

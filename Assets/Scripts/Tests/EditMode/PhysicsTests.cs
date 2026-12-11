@@ -8,7 +8,7 @@ namespace HotLaps.Tests
     public class TireTests
     {
         private static readonly TireModel Tire = TireModel.Default;
-        private const float Fz0 = CarSpecs.NominalWheelLoad;
+        private static float Fz0 => CarSpecs.NominalWheelLoad;
 
         [Test]
         public void ZeroSlipGivesZeroForce()
@@ -127,7 +127,7 @@ namespace HotLaps.Tests
         public void FullyLockedDifferentialEqualizesSpeeds()
         {
             const float dt = 0.00125f;
-            const float inertia = CarSpecs.WheelInertia;
+            float inertia = CarSpecs.WheelInertia;
             float wl = 10f, wr = 25f;
             float startDiff = MathF.Abs(wl - wr);
             for (int i = 0; i < 10; i++)

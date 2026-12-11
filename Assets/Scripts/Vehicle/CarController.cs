@@ -459,7 +459,8 @@ namespace HotLaps.Vehicle
         /// Sin modelo usa las primitivas, así el juego anda igual si falta el FBX.
         /// </summary>
         public static CarController CreateCar(Vector3 position, Quaternion rotation, GameObject model,
-            PhysicsMaterial bodyPhysics = null, Material bodyMaterial = null, Material wheelMaterial = null)
+            PhysicsMaterial bodyPhysics = null, Material bodyMaterial = null, Material wheelMaterial = null,
+            GameObject e30Model = null)
         {
             var root = new GameObject("MX5");
             root.transform.SetPositionAndRotation(position, rotation);
@@ -484,6 +485,19 @@ namespace HotLaps.Vehicle
             else
             {
                 CarVisual.BuildPrimitiveModel(root.transform, bodyMaterial, wheelMaterial);
+            }
+            // Fase 9i: con el modelo del E30, cada modelo queda en su "Model_<id>" y CarModelSwitch deja uno al arrancar.
+            if (e30Model != null)
+            {
+                var mx5 = new GameObject("Model_mx5").transform;
+                mx5.SetParent(root.transform, false);
+                var parts = new System.Collections.Generic.List<Transform>();
+                foreach (Transform child in root.transform) if (child != mx5) parts.Add(child);
+                foreach (Transform child in parts) child.SetParent(mx5, false);
+                GameObject e30 = Instantiate(e30Model, root.transform, false);
+                e30.name = "Model_e30";
+                e30.SetActive(false);   // inactivo en el editor; CarModelSwitch lo activa si se eligió el E30
+                root.AddComponent<CarModelSwitch>();
             }
             visual.AutoAssign();
             foreach (Transform t in root.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = IgnoreRaycastLayer;

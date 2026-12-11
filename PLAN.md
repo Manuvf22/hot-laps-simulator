@@ -21,6 +21,7 @@
 - [x] Fase 9f: Elegir auto y circuito, trazada recomendada (pedido de Manu)
 - [x] Fase 9g: Ayudas a la vista, delta, repetición y análisis de la vuelta (pedido de Manu)
 - [ ] Fase 9h: HUD agresivo, menú con joystick, trazada de mínima curvatura, frenos que calientan y pulido (pedido de Manu) — parcial: falta que el piloto siga la trazada sin salirse y decidir los 2 tests de curvatura máxima (imposibles en una horquilla de 180°)
+- [x] Fase 9i: Segundo auto, BMW M3 E30 Sport Evolution (pedido de Manu). Quedan los 2 tests de curvatura mínima de la 9h, que no dependen del auto
 
 ---
 
@@ -243,6 +244,18 @@ Leer: R3 (frenos), R4, R5, R6.
 
 ---
 
+## FASE 9i: Segundo auto, BMW M3 E30 Sport Evolution
+Leer: R1, R1b, R2, R8.
+
+- **Datos por auto:** `CarSpecs` deja de ser fijo del MX-5: los datos de R1 y R1b viven en una clase `CarData` (una instancia por auto) y `CarSpecs` lee el auto elegido. La física es la misma para los dos; cambian los números. Los valores de fábrica de `CarSetup` también son por auto (masa, centro de masa, reparto, relación final, diferencial, resortes); el rango de la relación final pasa a 3,0–5,0.
+- **Menú:** la pantalla de auto muestra las dos tarjetas (foto, potencia, peso, kg/hp) y la elección se guarda. El historial de vueltas, el fantasma y los setups guardados son por auto y circuito (el MX-5 conserva sus archivos de antes).
+- **Modelo:** el de Sketchfab "1990 BMW M3 Sport Evolution (E30)" de OUTPISTON (CC BY-NC-SA 4.0, crédito en el README). Preparado con un script de Blender en modo consola (el MCP de 3ds Max no levantó; mismas reglas de R8): borrar el motor, bajar el interior, las parrillas y las ruedas hasta menos de 100.000 triángulos en total (la carrocería pintada queda entera para no manchar el reflejo), separar `Wheel_FL/FR/RL/RR` con pivote en el centro de la rueda, frente hacia +Z como el MX-5, escala por la distancia entre ejes de R1b; los materiales con textura quedan como vienen (22, no se pueden juntar sin rehacer las texturas); exportar `Assets/Models/E30/E30.fbx` con `Textures/` al lado. En Unity: materiales URP y prefab conectado a `CarVisual`, ópticas para `CarLights` (el E30 no tiene faros rebatibles). Mientras no esté el modelo, el E30 usa el del MX-5.
+- **Tests:** los datos del E30 dan 238 PS ± 3 % a 7000 rpm con la curva de torque, el auto elegido cambia `CarSpecs`, y los tests de la física siguen pasando con los dos autos.
+
+**Listo cuando:** se elige el E30 en el menú, se maneja con su modelo en los dos circuitos, acelera de 0 a 100 km/h en 6,5 ± 1 s (el MX-5 sigue en su valor de la Fase 6), sus récords no se mezclan con los del MX-5 y los tests pasan.
+
+---
+
 ## R1. Datos del auto (`CarSpecs`)
 
 **Del auto real, no se tocan:** masa 955 kg · torque máx. 135 Nm a 5500 rpm · 115 hp a 6500 rpm (≈126 Nm) · caja 3,136 / 1,888 / 1,330 / 1,000 / 0,814 · distancia entre ejes 2,265 m.
@@ -272,6 +285,27 @@ Leer: R3 (frenos), R4, R5, R6.
 | Recorrido | ±0,09 m, con tope progresivo | No |
 | Freno total a 100 % | 3200 Nm entre las 4 ruedas | Al manejar |
 | Giro máximo de ruedas | 35° | No |
+
+## R1b. Datos del BMW M3 E30 Sport Evolution (1990)
+
+**Del auto real** (Wikipedia "BMW M3", Bay Area Motorsport, foros e30zone): masa 1200 kg · S14B25 2467 cm³, 175 kW (238 PS) a 7000 rpm, 240 Nm a 4750 rpm, corte 7250 rpm · Getrag 265 "dogleg" 3,72 / 2,40 / 1,77 / 1,26 / 1,00, reversa 4,23 · final 3,25 con autoblocante 25 % · distancia entre ejes 2,562 m · trochas 1,412 / 1,424 m · 225/45 ZR16 (radio 0,305 m) · discos 280 mm ventilados adelante, 282 mm atrás · Cd 0,33.
+
+**Estimados o calibrables:**
+
+| Dato | Valor |
+|---|---|
+| Curva de torque (rpm: Nm) | 1000: 115, 2000: 165, 3000: 198, 4000: 226, 4750: 240, 6000: 240, 7000: 239, 7250: 225 |
+| Ralentí | 900 rpm |
+| Cd·A | 0,72 m² (calibrable, como el MX-5) |
+| Reparto de peso | 52 % adelante |
+| Altura centro de masa | 0,50 m |
+| Inercia (cabeceo, guiñada, rolido) | 1650, 1850, 450 kg·m² |
+| Inercia motor / rueda | 0,15 / 1,1 kg·m² |
+| Resortes del. / tras. | 32 / 38 N/mm |
+| Amortiguación en rueda | 1900 / 1700 N·s/m |
+| Barras en rueda | 10000 / 5000 N/m |
+| Freno total a 100 % | 4000 Nm |
+| Embrague | 340 Nm |
 
 ## R2. Parámetros ajustables (`CarSetup`)
 

@@ -77,8 +77,9 @@ namespace HotLaps.Physics
         /// Fuerza pico D (N) = μ·superficie·condición · Fz · (1 − 0,08·(Fz − Fz0)/Fz0),
         /// con el paréntesis limitado a 0,7–1,15 (sensibilidad a la carga).
         /// </summary>
-        public static float PeakForce(float grip, float fz, float fz0 = CarSpecs.NominalWheelLoad)
+        public static float PeakForce(float grip, float fz, float fz0 = 0f)
         {
+            if (fz0 <= 0f) fz0 = CarSpecs.NominalWheelLoad;
             if (fz <= 0f) return 0f;
             float loadFactor = Math.Clamp(1f - 0.08f * (fz - fz0) / fz0, 0.7f, 1.15f);
             return grip * fz * loadFactor;

@@ -69,7 +69,7 @@ namespace HotLaps.Physics
                 "Más arrastre: menos velocidad máxima."),
             Num(ParamId.PowerPercent, "power", "Potencia", "%", "Motor", 50f, 200f, 100f,
                 "Escala el torque del motor en todo el rango."),
-            Num(ParamId.FinalDrive, "finalDrive", "Relación final", "", "Transmisión", 3.5f, 5.0f, 4.30f,
+            Num(ParamId.FinalDrive, "finalDrive", "Relación final", "", "Transmisión", 3.0f, 5.0f, 4.30f,
                 "Más alta: acelera más, menos velocidad máxima."),
             Choice(ParamId.DifferentialType, "diffType", "Diferencial", "Transmisión",
                 new[] { "Abierto", "Autoblocante" }, 0f,
@@ -124,8 +124,12 @@ namespace HotLaps.Physics
 
         public void ResetToFactory()
         {
-            foreach (ParamDef d in Definitions) values[(int)d.Id] = d.Factory;
+            foreach (ParamDef d in Definitions) values[(int)d.Id] = FactoryValue(d);
         }
+
+        /// <summary>Valor de fábrica para el auto elegido: el de R2, salvo que el auto tenga uno propio (Fase 9i).</summary>
+        public static float FactoryValue(ParamDef d) =>
+            CarSpecs.Current.SetupFactory.TryGetValue(d.Id, out float v) ? v : d.Factory;
 
         public CarSetup Clone()
         {

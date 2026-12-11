@@ -31,10 +31,13 @@ namespace HotLaps.Vehicle
             block = new MaterialPropertyBlock();
             visual = GetComponent<CarVisual>();
 
-            // Posiciones medidas sobre el modelo de R8, en el espacio del auto (m): lente con las tapas arriba
-            headLeft = CreateLight("Headlight_L", LightType.Spot, new Vector3(-0.51f, 0.70f, 1.70f), Color.white);
-            headRight = CreateLight("Headlight_R", LightType.Spot, new Vector3(0.51f, 0.70f, 1.70f), Color.white);
-            brakeLight = CreateLight("BrakeLight", LightType.Point, new Vector3(0f, 0.58f, -2.05f), new Color(1f, 0.05f, 0.02f));
+            // Posiciones medidas sobre cada modelo, en el espacio del auto (m). MX-5: lente con las tapas arriba (R8).
+            bool e30 = Physics.CarSpecs.Current.Id == "e30";
+            Vector3 head = e30 ? new Vector3(0.55f, 0.62f, 2.02f) : new Vector3(0.51f, 0.70f, 1.70f);
+            Vector3 tail = e30 ? new Vector3(0f, 0.62f, -2.22f) : new Vector3(0f, 0.58f, -2.05f);
+            headLeft = CreateLight("Headlight_L", LightType.Spot, new Vector3(-head.x, head.y, head.z), Color.white);
+            headRight = CreateLight("Headlight_R", LightType.Spot, head, Color.white);
+            brakeLight = CreateLight("BrakeLight", LightType.Point, tail, new Color(1f, 0.05f, 0.02f));
 
             foreach (Renderer r in GetComponentsInChildren<Renderer>(true))
             {

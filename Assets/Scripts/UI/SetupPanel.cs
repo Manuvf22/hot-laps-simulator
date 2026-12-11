@@ -39,7 +39,10 @@ namespace HotLaps.UI
         private CarSetup baseline = new CarSetup();   // lo que restaura Reset: el último preset o archivo aplicado
 
         private CarSetup Setup => Car.Setup;
-        private static string SetupFolder => Path.Combine(Application.persistentDataPath, "Setups");
+        // Fase 9i: los setups del MX-5 siguen en Setups; los de otro auto, en Setups/<id>.
+        private static string SetupFolder => Physics.CarSpecs.Current == Physics.CarData.Mx5
+            ? Path.Combine(Application.persistentDataPath, "Setups")
+            : Path.Combine(Application.persistentDataPath, "Setups", Physics.CarSpecs.Current.Id);
 
         private void OnEnable()
         {
@@ -382,7 +385,7 @@ namespace HotLaps.UI
                     var range = Row();
                     range.style.justifyContent = Justify.SpaceBetween;
                     range.Add(MakeLabel(FormatValue(d, d.Min), 14, Dim, false));
-                    range.Add(HudStyle.Caption("fábrica " + FormatValue(d, d.Factory), 12));
+                    range.Add(HudStyle.Caption("fábrica " + FormatValue(d, CarSetup.FactoryValue(d)), 12));
                     range.Add(MakeLabel(FormatValue(d, d.Max), 14, Dim, false));
                     row.Add(range);
                     break;

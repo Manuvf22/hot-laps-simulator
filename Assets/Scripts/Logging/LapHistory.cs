@@ -34,10 +34,16 @@ namespace HotLaps.Logging
         public static string DefaultPath => System.IO.Path.Combine(Application.persistentDataPath, FileName);
 
         /// <summary>Un historial por circuito: el propio sigue en lap_history.json; los demás, lap_history_&lt;id&gt;.json.</summary>
-        public static string PathFor(string trackId) =>
-            string.IsNullOrEmpty(trackId) || trackId == Track.TrackCatalog.OwnId
-                ? DefaultPath
-                : System.IO.Path.Combine(Application.persistentDataPath, $"lap_history_{trackId}.json");
+        /// Fase 9i: con otro auto que el MX-5 se agrega su id (lap_history_e30.json, lap_history_laguna_seca_e30.json).
+        public static string PathFor(string trackId)
+        {
+            Physics.CarData car = Physics.CarSpecs.Current;
+            string suffix = car == Physics.CarData.Mx5 ? "" : "_" + car.Id;
+            bool own = string.IsNullOrEmpty(trackId) || trackId == Track.TrackCatalog.OwnId;
+            if (own && suffix == "") return DefaultPath;
+            string name = own ? $"lap_history{suffix}.json" : $"lap_history_{trackId}{suffix}.json";
+            return System.IO.Path.Combine(Application.persistentDataPath, name);
+        }
 
         public static LapHistory Load(string path)
         {
@@ -77,7 +83,7 @@ namespace HotLaps.Logging
             foreach (ParamDef d in CarSetup.Definitions)
             {
                 float v = setup.Get(d.Id);
-                if (Math.Abs(v - d.Factory) < 1e-4f) continue;
+                if (Math.Abs(v - CarSetup.FactoryValue(d)) < 1e-4f) continue;
                 if (sb.Length > 0) sb.Append(" · ");
                 sb.Append(d.Name).Append(' ');
                 switch (d.Kind)
