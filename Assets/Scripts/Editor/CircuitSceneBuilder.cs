@@ -91,7 +91,7 @@ namespace HotLaps.EditorTools
                 meshes.AddRange(CircuitSigns.Build(def, path, branding.transform, branding.Real));
                 branding.Apply();
                 SaveMeshes(meshes, meshFolder);
-                LagunaEnvironment.SetSky();
+                LagunaEnvironment.SetSky(lightGo.transform.forward);
             }
 
             (Vector3 spawn, Quaternion rotation) = TrackSession.StartPose(path, def.FinishDistance, 60f);
@@ -121,6 +121,16 @@ namespace HotLaps.EditorTools
             WeatherEffects weather = sessionGo.AddComponent<WeatherEffects>();
             weather.Car = car;
             weather.Sun = light;
+            // Bruma con sol y post-procesado de cada pista (los cerros de Laguna están a 1–3 km)
+            weather.SunnyHaze = own ? 0.0003f : 0.00035f;
+            weather.HazeColor = own ? new Color(0.70f, 0.74f, 0.80f) : LagunaEnvironment.SkyHorizon;
+            TrackLook look = sessionGo.AddComponent<TrackLook>();
+            look.Contrast = own ? 8f : 12f;
+            look.Saturation = own ? 6f : 4f;
+            look.Temperature = own ? 0f : 6f;   // Laguna: luz cálida de la tarde de California
+            look.PostExposure = own ? 0.1f : 0.2f;
+            look.BloomThreshold = own ? 1.4f : 1.0f;   // el HDRI del circuito propio trae el sol muy brillante
+            look.BloomIntensity = own ? 0.15f : 0.3f;
 
             var camGo = new GameObject("Main Camera") { tag = "MainCamera" };
             var cam = camGo.AddComponent<Camera>();

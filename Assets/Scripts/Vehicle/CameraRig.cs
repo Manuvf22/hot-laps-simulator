@@ -30,6 +30,14 @@ namespace HotLaps.Vehicle
         private float orbitPitch = 15f;  // grados sobre la horizontal
         private float orbitDistance = 6f;
 
+        // Ojo del piloto en el E30 (m), medido sobre su modelo: volante centrado, techo y parabrisas a la vista
+        public static readonly Vector3 E30CockpitOffset = new Vector3(-0.37f, 1.07f, -0.32f);
+
+        private void Start()
+        {
+            if (Physics.CarSpecs.Current.Id == "e30") CockpitOffset = E30CockpitOffset;
+        }
+
         private void LateUpdate()
         {
             if (Target == null) return;

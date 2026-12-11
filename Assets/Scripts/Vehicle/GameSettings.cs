@@ -66,7 +66,7 @@ namespace HotLaps.Vehicle
 
         /// <summary>
         /// Calidad gráfica, 0..2, aplicada a la cámara principal: Baja sin sombras ni antialiasing, Media con sombras
-        /// y FXAA, Alta con sombras y SMAA. No toca los assets del proyecto.
+        /// y FXAA, Alta con sombras y SMAA; Media y Alta suman el post-procesado de la pista. No toca los assets del proyecto.
         /// </summary>
         public static int Quality
         {
@@ -85,6 +85,8 @@ namespace HotLaps.Vehicle
             var data = cam.GetUniversalAdditionalCameraData();
             int q = Quality;
             data.renderShadows = q > 0;
+            // Post-procesado (TrackLook) solo en las pistas y desde calidad Media
+            data.renderPostProcessing = q > 0 && Object.FindFirstObjectByType<HotLaps.Track.TrackLook>() != null;
             data.antialiasing = q == 0 ? AntialiasingMode.None : q == 1 ? AntialiasingMode.FastApproximateAntialiasing
                 : AntialiasingMode.SubpixelMorphologicalAntiAliasing;
             data.antialiasingQuality = AntialiasingQuality.High;

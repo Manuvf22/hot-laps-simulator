@@ -29,6 +29,7 @@ namespace HotLaps.Vehicle
         {
             if (Car == null) Car = GetComponent<CarController>();
             sampleRate = AudioSettings.outputSampleRate;
+            synth.Sound = EngineSynth.ForCar(CarSpecs.Current.Id);
             LoadLoops();
             AudioSource source = GetComponent<AudioSource>();
             source.playOnAwake = false;

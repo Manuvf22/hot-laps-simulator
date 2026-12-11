@@ -22,6 +22,7 @@
 - [x] Fase 9g: Ayudas a la vista, delta, repetición y análisis de la vuelta (pedido de Manu)
 - [ ] Fase 9h: HUD agresivo, menú con joystick, trazada de mínima curvatura, frenos que calientan y pulido (pedido de Manu) — parcial: falta que el piloto siga la trazada sin salirse y decidir los 2 tests de curvatura máxima (imposibles en una horquilla de 180°)
 - [x] Fase 9i: Segundo auto, BMW M3 E30 Sport Evolution (pedido de Manu). Quedan los 2 tests de curvatura mínima de la 9h, que no dependen del auto
+- [x] Retoques (pedido de Manu, sin fase): cámara de cockpit del E30 en su asiento, volante del E30 separado y girando, interior con más detalle, sonido propio del S14 (perfil del sintetizador con admisión), post-procesado por pista (ACES, bloom, color, viñeta; apagado en calidad Baja), bruma con sol, cielo con nubes y pasto seco con detalle en Laguna Seca
 
 ---
 

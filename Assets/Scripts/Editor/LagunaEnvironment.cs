@@ -217,25 +217,118 @@ namespace HotLaps.EditorTools
         }
 
         /// <summary>
-        /// Cielo despejado como en las fotos (cielo procedural de Unity) con el suelo del horizonte dorado. El HDRI del
-        /// circuito propio muestra árboles de un parque en el horizonte, que en Laguna Seca no van.
+        /// Cielo de verano de Monterey: panorama latitud-longitud generado acá (Skybox/Panoramic), con degradé del
+        /// horizonte al cenit, cúmulos sueltos y el resplandor del sol en la dirección de la luz. Cero costo al jugar:
+        /// es una textura. El HDRI del circuito propio muestra árboles de un parque en el horizonte, que acá no van.
         /// </summary>
-        public static void SetSky()
+        public static void SetSky(Vector3 lightForward)
         {
             string path = "Assets/Materials/LagunaSky.mat";
             var sky = AssetDatabase.LoadAssetAtPath<Material>(path);
+            Shader shader = Shader.Find("Skybox/Panoramic");
             if (sky == null)
             {
-                sky = new Material(Shader.Find("Skybox/Procedural"));
+                sky = new Material(shader);
                 AssetDatabase.CreateAsset(sky, path);
             }
-            sky.SetFloat("_SunSize", 0.035f);
-            sky.SetFloat("_AtmosphereThickness", 0.85f);
-            sky.SetColor("_SkyTint", new Color(0.46f, 0.52f, 0.62f));
-            sky.SetColor("_GroundColor", new Color(0.52f, 0.47f, 0.38f));
-            sky.SetFloat("_Exposure", 1.1f);
+            sky.shader = shader;
+            sky.SetTexture("_MainTex", SkyTexture(-lightForward.normalized));
+            sky.SetFloat("_Mapping", 1f);        // latitud-longitud
+            sky.SetFloat("_ImageType", 0f);      // 360°
+            sky.SetFloat("_Exposure", 1f);
+            sky.SetColor("_Tint", new Color(0.5f, 0.5f, 0.5f));
+            sky.SetFloat("_Rotation", 0f);
             EditorUtility.SetDirty(sky);
             RenderSettings.skybox = sky;
+        }
+
+        public static readonly Color SkyHorizon = new Color(0.74f, 0.81f, 0.89f);
+        private static readonly Color SkyZenith = new Color(0.22f, 0.40f, 0.72f);
+
+        /// <summary>
+        /// Píxel (u, v) → dirección, inverso del shader Panoramic: u = 0,5 − atan2(z, x)/2π, v = 1 − acos(y)/π.
+        /// Nubes: la dirección corta un plano a 1500 m (p = d·H/d_y) y ahí se muestrea ruido fractal; se desvanecen
+        /// cerca del horizonte. Sol: resplandor = 0,25·s¹² + 0,5·s²⁰⁰ con s = cos del ángulo al sol.
+        /// </summary>
+        private static Texture2D SkyTexture(Vector3 sun)
+        {
+            string texPath = ArtFolder + "/LagunaSky.jpg";
+            const int w = 4096, h = 2048;
+            var px = new Color32[w * h];
+            var ground = new Color(0.55f, 0.50f, 0.40f);
+            var cloudLit = new Color(1f, 0.99f, 0.97f);
+            var cloudShade = new Color(0.60f, 0.65f, 0.74f);
+            var sunColor = new Color(1f, 0.93f, 0.80f);
+            const float cloudHeight = 1500f, cloudScale = 1f / 2200f;   // m, 1/m
+            for (int y = 0; y < h; y++)
+            {
+                float lat = (1f - (y + 0.5f) / h) * Mathf.PI;   // 0 en el cenit
+                float dy = Mathf.Cos(lat), r = Mathf.Sin(lat);
+                for (int x = 0; x < w; x++)
+                {
+                    float lon = (0.5f - (x + 0.5f) / w) * 2f * Mathf.PI;
+                    var d = new Vector3(r * Mathf.Cos(lon), dy, r * Mathf.Sin(lon));
+                    Color c;
+                    if (dy < 0f)
+                        c = Color.Lerp(SkyHorizon, ground, Mathf.SmoothStep(0f, 1f, -dy * 8f));
+                    else
+                    {
+                        // Degradé: t = 1 − e^(−4·d_y), casi todo el cambio en los primeros 30°
+                        c = Color.Lerp(SkyHorizon, SkyZenith, 1f - Mathf.Exp(-4f * dy));
+                        if (dy > 0.02f)
+                        {
+                            float k = cloudHeight / dy * cloudScale;
+                            float u = d.x * k, v = d.z * k;
+                            float n = Fbm(u, v);
+                            float density = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.56f, 0.74f, n));
+                            if (density > 0f)
+                            {
+                                // Lado del sol más claro: se mira la densidad un poco hacia el sol
+                                float toward = Fbm(u + sun.x * 0.08f, v + sun.z * 0.08f);
+                                float shade = Mathf.Clamp01((toward - n) * 4f + 0.5f);
+                                Color cloud = Color.Lerp(cloudLit, cloudShade, shade * 0.7f + (1f - density) * 0.2f);
+                                float fade = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.02f, 0.25f, dy));
+                                cloud = Color.Lerp(SkyHorizon, cloud, 0.35f + 0.65f * fade);
+                                c = Color.Lerp(c, cloud, density * (0.4f + 0.6f * fade));
+                            }
+                        }
+                    }
+                    float sDot = Mathf.Max(0f, Vector3.Dot(d, sun));
+                    c += sunColor * (0.25f * Mathf.Pow(sDot, 12f) + 0.5f * Mathf.Pow(sDot, 200f));
+                    if (sDot > 0.99985f) c = Color.white;   // disco de ~1°
+                    px[y * w + x] = (Color32)new Color(Mathf.Clamp01(c.r), Mathf.Clamp01(c.g), Mathf.Clamp01(c.b));
+                }
+            }
+            var tex = new Texture2D(w, h, TextureFormat.RGB24, false);
+            tex.SetPixels32(px);
+            tex.Apply();
+            File.WriteAllBytes(texPath, tex.EncodeToJPG(92));
+            UnityEngine.Object.DestroyImmediate(tex);
+            AssetDatabase.ImportAsset(texPath);
+            if (AssetImporter.GetAtPath(texPath) is TextureImporter imp)
+            {
+                imp.mipmapEnabled = false;            // con mipmaps aparece una costura en u = 0
+                imp.wrapModeU = TextureWrapMode.Repeat;
+                imp.wrapModeV = TextureWrapMode.Clamp;
+                imp.maxTextureSize = 4096;
+                imp.textureCompression = TextureImporterCompression.CompressedHQ;
+                imp.SaveAndReimport();
+            }
+            return AssetDatabase.LoadAssetAtPath<Texture2D>(texPath);
+        }
+
+        /// <summary>Ruido fractal de 5 octavas (cada una al doble de frecuencia y la mitad de amplitud), 0..1.</summary>
+        private static float Fbm(float x, float y)
+        {
+            float sum = 0f, amp = 0.5f, freq = 1f, norm = 0f;
+            for (int o = 0; o < 5; o++)
+            {
+                sum += amp * Mathf.PerlinNoise(x * freq + 31.7f * o + 1000f, y * freq - 17.3f * o + 1000f);
+                norm += amp;
+                amp *= 0.5f;
+                freq *= 2.03f;
+            }
+            return sum / norm;
         }
 
         /// <summary>Manchas dorado y oliva, mezcladas un 28 % con el celeste de la bruma.</summary>
@@ -963,29 +1056,47 @@ namespace HotLaps.EditorTools
             return m;
         }
 
-        /// <summary>Detalle gris (media 0,5 en sRGB, neutro con ×2) de 256 px = 4 m, para que la foto aérea no se vea borrosa de cerca.</summary>
+        /// <summary>Detalle gris (media 0,5 en sRGB, neutro con ×2) de 512 px = 4 m con hebras de pasto seco, para que la foto aérea no se vea borrosa de cerca.</summary>
         private static Texture2D DetailTexture()
         {
-            string texPath = ArtFolder + "/GroundDetail.asset";
+            string texPath = ArtFolder + "/GroundDetail3.asset";
             var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(texPath);
             if (tex != null) return tex;
-            const int size = 256;
+            AssetDatabase.DeleteAsset(ArtFolder + "/GroundDetail.asset");
+            AssetDatabase.DeleteAsset(ArtFolder + "/GroundDetail2.asset");
+            const int size = 512;
             tex = new Texture2D(size, size, TextureFormat.RGBA32, true) { name = "GroundDetail" };
             var rng = new System.Random(11);
-            var px = new Color[size * size];
+            var g = new float[size * size];
             for (int y = 0; y < size; y++)
             for (int x = 0; x < size; x++)
             {
                 float u = (float)x / size, v = (float)y / size;
-                float n = 0.55f * CircuitDecoration.Tileable(u, v, 4f) + 0.45f * CircuitDecoration.Tileable(u, v, 32f);
-                float g = 0.5f + 0.16f * (n - 0.5f) * 2f + 0.06f * ((float)rng.NextDouble() - 0.5f);
-                px[y * size + x] = new Color(g, g, g, 1f);
+                // Manchas de 2 m, grumos de 25 cm y grano fino: amplitudes ±0,11, ±0,10 y ±0,04 alrededor de 0,5
+                float n1 = CircuitDecoration.Tileable(u, v, 2f) - 0.5f;
+                float n2 = CircuitDecoration.Tileable(u, v, 16f) - 0.5f;
+                g[y * size + x] = 0.5f + 0.22f * n1 + 0.2f * n2 + 0.04f * ((float)rng.NextDouble() - 0.5f);
             }
-            tex.SetPixels(px);
+            // Pasto seco: 9000 hebras de 5 a 14 px (4 a 11 cm) en direcciones al azar, más claras u oscuras
+            for (int b = 0; b < 9000; b++)
+            {
+                float x0 = (float)rng.NextDouble() * size, y0 = (float)rng.NextDouble() * size;
+                float ang = (float)rng.NextDouble() * Mathf.PI, len = 5f + 9f * (float)rng.NextDouble();
+                float delta = rng.NextDouble() < 0.6 ? 0.13f : -0.15f;
+                float dx = Mathf.Cos(ang), dy = Mathf.Sin(ang);
+                for (float t = 0f; t < len; t += 0.7f)
+                {
+                    int px = ((int)(x0 + dx * t) % size + size) % size, py = ((int)(y0 + dy * t) % size + size) % size;
+                    g[py * size + px] += delta * (1f - t / len * 0.5f);
+                }
+            }
+            var pixels = new Color[size * size];
+            for (int i = 0; i < pixels.Length; i++) { float c = Mathf.Clamp01(g[i]); pixels[i] = new Color(c, c, c, 1f); }
+            tex.SetPixels(pixels);
             tex.Apply();
             tex.wrapMode = TextureWrapMode.Repeat;
             tex.filterMode = FilterMode.Trilinear;
-            tex.anisoLevel = 4;
+            tex.anisoLevel = 8;
             AssetDatabase.CreateAsset(tex, texPath);
             return tex;
         }

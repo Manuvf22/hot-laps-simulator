@@ -1,5 +1,5 @@
 # Prepara el modelo del E30 (Fase 9i). Uso:
-# blender -b --factory-startup --python Tools/prepare_e30_blender.py -- "<glb>" "<salida>/E30.fbx" '{"Interior":0.12,"Coloured":0.25,"Paint":1.0,"GrilleNoAlpha":0.25,"_wheel":0.28}'
+# blender -b --factory-startup --python Tools/prepare_e30_blender.py -- "<glb>" "<salida>/E30.fbx" '{"Interior":0.4,"Coloured":0.3,"Paint":1.0,"GrilleNoAlpha":0.25,"_wheel":0.4}'
 import bpy, bmesh, sys, os, json
 from mathutils import Vector, Matrix
 args = sys.argv[sys.argv.index("--")+1:]
@@ -126,6 +126,42 @@ for o in parts:
     if mat and mat.name == "red_glass": mat.name = "E30_TailGlass"
 
 body = join(parts, "Body")
+
+# Volante: las piezas sueltas del interior con centro a menos de 0,1 m del aro (medido en este espacio: x = +0,335,
+# y = −0,32, z = 0,80; −Y es el frente) y de menos de 0,42 m. Va a su propio objeto con el pivote en el centro
+# y el eje Z local en la columna (normal del aro = autovector de menor varianza de sus vértices).
+import numpy as np
+WHEEL_C = Vector((0.335, -0.32, 0.80))
+bm = bmesh.new(); bm.from_mesh(body.data); bm.faces.ensure_lookup_table()
+seen = set(); pick = []
+for f in bm.faces:
+    if f.index in seen: continue
+    stack = [f]; comp = []; seen.add(f.index)
+    while stack:
+        g = stack.pop(); comp.append(g)
+        for e in g.edges:
+            for h in e.link_faces:
+                if h.index not in seen: seen.add(h.index); stack.append(h)
+    vs = {v for g in comp for v in g.verts}
+    mn = Vector([min(v.co[i] for v in vs) for i in range(3)]); mx = Vector([max(v.co[i] for v in vs) for i in range(3)])
+    if ((mn + mx) / 2 - WHEEL_C).length < 0.1 and max(mx - mn) < 0.42: pick.extend(g.index for g in comp)
+bm.free()
+if pick:
+    for p in body.data.polygons: p.select = False
+    for i in pick: body.data.polygons[i].select = True
+    bpy.ops.object.select_all(action='DESELECT'); body.select_set(True); bpy.context.view_layer.objects.active = body
+    bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.separate(type='SELECTED'); bpy.ops.object.mode_set(mode='OBJECT')
+    sw = next(o for o in bpy.context.selected_objects if o != body); sw.name = "SteeringWheel"
+    pts = np.array([v.co[:] for v in sw.data.vertices]); c = pts.mean(axis=0)
+    w, vecs = np.linalg.eigh(np.cov((pts - c).T))
+    n = Vector(vecs[:, 0]).normalized()
+    if n.y > 0: n = -n                               # columna hacia el frente (−Y)
+    x = (Vector((1, 0, 0)) - n * n.x).normalized(); y = n.cross(x)
+    R = Matrix((x, y, n)).transposed().to_4x4()      # columnas = ejes locales
+    M = Matrix.Translation(Vector(c)) @ R
+    sw.data.transform(M.inverted()); sw.matrix_world = M
+    print("STEER", len(pick), "faces, centro", [round(v, 3) for v in c], "columna", [round(v, 3) for v in n])
+    wheels["SteeringWheel"] = sw
 total = tris(body) + sum(tris(w) for w in wheels.values())
 for o in [body] + list(wheels.values()):
     print("TRIS", o.name, tris(o))

@@ -14,6 +14,9 @@ namespace HotLaps.Track
         public CarController Car;
         public Light Sun;
         public string AsphaltMaterialName = "TrackAsphalt";
+        // Bruma con sol (perspectiva aérea): niebla exponencial, transmitancia e^(−densidad·d); 0 = sin bruma
+        public float SunnyHaze = 0f;                                  // 1/m
+        public Color HazeColor = new Color(0.72f, 0.78f, 0.86f);
 
         private Material asphalt, sky;
         private Color dryColor;
@@ -89,10 +92,11 @@ namespace HotLaps.Track
             RenderSettings.ambientSkyColor = new Color(0.55f, 0.6f, 0.7f) * a;
             RenderSettings.ambientEquatorColor = new Color(0.42f, 0.44f, 0.45f) * a;
             RenderSettings.ambientGroundColor = new Color(0.25f, 0.25f, 0.22f) * a;
-            RenderSettings.fog = weather != Weather.Sunny;
+            RenderSettings.fog = weather != Weather.Sunny || SunnyHaze > 0f;
             RenderSettings.fogMode = FogMode.Exponential;
-            RenderSettings.fogDensity = weather == Weather.Cloudy ? 0.0025f : 0.006f;
-            RenderSettings.fogColor = weather == Weather.Cloudy ? new Color(0.62f, 0.65f, 0.7f) : new Color(0.5f, 0.53f, 0.58f);
+            RenderSettings.fogDensity = weather == Weather.Sunny ? SunnyHaze : weather == Weather.Cloudy ? 0.0025f : 0.006f;
+            RenderSettings.fogColor = weather == Weather.Sunny ? HazeColor
+                : weather == Weather.Cloudy ? new Color(0.62f, 0.65f, 0.7f) : new Color(0.5f, 0.53f, 0.58f);
             if (sky != null)
             {
                 if (sky.HasProperty("_Exposure")) sky.SetFloat("_Exposure", weather == Weather.Sunny ? 1f : weather == Weather.Cloudy ? 0.55f : 0.4f);

@@ -115,9 +115,11 @@ namespace HotLaps.EditorTools
             {
                 var copy = new Material(source) { name = source.name };
                 if (source.name.Contains("Window") || source.name.Contains("glass") || source.name.Contains("TailGlass"))
-                    MakeTransparent(copy, source.name.Contains("Window") ? 0.35f : 0.75f);
+                    MakeTransparent(copy, source.name.Contains("Window") ? 0.18f : 0.75f);
                 // El original deja la pintura en negro (el juego de origen la tiñe en ejecución): blanco alpino del Evo
                 if (source.name.Contains("Paint_Material")) copy.SetColor("_BaseColor", new Color(0.92f, 0.92f, 0.90f));
+                // Tela y plástico del interior: con el brillo del glTF el mapa de normales se ve granulado en el cockpit
+                if (source.name.Contains("InteriorA_Material")) copy.SetFloat("_Smoothness", 0.15f);
                 // Capa emisiva de las ópticas: invisible apagada (alfa 0, premultiplicado), solo suma la emisión de CarLights
                 if (source.name == "E30_LightClear" || source.name == "E30_LightRear")
                 {
