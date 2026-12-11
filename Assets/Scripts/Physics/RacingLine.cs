@@ -114,17 +114,19 @@ namespace HotLaps.Physics
                 if (Phase[i] == LinePhase.Accelerate || Phase[(i - 1 + Count) % Count] != LinePhase.Accelerate) continue;
                 int length = 0;
                 float min = Speed[i];
+                int apex = i;
                 bool brakes = false;
                 while (Phase[(i + length) % Count] != LinePhase.Accelerate && length < Count)
                 {
                     int m = (i + length) % Count;
-                    min = Math.Min(min, Speed[m]);
+                    if (Speed[m] < min) { min = Speed[m]; apex = m; }
                     brakes |= Phase[m] == LinePhase.Brake;
                     length++;
                 }
                 if (!brakes) continue;
                 float drop = Speed[i] - min;
                 BrakeDrops.Add(drop);
+                Apexes.Add(apex);
                 float strength = Math.Min(1f, drop / 25f);
                 for (int m = 0; m < length; m++)
                     if (Phase[(i + m) % Count] == LinePhase.Brake) BrakeStrength[(i + m) % Count] = strength;
@@ -136,6 +138,9 @@ namespace HotLaps.Physics
 
         /// <summary>Caída de velocidad de cada zona de frenada (m/s), en el orden del recorrido.</summary>
         public System.Collections.Generic.List<float> BrakeDrops { get; } = new System.Collections.Generic.List<float>();
+
+        /// <summary>Punto de menor velocidad (vértice) de cada zona de frenada, en el mismo orden que BrakeDrops.</summary>
+        public System.Collections.Generic.List<int> Apexes { get; } = new System.Collections.Generic.List<int>();
 
         /// <summary>Curvas que obligan a frenar más de <paramref name="minDrop"/> m/s.</summary>
         public int CountCorners(float minDrop)

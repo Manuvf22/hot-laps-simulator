@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using HotLaps.Logging;
 using HotLaps.Physics;
+using HotLaps.Track;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UIElements;
@@ -94,6 +95,64 @@ namespace HotLaps.UI
             if (lapPanel != null) lapPanel.style.display = DisplayStyle.None;
         }
 
+        public const float CornerWindow = 50f;   // m
+
+        /// <summary>
+        /// Con las grabaciones del fantasma (Fase 9h): delta contra la mejor vuelta cada 50 m; el tramo donde más
+        /// creció es donde más se perdió, y se nombra por la curva más cercana (los carteles T del circuito o, si no
+        /// tiene, los vértices de la trazada numerados desde la largada).
+        /// </summary>
+        private string WorstCorner(out float loss)
+        {
+            loss = 0f;
+            var ghost = FindFirstObjectByType<GhostCar>();
+            var session = FindFirstObjectByType<TrackSession>();
+            if (ghost == null || session == null || ghost.Last == null) return null;
+            GhostLap reference = ghost.Best == ghost.Last ? ghost.PreviousBest : ghost.Best;
+            if (reference == null || reference.Count < 2) return null;
+            float[] delta = ghost.Last.DeltaTo(reference);
+            float[] s = ghost.Last.Distances();
+            float worstS = 0f;
+            int j = 0;
+            for (int i = 0; i < s.Length; i++)
+            {
+                while (j < i && s[i] - s[j] > CornerWindow) j++;
+                float grow = delta[i] - delta[j];
+                if (grow > loss) { loss = grow; worstS = 0.5f * (s[i] + s[j]); }
+            }
+            if (loss < 0.05f) return null;
+            // La grabación arranca en la meta: distancia sobre la pista = meta + s
+            float trackS = session.Path.WrapDistance(session.Definition.FinishDistance + worstS);
+            return NearestCorner(session, trackS);
+        }
+
+        private static string NearestCorner(TrackSession session, float s)
+        {
+            string best = null;
+            float bestGap = float.MaxValue;
+            TrackPath path = session.Path;
+            void Try(string name, float at)
+            {
+                float gap = Mathf.Abs(path.DeltaDistance(at, s));
+                if (gap < bestGap) { bestGap = gap; best = name; }
+            }
+            foreach (var kv in session.Definition.Landmarks)
+                if (System.Text.RegularExpressions.Regex.IsMatch(kv.Key, "^T[0-9]+A?$")) Try(kv.Key, kv.Value);
+            if (best == null)
+            {
+                var k = new float[path.Count];
+                for (int i = 0; i < k.Length; i++) k[i] = path.Curvature(i);
+                var line = new RacingLine(k, path.Step);
+                // Vértices en orden desde la meta: curva 1, 2, ...
+                var apexes = new List<float>();
+                for (int i = 0; i < line.Apexes.Count; i++)
+                    if (line.BrakeDrops[i] > 12f / 3.6f) apexes.Add(path.WrapDistance(line.Apexes[i] * path.Step - session.Definition.FinishDistance));
+                apexes.Sort();
+                for (int i = 0; i < apexes.Count; i++) Try($"curva {i + 1}", path.WrapDistance(apexes[i] + session.Definition.FinishDistance));
+            }
+            return best ?? $"a los {s:0} m";
+        }
+
         private void RefreshLap()
         {
             IReadOnlyList<LapRecord> laps = Laps;
@@ -136,6 +195,10 @@ namespace HotLaps.UI
                 diffBox.Add(MakeLabel(lost > 0f
                         ? $"Donde más perdiste: S{worst + 1} (+{lost.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture)} s)"
                         : "Mejoraste en los tres sectores", 18, lost > 0f ? Slower : Text, true, "best-worst"));
+                string corner = WorstCorner(out float cornerLoss);
+                if (corner != null)
+                    diffBox.Add(MakeLabel($"Curva que más te costó: {corner} (+{cornerLoss.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)} s)",
+                        18, Slower, true, "best-corner"));
             }
 
             var diff = SessionLog.Diff(previous.Setup, last.Setup);

@@ -20,6 +20,7 @@
 - [x] Fase 9e: Clima, temperatura de neumáticos, repetición, historial y decoración (pedido de Manu)
 - [x] Fase 9f: Elegir auto y circuito, trazada recomendada (pedido de Manu)
 - [x] Fase 9g: Ayudas a la vista, delta, repetición y análisis de la vuelta (pedido de Manu)
+- [ ] Fase 9h: HUD agresivo, menú con joystick, trazada de mínima curvatura, frenos que calientan y pulido (pedido de Manu) — parcial: falta que el piloto siga la trazada sin salirse y decidir los 2 tests de curvatura máxima (imposibles en una horquilla de 180°)
 
 ---
 
@@ -224,6 +225,21 @@ Leer: R3 (frenos), R6, R7.
 - **Trazada que se apaga sola:** tiempo ideal del perfil T* = Σ Δs / v; tras 3 vueltas válidas por debajo de 1,15·T* la trazada pasa de "completa" a "solo frenadas" y lo avisa.
 
 **Listo cuando:** cada punto anda en los dos circuitos y los tests pasan.
+
+---
+
+## FASE 9h: HUD agresivo, menú con joystick, trazada de mínima curvatura, frenos que calientan y pulido
+Leer: R3 (frenos), R4, R5, R6.
+
+- **HUD agresivo:** números en itálica y más gruesos, velocidad más grande, barras con cortes en diagonal, franja roja detrás de la marcha; luces de cambio a todo el ancho del tablero que en el limitador titilan con un destello rojo en los bordes de la pantalla; la marcha salta al cambiar; sectores violeta (mejor de la sesión), verde (mejor tuyo) o amarillo; estela de 2 s en el círculo de G.
+- **Menú con joystick:** cruz o palanca izquierda mueven el foco entre botones y tarjetas, A elige, B vuelve; el botón con foco se marca igual que con el mouse.
+- **Trazada de mínima curvatura:** desplazamiento lateral n(s) dentro de la pista (ancho − margen), que minimiza Σ κ² con κ ≈ κ₀ + n″ (iterativo, suavizado con restricción de bordes). El perfil de velocidad v = √(μg/|κ|) usa esa curvatura y la cinta se dibuja sobre esa línea. El piloto automático la sigue con velocidad objetivo del perfil.
+- **Frenos que calientan:** temperatura por rueda con dT/dt = (P_freno·f − h·(T − T_aire)) / C, P_freno = T_freno·ω; μ de la pastilla baja linealmente sobre 500 °C (fade) y la pastilla se gasta proporcional a la energía disipada. Se ven en la silueta del auto como las cubiertas.
+- **Repetición:** las cámaras de TV siguen al auto con paneo suave (sin cortes secos al cambiar de cámara se interpola 0,4 s) y el gráfico suma el delta contra la mejor vuelta.
+- **Aviso de vuelta:** además del sector, la curva (landmark más cercano) donde más se perdió, comparando el tiempo cada 50 m con la mejor.
+- **Rendimiento en Laguna:** juntar las mallas estáticas por material para bajar draw calls; objetivo ≥ 100 fps en 1080p en el editor.
+
+**Listo cuando:** todo anda en los dos circuitos, la trazada pasa por el vértice de las curvas (tests), el auto en piloto automático baja su tiempo de vuelta y los tests pasan.
 
 ---
 

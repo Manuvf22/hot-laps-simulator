@@ -49,5 +49,38 @@ namespace HotLaps.Track
                 Brake = Mathf.Min(Mathf.Clamp01((speed - vTarget) * 0.3f), Mathf.Max(grip, 0.1f))
             };
         }
-    }
+    
+        /// <summary>
+        /// Piloto rápido (Fase 9h): persecución pura sobre la trazada de mínima curvatura (desplazada offsetAt(s) de la
+        /// central) y velocidad objetivo del perfil de la trazada multiplicada por speedFactor, mirando 0,3 s adelante
+        /// para anticipar las frenadas. Acelerador y freno proporcionales al error de velocidad.
+        /// </summary>
+        public static CarControls DriveLine(TrackPath path, float s, Transform car, float speed, RacingLine line,
+            System.Func<float, float> offsetAt, float speedFactor)
+        {
+            float lookahead = 5f + 0.35f * speed;
+            float ahead = s + lookahead;
+            Vector3 forward = path.ForwardAt(ahead);
+            Vector3 right = Vector3.Cross(Vector3.up, forward).normalized;
+            Vector3 target = path.PositionAt(ahead) + right * offsetAt(ahead);
+            Vector3 local = car.InverseTransformPoint(target);
+            float alpha = Mathf.Atan2(local.x, local.z);
+            float delta = Mathf.Atan(2f * CarSpecs.Wheelbase * Mathf.Sin(alpha) / lookahead);
+            float steer = Mathf.Clamp(delta / CarSpecs.MaxSteerAngle, -1f, 1f);
+
+            int i = path.Wrap(Mathf.RoundToInt((s + 0.3f * speed) / path.Step));
+            float vTarget = line.Speed[i] * speedFactor;
+            float error = vTarget - speed;
+            // Círculo de adherencia: con mucha dirección queda poco agarre para acelerar o frenar, así que los pedales
+            // se limitan según |dirección| (sin esto sale de las curvas a fondo y trompea).
+            // La carga lateral crece con v², así que a baja velocidad (arrancando) el límite casi no actúa.
+            float steerUse = Mathf.Abs(steer) * Mathf.Clamp01(speed * speed / 225f);   // pleno desde 15 m/s
+            return new CarControls
+            {
+                Steer = steer,
+                Throttle = Mathf.Min(Mathf.Clamp01(error * 0.5f + 0.3f), Mathf.Max(0.15f, 1.1f - 1.6f * steerUse)),
+                Brake = Mathf.Min(Mathf.Clamp01(-error * 0.5f), Mathf.Max(0.3f, 1.2f - 1.5f * steerUse))
+            };
+        }
+}
 }

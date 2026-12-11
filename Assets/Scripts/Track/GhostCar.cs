@@ -21,6 +21,8 @@ namespace HotLaps.Track
         public float BestTime { get; private set; } = float.PositiveInfinity;
         /// <summary>Última vuelta completa, válida o no (la usa la repetición).</summary>
         public GhostLap Last { get; private set; }
+        /// <summary>La mejor vuelta antes de la actual mejor (para comparar una vuelta que acaba de ser récord).</summary>
+        public GhostLap PreviousBest { get; private set; }
 
         private GhostLap recording;
         private float nextSample;
@@ -74,6 +76,7 @@ namespace HotLaps.Track
             Last = recording;
             if (lap.Valid && lap.Time < BestTime)
             {
+                PreviousBest = Best;
                 Best = recording;
                 BestTime = lap.Time;
             }

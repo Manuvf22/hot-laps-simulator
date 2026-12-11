@@ -32,6 +32,7 @@ namespace HotLaps.UI
             ghost = FindFirstObjectByType<GhostCar>();
             replay = FindFirstObjectByType<LapReplay>();
             Build(GetComponent<UIDocument>().rootVisualElement);
+            navigator = new GamepadNavigator(GetComponent<UIDocument>().rootVisualElement, Resume);
         }
 
         private void OnDisable()
@@ -103,11 +104,15 @@ namespace HotLaps.UI
 
         private void Update()
         {
+            if (Paused) navigator?.Tick();
             Keyboard kb = Keyboard.current;
-            bool key = kb != null && kb.escapeKey.wasPressedThisFrame;
+            Gamepad pad = Gamepad.current;
+            bool key = kb != null && kb.escapeKey.wasPressedThisFrame || pad != null && pad.startButton.wasPressedThisFrame;
             if (!key || LapReplay.Active || LapReplay.StopFrame == Time.frameCount) return;
             if (Paused) Resume(); else Pause();
         }
+
+        private GamepadNavigator navigator;
 
         public void Pause()
         {

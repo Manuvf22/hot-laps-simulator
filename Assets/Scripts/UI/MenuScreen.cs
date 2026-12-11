@@ -77,6 +77,16 @@ namespace HotLaps.UI
             BuildTimes(root);
             BuildCars(root);
             BuildTracks(root);
+            navigator = new GamepadNavigator(root, Back);
+        }
+
+        private GamepadNavigator navigator;
+
+        /// <summary>B en el mando: de los circuitos vuelve al auto; de cualquier otro panel, al menú.</summary>
+        private void Back()
+        {
+            if (tracksPanel != null && tracksPanel.resolvedStyle.display == DisplayStyle.Flex) ShowCars();
+            else HideAll();
         }
 
         /// <summary>Cierra todos los paneles de la derecha.</summary>
@@ -586,6 +596,7 @@ namespace HotLaps.UI
         {
             var kb = UnityEngine.InputSystem.Keyboard.current;
             if (kb != null && kb.escapeKey.wasPressedThisFrame && controlsPanel != null) HideAll();
+            navigator?.Tick();
             if (Showcase != null) Showcase.Rotate(0f, TurnSpeed * Time.deltaTime, 0f, Space.World);
         }
     }

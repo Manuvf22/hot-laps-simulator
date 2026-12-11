@@ -37,9 +37,12 @@ namespace HotLaps.UI
 
         private VisualElement root;
         private Label speedLabel, speedUnit, gearLabel, rpmLabel, modeLabel, balanceLabel, gLabel;
-        private VisualElement rpmFill, throttleFill, brakeFill, gDot, deltaFill;
+        private VisualElement gDot, deltaFill, edgeFlash;
+        private SlantBox rpmBar, throttleBar, brakeBar, gearPlate;
         private Label absLabel, tcLabel;
-        private readonly VisualElement[] leds = new VisualElement[LedCount];
+        private readonly SlantBox[] leds = new SlantBox[LedCount];
+        private int lastGear = int.MinValue;
+        private float gearPunch;   // 1 al cambiar de marcha, baja a 0 en ~0,25 s
         private readonly VisualElement[] trail = new VisualElement[TrailLength];
         private readonly Vector2[] trailPoints = new Vector2[TrailLength];
         private int trailHead;
@@ -47,6 +50,7 @@ namespace HotLaps.UI
         private readonly VisualElement[] tires = new VisualElement[4];
         private readonly Label[] tireTemp = new Label[4];
         private readonly Label[] tireInfo = new Label[4];
+        private readonly Label[] brakeInfo = new Label[4];
 
         // Vuelta (solo si hay un TrackSession en la escena)
         private TrackSession session;
@@ -127,17 +131,23 @@ namespace HotLaps.UI
             speedUnit.text = GameSettings.SpeedUnit;
             int gear = Car.Powertrain.Gear;
             gearLabel.text = gear == -1 ? "R" : gear == 0 ? "N" : gear.ToString();
+            // Golpe al cambiar: escala 1 + 0,3·p, con p que decae exponencialmente (τ = 0,08 s)
+            if (gear != lastGear) { if (lastGear != int.MinValue) gearPunch = 1f; lastGear = gear; }
+            gearPunch *= Mathf.Exp(-Time.unscaledDeltaTime / 0.08f);
+            gearLabel.style.scale = new Scale(Vector2.one * (1f + 0.3f * gearPunch));
             modeLabel.text = Car.Powertrain.Automatic ? "rpm · auto" : "rpm · manual";
             float rpm = Car.Powertrain.EngineRpm;
             rpmLabel.text = (Mathf.RoundToInt(rpm / 10f) * 10).ToString();
             float dt = Time.unscaledDeltaTime;
             shownRpm = HudStyle.Smooth(shownRpm, rpm, BarTau, dt);
-            rpmFill.style.width = Length.Percent(Mathf.Clamp01(shownRpm / CarSpecs.RedlineRpm) * 100f);
+            rpmBar.Fill = shownRpm / CarSpecs.RedlineRpm;
             bool atLimiter = rpm >= CarSpecs.RedlineRpm - 50f;
             bool blink = Mathf.Repeat(Time.unscaledTime, 0.2f) < 0.1f;
             Color rpmColor = atLimiter ? Red : rpm >= ShiftLightRpm ? Yellow : Text;
-            rpmFill.style.backgroundColor = rpmColor;
+            rpmBar.Color = rpmColor;
             rpmLabel.style.color = rpmColor;
+            // En el corte los bordes de la pantalla destellan en rojo al ritmo de las luces
+            edgeFlash.style.opacity = atLimiter && blink ? 1f : 0f;
 
             // Luces de cambio: la luz i se prende en ShiftLightRpm − LedSpanRpm + (i + 1)·LedSpanRpm/LedCount
             // (la última justo en el cambio); en el corte titilan todas en azul.
@@ -145,15 +155,15 @@ namespace HotLaps.UI
             {
                 float on = ShiftLightRpm - LedSpanRpm + (i + 1) * LedSpanRpm / LedCount;
                 Color lit = atLimiter ? HudStyle.Blue : LedColor(i);
-                leds[i].style.backgroundColor = atLimiter ? (blink ? lit : LedOff) : rpm >= on ? lit : LedOff;
+                leds[i].Color = atLimiter ? (blink ? lit : LedOff) : rpm >= on ? lit : LedOff;
             }
 
             // Pedales que recibe el auto
             CarControls c = Car.LastControls;
             shownThrottle = HudStyle.Smooth(shownThrottle, Mathf.Clamp01(c.Throttle), BarTau, dt);
             shownBrake = HudStyle.Smooth(shownBrake, Mathf.Clamp01(c.Brake), BarTau, dt);
-            throttleFill.style.height = Length.Percent(shownThrottle * 100f);
-            brakeFill.style.height = Length.Percent(shownBrake * 100f);
+            throttleBar.Fill = shownThrottle;
+            brakeBar.Fill = shownBrake;
 
             // Ayudas: se ven solo si están activadas en el setup y se encienden mientras intervienen, con los mismos
             // umbrales de BrakeModel (ABS: alguna rueda con κ < −0,15 frenando; TC: trasera con κ > 0,15 acelerando).
@@ -208,6 +218,14 @@ namespace HotLaps.UI
                     state = $"{Mathf.RoundToInt(w.Fz)} N  ρ {rho * 100f:0}%" + (state.Length > 0 ? "\n" + state : "");
                 }
                 tireInfo[i].text = state;
+                // Disco y pastilla (Fase 9h): temperatura con color y lo que queda de pastilla en %
+                bool hasBrake = !float.IsNaN(w.BrakeTemperature);
+                brakeInfo[i].style.display = hasBrake ? DisplayStyle.Flex : DisplayStyle.None;
+                if (hasBrake)
+                {
+                    brakeInfo[i].text = $"disco {Mathf.RoundToInt(w.BrakeTemperature)}° · {Mathf.RoundToInt(100f * w.PadLeft / BrakeThermal.PadThickness)}%";
+                    brakeInfo[i].style.color = BrakeColor(w.BrakeTemperature);
+                }
                 tireInfo[i].style.color = debug ? Text : Yellow;
             }
 
@@ -247,6 +265,8 @@ namespace HotLaps.UI
             float delta = timer.Delta(now);
             deltaLabel.text = float.IsNaN(delta) ? "" : delta.ToString("+0.000;-0.000", Inv);
             deltaLabel.style.color = delta <= 0f ? Green : Red;
+            // Crece cuando se gana tiempo: escala 1 + 0,35·min(1, −Δ / 1 s)
+            deltaLabel.style.scale = new Scale(Vector2.one * (1f + 0.35f * Mathf.Clamp01(float.IsNaN(delta) ? 0f : -delta)));
             // Barra de delta: desde el centro, a la izquierda (verde) si se gana, a la derecha (roja) si se pierde;
             // llena a ±1 s.
             float fraction = float.IsNaN(delta) ? 0f : Mathf.Clamp(delta, -1f, 1f) * 0.5f;
@@ -358,6 +378,18 @@ namespace HotLaps.UI
             return Color.Lerp(Yellow, Red, Mathf.InverseLerp(90f, 100f, t));
         }
 
+        /// <summary>
+        /// Disco: azul frío (bajo 100 °C, frena menos de lo que debería en la vida real), blanco en uso normal,
+        /// amarillo desde 450 °C y rojo con fade (500 °C en adelante, BrakeThermal.FadeStart).
+        /// </summary>
+        private static Color BrakeColor(float t)
+        {
+            if (t < 100f) return Color.Lerp(Cold, Dim, Mathf.InverseLerp(40f, 100f, t));
+            if (t < 450f) return Dim;
+            if (t < BrakeThermal.FadeStart) return Color.Lerp(Yellow, Red, Mathf.InverseLerp(450f, BrakeThermal.FadeStart, t));
+            return Red;
+        }
+
         /// <summary>Como en un tablero real: cuatro verdes, tres amarillas y tres rojas.</summary>
         private static Color LedColor(int i) => i < 4 ? Green : i < 7 ? Yellow : Red;
 
@@ -399,9 +431,10 @@ namespace HotLaps.UI
 
             VisualElement timeRow = HudStyle.Row(Justify.FlexStart, Align.FlexEnd);
             lapPanel.Add(timeRow);
-            lapTimeLabel = HudStyle.Shadow(HudStyle.Label("", 50, Text, true));
+            lapTimeLabel = Italic(HudStyle.Shadow(HudStyle.Label("", 52, Text, true)));
             timeRow.Add(lapTimeLabel);
-            deltaLabel = HudStyle.Shadow(HudStyle.Label("", 26, Green, true));
+            deltaLabel = Italic(HudStyle.Shadow(HudStyle.Label("", 28, Green, true)));
+            deltaLabel.style.transformOrigin = new TransformOrigin(Length.Percent(0), Length.Percent(100));
             deltaLabel.style.marginLeft = 16;
             deltaLabel.style.marginBottom = 7;
             timeRow.Add(deltaLabel);
@@ -497,31 +530,39 @@ namespace HotLaps.UI
         /// </summary>
         private void BuildDash(VisualElement r)
         {
+            // Destello rojo en los bordes de la pantalla (limitador)
+            edgeFlash = new VisualElement { pickingMode = PickingMode.Ignore };
+            edgeFlash.style.position = Position.Absolute;
+            edgeFlash.style.left = edgeFlash.style.right = edgeFlash.style.top = edgeFlash.style.bottom = 0;
+            HudStyle.Border(edgeFlash, 10f, new Color(1f, 0.08f, 0.05f, 0.55f));
+            edgeFlash.style.opacity = 0f;
+            r.Add(edgeFlash);
+
             VisualElement dash = HudStyle.Row(Justify.Center, Align.FlexEnd);
             dash.style.position = Position.Absolute;
-            dash.style.bottom = 30;
+            dash.style.bottom = 28;
             dash.style.left = Length.Percent(50);
             dash.style.translate = new Translate(Length.Percent(-50), 0);
             r.Add(dash);
 
-            dash.Add(Pedal(Red, out brakeFill));
+            dash.Add(Pedal(Red, out brakeBar));
 
             var center = new VisualElement { pickingMode = PickingMode.Ignore };
-            center.style.width = 440;
-            center.style.marginLeft = center.style.marginRight = 14;
+            center.style.width = 520;
+            center.style.marginLeft = center.style.marginRight = 12;
             dash.Add(center);
 
+            // Luces de cambio a todo el ancho, en paralelogramos
             VisualElement ledRow = HudStyle.Row(Justify.SpaceBetween);
-            ledRow.style.height = 8;
-            ledRow.style.marginLeft = ledRow.style.marginRight = 60;
+            ledRow.style.height = 14;
+            ledRow.style.marginBottom = 2;
             center.Add(ledRow);
             for (int i = 0; i < LedCount; i++)
             {
-                leds[i] = HudStyle.Box(LedOff);
+                leds[i] = new SlantBox(LedOff, 6f);
                 leds[i].style.flexGrow = 1;
                 leds[i].style.height = Length.Percent(100);
-                leds[i].style.marginLeft = leds[i].style.marginRight = 2;
-                HudStyle.Radius(leds[i], 2);
+                leds[i].style.marginLeft = leds[i].style.marginRight = 1.5f;
                 ledRow.Add(leds[i]);
             }
 
@@ -529,55 +570,74 @@ namespace HotLaps.UI
             center.Add(main);
 
             var speedCol = new VisualElement { pickingMode = PickingMode.Ignore };
-            speedCol.style.width = 150;
+            speedCol.style.width = 180;
             speedCol.style.alignItems = Align.FlexEnd;
-            speedCol.style.marginBottom = 10;
+            speedCol.style.marginBottom = 6;
             main.Add(speedCol);
-            speedLabel = HudStyle.Shadow(HudStyle.Label("0", 54, Text, true));
+            speedLabel = Italic(HudStyle.Shadow(HudStyle.Label("0", 76, Text, true)));
+            speedLabel.style.marginBottom = -10;
             speedCol.Add(speedLabel);
-            speedUnit = HudStyle.Shadow(HudStyle.Label("km/h", 17, Dim));
+            speedUnit = Italic(HudStyle.Shadow(HudStyle.Label("km/h", 17, Dim, true)));
             speedCol.Add(speedUnit);
 
-            gearLabel = HudStyle.Shadow(HudStyle.Label("1", 116, Text, true), 10f);
-            gearLabel.style.width = 110;
+            // Marcha sobre una placa roja inclinada
+            var gearBox = new VisualElement { pickingMode = PickingMode.Ignore };
+            gearBox.style.width = 132;
+            gearBox.style.height = 128;
+            main.Add(gearBox);
+            gearPlate = new SlantBox(HudStyle.Accent, 22f);
+            gearPlate.style.position = Position.Absolute;
+            gearPlate.style.left = 0;
+            gearPlate.style.right = 0;
+            gearPlate.style.top = 18;
+            gearPlate.style.bottom = 4;
+            gearBox.Add(gearPlate);
+            gearLabel = Italic(HudStyle.Shadow(HudStyle.Label("1", 124, Color.white, true), 10f));
+            gearLabel.style.position = Position.Absolute;
+            gearLabel.style.left = gearLabel.style.right = 0;
+            gearLabel.style.bottom = -14;
             gearLabel.style.unityTextAlign = TextAnchor.LowerCenter;
-            gearLabel.style.marginBottom = -6;
-            main.Add(gearLabel);
+            gearLabel.style.transformOrigin = new TransformOrigin(Length.Percent(50), Length.Percent(80));
+            gearBox.Add(gearLabel);
 
             var rpmCol = new VisualElement { pickingMode = PickingMode.Ignore };
-            rpmCol.style.width = 150;
+            rpmCol.style.width = 180;
             rpmCol.style.alignItems = Align.FlexStart;
-            rpmCol.style.marginBottom = 10;
+            rpmCol.style.marginBottom = 6;
             main.Add(rpmCol);
-            rpmLabel = HudStyle.Shadow(HudStyle.Label("850", 34, Text, true));
+            rpmLabel = Italic(HudStyle.Shadow(HudStyle.Label("850", 40, Text, true)));
             rpmCol.Add(rpmLabel);
-            modeLabel = HudStyle.Shadow(HudStyle.Label("rpm · auto", 17, Dim));
+            modeLabel = Italic(HudStyle.Shadow(HudStyle.Label("rpm · auto", 17, Dim, true)));
             rpmCol.Add(modeLabel);
 
-            var rpmBar = HudStyle.Box(new Color(1f, 1f, 1f, 0.16f));
-            rpmBar.style.height = 4;
-            rpmBar.style.marginTop = 4;
-            rpmBar.style.overflow = Overflow.Hidden;
-            HudStyle.Radius(rpmBar, 2);
+            rpmBar = new SlantBox(Text, 8f) { TrackColor = new Color(1f, 1f, 1f, 0.16f) };
+            rpmBar.style.height = 10;
+            rpmBar.style.marginTop = 6;
             center.Add(rpmBar);
-            rpmFill = HudStyle.Box(Text);
-            rpmFill.style.height = Length.Percent(100);
-            rpmBar.Add(rpmFill);
-            VisualElement marker = HudStyle.Fill(Red);
+            var marker = new SlantBox(Red, 8f);
+            marker.style.position = Position.Absolute;
             marker.style.left = Length.Percent(ShiftLightRpm / CarSpecs.RedlineRpm * 100f);
-            marker.style.top = marker.style.bottom = 0;
-            marker.style.width = 2;
+            marker.style.top = -3;
+            marker.style.bottom = -3;
+            marker.style.width = 10;
             rpmBar.Add(marker);
 
-            dash.Add(Pedal(Green, out throttleFill));
+            dash.Add(Pedal(Green, out throttleBar));
 
             // ABS y TC sobre las luces de cambio, a los costados
             absLabel = AssistTag("ABS");
-            absLabel.style.left = 0;
+            absLabel.style.left = -60;
             center.Add(absLabel);
             tcLabel = AssistTag("TC");
-            tcLabel.style.right = 0;
+            tcLabel.style.right = -60;
             center.Add(tcLabel);
+        }
+
+        /// <summary>Negrita en itálica: le da la inclinación de transmisión a los números.</summary>
+        private static Label Italic(Label l)
+        {
+            l.style.unityFontStyleAndWeight = FontStyle.BoldAndItalic;
+            return l;
         }
 
         private static Label AssistTag(string text)
@@ -597,18 +657,12 @@ namespace HotLaps.UI
             l.style.color = acting ? Yellow : new Color(1f, 1f, 1f, 0.35f);
         }
 
-        private static VisualElement Pedal(Color color, out VisualElement fill)
+        private static VisualElement Pedal(Color color, out SlantBox bar)
         {
-            var bar = HudStyle.Box(new Color(1f, 1f, 1f, 0.16f));
-            bar.style.width = 6;
-            bar.style.height = 84;
-            bar.style.justifyContent = Justify.FlexEnd;
-            bar.style.overflow = Overflow.Hidden;
-            HudStyle.Radius(bar, 3);
-            fill = HudStyle.Box(color);
-            fill.style.width = Length.Percent(100);
-            fill.style.height = 0;
-            bar.Add(fill);
+            bar = new SlantBox(color, 5f) { Vertical = true, TrackColor = new Color(1f, 1f, 1f, 0.16f), Fill = 0f };
+            bar.style.width = 14;
+            bar.style.height = 110;
+            bar.style.marginBottom = 4;
             return bar;
         }
 
@@ -686,12 +740,15 @@ namespace HotLaps.UI
                 var labels = new VisualElement { pickingMode = PickingMode.Ignore };
                 labels.style.position = Position.Absolute;
                 labels.style.top = front ? 10 : 94;
-                labels.style.width = 70;
+                labels.style.width = 110;
                 labels.style.alignItems = isLeft ? Align.FlexEnd : Align.FlexStart;
-                if (isLeft) labels.style.left = 0; else labels.style.left = 160;
+                if (isLeft) labels.style.left = -40; else labels.style.left = 160;
                 car.Add(labels);
-                tireTemp[i] = HudStyle.Shadow(HudStyle.Label("--", 25, Text, true));
+                tireTemp[i] = Italic(HudStyle.Shadow(HudStyle.Label("--", 25, Text, true)));
                 labels.Add(tireTemp[i]);
+                brakeInfo[i] = HudStyle.Shadow(HudStyle.Label("", 13, Dim, true));
+                brakeInfo[i].style.whiteSpace = WhiteSpace.NoWrap;
+                labels.Add(brakeInfo[i]);
                 tireInfo[i] = HudStyle.Shadow(HudStyle.Label("", 13, Yellow));
                 tireInfo[i].style.unityTextAlign = isLeft ? TextAnchor.UpperRight : TextAnchor.UpperLeft;
                 tireInfo[i].style.whiteSpace = WhiteSpace.NoWrap;

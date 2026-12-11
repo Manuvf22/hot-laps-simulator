@@ -7,16 +7,19 @@ namespace HotLaps.Track
     /// <summary>
     /// Árboles decorativos dibujados con instancing, sin GameObjects ni colliders. Se agrupan en zonas de 100 m:
     /// cerca de la cámara usan el LOD0 con sombra, lejos el LOD1 sin sombra, y más allá de MaxDistance no se dibujan.
-    /// La malla tiene dos submallas: 0 = tronco, 1 = copa.
+    /// La malla tiene dos submallas: 0 = tronco, 1 = copa. Fase 9h: solo se dibujan las zonas que entran en el campo
+    /// de visión de la cámara (con un margen para las sombras cercanas) y lejos de TrunkDistance se omiten los troncos,
+    /// que a esa distancia quedan tapados por la copa.
     /// </summary>
     [ExecuteAlways]
     public sealed class TreeInstancer : MonoBehaviour
     {
         public Mesh Lod0, Lod1;
         public Material Trunk, Crown, CrownAlt;
-        public float Lod0Distance = 160f;   // m
+        public float Lod0Distance = 90f;    // m (Fase 9h: era 160; el LOD0 con sombra es lo que más cuesta)
         public float MaxDistance = 2500f;   // m
         public bool Lod0Shadows = true;
+        public float TrunkDistance = 300f;   // m
         [HideInInspector] public Vector4[] Trees = new Vector4[0];   // x, y, z (m) y escala (radio de copa, m)
 
         private const float ChunkSize = 100f;   // m
@@ -32,6 +35,8 @@ namespace HotLaps.Track
         private readonly List<Chunk> chunks = new List<Chunk>();
         private readonly List<Matrix4x4> nearA = new List<Matrix4x4>(), nearB = new List<Matrix4x4>();
         private readonly List<Matrix4x4> farA = new List<Matrix4x4>(), farB = new List<Matrix4x4>();
+        private readonly List<Matrix4x4> crownA = new List<Matrix4x4>(), crownB = new List<Matrix4x4>();
+        private readonly Plane[] planes = new Plane[6];
         private int builtFor = -1;
 
         public int Count => Trees != null ? Trees.Length : 0;
@@ -68,20 +73,27 @@ namespace HotLaps.Track
         {
             if (builtFor != Count) Rebuild();
             if (Lod0 == null || Lod1 == null || Trunk == null || Crown == null) return;
-            nearA.Clear(); nearB.Clear(); farA.Clear(); farB.Clear();
+            nearA.Clear(); nearB.Clear(); farA.Clear(); farB.Clear(); crownA.Clear(); crownB.Clear();
             Camera cam = Camera.main;
             bool hasEye = Application.isPlaying && cam != null;
             Vector3 eye = hasEye ? cam.transform.position : Vector3.zero;
+            if (hasEye) GeometryUtility.CalculateFrustumPlanes(cam, planes);
             foreach (Chunk c in chunks)
             {
                 float d = hasEye ? Mathf.Max(0f, Vector3.Distance(eye, c.Center) - c.Radius) : float.MaxValue;
                 if (hasEye && d > MaxDistance) continue;
                 bool near = d < Lod0Distance;
-                (near ? nearA : farA).AddRange(c.A);
-                (near ? nearB : farB).AddRange(c.B);
+                // Fuera del campo de visión no se dibuja; las zonas cercanas quedan siempre (su sombra puede verse).
+                if (hasEye && !near && !GeometryUtility.TestPlanesAABB(planes, new Bounds(c.Center, Vector3.one * (2f * c.Radius + 30f))))
+                    continue;
+                if (near) { nearA.AddRange(c.A); nearB.AddRange(c.B); }
+                else if (d < TrunkDistance || !hasEye) { farA.AddRange(c.A); farB.AddRange(c.B); }
+                else { crownA.AddRange(c.A); crownB.AddRange(c.B); }
             }
             Draw(Lod0, nearA, nearB, Lod0Shadows);
             Draw(Lod1, farA, farB, false);
+            Draw(Lod1, 1, Crown, crownA, false);
+            Draw(Lod1, 1, CrownAlt != null ? CrownAlt : Crown, crownB, false);
         }
 
         private void Draw(Mesh mesh, List<Matrix4x4> a, List<Matrix4x4> b, bool shadows)

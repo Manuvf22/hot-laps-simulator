@@ -53,6 +53,14 @@ namespace HotLaps.Track
         private Label clock, viewLabel;
         private SpeedGraph graph;
         public View CurrentView { get; private set; } = View.Tv;
+        // Cámara de TV: al cambiar de poste la posición se interpola BlendTime y la mirada sigue al auto con suavizado.
+        public const float BlendTime = 0.4f;   // s
+        public const float LookTau = 0.12f;    // s
+        private int tvCamera = -1;
+        private Vector3 blendFrom;
+        private float blendStart;
+        private Quaternion tvRotation;
+        private float tvFov;
 
         public bool CanPlay => Ghost != null && Ghost.Last != null && Ghost.Last.Duration > 1f;
 
@@ -142,6 +150,16 @@ namespace HotLaps.Track
             spin = steer = 0f;
             lap.SpeedProfile(out float[] graphTime, out float[] graphSpeed);
             graph.SetData(graphTime, graphSpeed);
+            // Delta contra la mejor vuelta, si la repetida no es la mejor
+            if (Ghost.Best != null && Ghost.Best != lap && Ghost.Best.Count > 1)
+            {
+                float[] d = lap.DeltaTo(Ghost.Best);
+                var dt = new float[d.Length];
+                for (int i = 0; i < d.Length; i++) dt[i] = lap.TimeAt(i);
+                graph.SetDelta(dt, d);
+            }
+            else graph.SetDelta(null, null);
+            tvCamera = -1;
             graph.style.display = DisplayStyle.Flex;
             CurrentView = View.Tv;
 
@@ -259,6 +277,7 @@ namespace HotLaps.Track
                 Vector3 eye = rigOffset;
                 cam.transform.SetPositionAndRotation(copy.TransformPoint(eye), r * Quaternion.Euler(6f, 0f, 0f));
                 cam.fieldOfView = 72f;
+                lastView = CurrentView;
                 return;
             }
             if (CurrentView == View.Helicopter)
@@ -268,21 +287,42 @@ namespace HotLaps.Track
                 Vector3 heli = p - back.normalized * HeliBack + Vector3.up * HeliHeight;
                 cam.transform.SetPositionAndRotation(heli, Quaternion.LookRotation(p - heli));
                 cam.fieldOfView = 45f;
+                lastView = CurrentView;
                 return;
             }
             Vector3 target = p + Vector3.up * 0.6f;
-            Vector3 best = target + Vector3.up * 10f;
+            int bestIndex = -1;
             float bestDistance = float.MaxValue;
-            foreach (Vector3 c in cameras)
+            for (int k = 0; k < cameras.Count; k++)
             {
-                float d = (c - target).sqrMagnitude;
-                if (d < bestDistance) { bestDistance = d; best = c; }
+                float d = (cameras[k] - target).sqrMagnitude;
+                if (d < bestDistance) { bestDistance = d; bestIndex = k; }
             }
-            float distance = Mathf.Sqrt(Mathf.Min(bestDistance, 1e8f));
-            cam.transform.SetPositionAndRotation(best, Quaternion.LookRotation(target - best));
-            // fov = 2·atan(tamaño/2 / distancia), entre 6° y 60°
-            cam.fieldOfView = Mathf.Clamp(2f * Mathf.Atan(FramedSize * 0.5f / Mathf.Max(distance, 1f)) * Mathf.Rad2Deg, 6f, 60f);
+            Vector3 post = bestIndex >= 0 ? cameras[bestIndex] : target + Vector3.up * 10f;
+            float now = Time.unscaledTime;
+            bool fresh = tvCamera == -1 || CurrentView != lastView;
+            if (bestIndex != tvCamera)
+            {
+                blendFrom = fresh ? post : cam.transform.position;
+                blendStart = now;
+                tvCamera = bestIndex;
+            }
+            // Paso de un poste al otro con curva suave: u = 3x² − 2x³, x = tiempo / BlendTime
+            float x = Mathf.Clamp01((now - blendStart) / BlendTime);
+            Vector3 position = Vector3.Lerp(blendFrom, post, x * x * (3f - 2f * x));
+            Quaternion look = Quaternion.LookRotation(target - position);
+            // Mirada con filtro de primer orden: q ← slerp(q, objetivo, 1 − e^(−dt/τ))
+            tvRotation = fresh ? look : Quaternion.Slerp(tvRotation, look, 1f - Mathf.Exp(-Time.unscaledDeltaTime / LookTau));
+            float distance = (target - position).magnitude;
+            // fov = 2·atan(tamaño/2 / distancia), entre 6° y 60°, también suavizado
+            float fov = Mathf.Clamp(2f * Mathf.Atan(FramedSize * 0.5f / Mathf.Max(distance, 1f)) * Mathf.Rad2Deg, 6f, 60f);
+            tvFov = fresh ? fov : Mathf.Lerp(tvFov, fov, 1f - Mathf.Exp(-Time.unscaledDeltaTime / LookTau));
+            cam.transform.SetPositionAndRotation(position, tvRotation);
+            cam.fieldOfView = tvFov;
+            lastView = CurrentView;
         }
+
+        private View lastView = View.Tv;
 
         /// <summary>TV → a bordo → helicóptero → TV.</summary>
         public void CycleView() => CurrentView = (View)(((int)CurrentView + 1) % 3);

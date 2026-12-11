@@ -60,5 +60,37 @@ namespace HotLaps.Track
                 speed[i] = dt > 0f ? (positions[i + 1] - positions[i]).magnitude / dt : 0f;
             }
         }
+
+        /// <summary>Distancia recorrida desde la largada en cada muestra: s(i) = Σ |Δp| (m).</summary>
+        public float[] Distances()
+        {
+            var s = new float[times.Count];
+            for (int i = 1; i < s.Length; i++) s[i] = s[i - 1] + (positions[i] - positions[i - 1]).magnitude;
+            return s;
+        }
+
+        /// <summary>
+        /// Delta contra otra vuelta en cada muestra de esta: Δ(i) = t(i) − t_ref(s(i)), con t_ref interpolado en la
+        /// misma distancia recorrida. Negativo = esta vuelta va adelante. Las distancias se escalan para que las dos
+        /// vueltas midan lo mismo (la línea de cada una puede ser algo más larga o más corta).
+        /// </summary>
+        public float[] DeltaTo(GhostLap reference)
+        {
+            float[] s = Distances(), sr = reference.Distances();
+            var delta = new float[s.Length];
+            if (s.Length < 2 || sr.Length < 2) return delta;
+            float scale = sr[sr.Length - 1] / Mathf.Max(s[s.Length - 1], 1f);
+            int j = 0;
+            for (int i = 0; i < s.Length; i++)
+            {
+                float d = s[i] * scale;
+                while (j < sr.Length - 2 && sr[j + 1] < d) j++;
+                float u = Mathf.InverseLerp(sr[j], sr[j + 1], d);
+                delta[i] = times[i] - Mathf.Lerp(reference.times[j], reference.times[j + 1], u);
+            }
+            return delta;
+        }
+
+        public float TimeAt(int i) => times[i];
 }
 }

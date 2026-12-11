@@ -21,6 +21,9 @@ namespace HotLaps.Vehicle
         public float Vx, Vy;                 // m/s en el contacto
         public float Grip;                   // μ · superficie · condición · temperatura
         public float Temperature = float.NaN; // °C de la banda de rodadura (Fase 9e), NaN sin modelo térmico
+        public float BrakeTemperature = float.NaN;   // °C del disco (Fase 9h), NaN sin modelo térmico
+        public float PadLeft = BrakeThermal.PadThickness;   // mm de pastilla
+        public float BrakeEnergy;            // J disipados en el paso físico en curso
         public SurfaceType Surface;          // superficie bajo la rueda (vale solo si Grounded)
         public float SpinAngle;              // grados, solo para el visual
         public Vector3 ContactPoint, Normal, Forward, Right;
@@ -325,7 +328,11 @@ namespace HotLaps.Vehicle
                     WheelData w = Wheels[i];
                     float brakeTorque = BrakeModel.WheelBrakeTorque(Setup.BrakeTorqueTotal, Setup.BrakeBiasFront,
                         w.Front, brake, Setup.Abs, w.Tire.SlipRatio);
+                    if (TireTemperature && !float.IsNaN(w.BrakeTemperature))
+                        brakeTorque *= BrakeThermal.FadeFactor(w.BrakeTemperature);
                     if (!w.Front) brakeTorque += BrakeModel.HandbrakeTorque(handbrake);
+                    // Energía al disco en este subpaso: E = T·|ω|·Δt (J)
+                    w.BrakeEnergy += BrakeThermal.Power(brakeTorque, w.Tire.AngularVelocity) * sub;
 
                     tire.Step(w.Tire, new TireInput
                     {
@@ -349,7 +356,8 @@ namespace HotLaps.Vehicle
                 w.Fx = fx[i];
                 w.Fy = fy[i];
                 w.SpinAngle = Mathf.Repeat(w.SpinAngle + w.Tire.AngularVelocity * dt * Mathf.Rad2Deg, 360f);
-                if (TireTemperature) UpdateTireTemperature(w, dt);
+                if (TireTemperature) { UpdateTireTemperature(w, dt); UpdateBrakeTemperature(w, dt); }
+                w.BrakeEnergy = 0f;
             }
         }
 
@@ -365,6 +373,15 @@ namespace HotLaps.Vehicle
                 rolling = TireThermal.RollingPower(w.Fz, w.Vx);
             }
             w.Temperature = TireThermal.Step(w.Temperature, ambient, slip, rolling, Speed, Setup.WetTrack, dt);
+        }
+
+        /// <summary>Disco: calor del freno y enfriamiento por aire; la pastilla se gasta con la energía (BrakeThermal, Fase 9h).</summary>
+        private void UpdateBrakeTemperature(WheelData w, float dt)
+        {
+            float ambient = Setup.AmbientTemperature;
+            if (float.IsNaN(w.BrakeTemperature)) w.BrakeTemperature = ambient;
+            w.BrakeTemperature = BrakeThermal.Step(w.BrakeTemperature, ambient, w.BrakeEnergy / dt, Speed, w.Front, dt);
+            w.PadLeft = Mathf.Max(0f, w.PadLeft - BrakeThermal.Wear(w.BrakeEnergy, w.BrakeTemperature));
         }
 
         private void ApplyWheelForces()
