@@ -442,6 +442,8 @@ namespace HotLaps.UI
 
             body.Add(SliderOption("Volumen del motor", "options-volume", 0f, 100f, GameSettings.EngineVolume * 100f,
                 v => GameSettings.EngineVolume = v / 100f, v => $"{v:0} %"));
+            body.Add(ChoiceOption("Sonido del motor", "options-engine", GameSettings.EngineSoundNames, GameSettings.EngineSound,
+                i => GameSettings.EngineSound = i));
             body.Add(SliderOption("Sensibilidad de la dirección (teclado)", "options-steer", 50f, 150f,
                 GameSettings.SteerSensitivity * 100f, v => GameSettings.SteerSensitivity = v / 100f, v => $"{v:0} %"));
             body.Add(ChoiceOption("Velocidad", "options-units", new[] { "km/h", "mph" }, GameSettings.UseMph ? 1 : 0,

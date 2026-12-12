@@ -25,14 +25,22 @@ namespace HotLaps.Vehicle
             public float IntakeNoise;      // rugido de admisión (ruido pasa banda), escala con la carga
             public float IntakeOrder;      // centro del pasa banda = IntakeOrder·f (Hz)
             public float IntakeQ;          // selectividad del pasa banda
+            public float[] CylinderLevels;      // fuerza del escape de cada encendido, en orden de encendido; null = parejos
+            public float LowPass;          // Hz, pasa bajos de salida (0 = sin filtro)
         }
 
-        /// <summary>Mazda B6 1.6: el sonido de la Fase 9c, sin cambios.</summary>
+        /// <summary>
+        /// Mazda B6 1.6, 4 en línea, orden de encendido 1-3-4-2. Los caños del múltiple no miden lo mismo, así que cada
+        /// cilindro llega distinto al escape (de ahí el "CylinderLevels", que repite cada dos vueltas del cigüeñal); escape
+        /// presente, admisión suave, poca saturación y un pasa bajos para que no silbe arriba.
+        /// </summary>
         public static readonly Profile Mx5 = new Profile
         {
-            Harmonics = new[] { 1f, 0.55f, 0.35f, 0.22f, 0.12f, 0.07f },
-            HalfOrder = 0.35f, ExhaustNoise = 1f, ExhaustCutoff = 250f, Drive = 2.5f,
-            IntakeNoise = 0f, IntakeOrder = 4f, IntakeQ = 2f
+            Harmonics = new[] { 1f, 0.6f, 0.38f, 0.2f, 0.1f, 0.05f },
+            HalfOrder = 0.22f, ExhaustNoise = 2.4f, ExhaustCutoff = 420f, Drive = 1.6f,
+            IntakeNoise = 0.1f, IntakeOrder = 2.5f, IntakeQ = 1.2f,
+            CylinderLevels = new[] { 1f, 0.72f, 0.9f, 0.65f },   // cilindros 1, 3, 4 y 2
+            LowPass = 2200f
         };
 
         /// <summary>
@@ -60,6 +68,7 @@ namespace HotLaps.Vehicle
         private uint noiseState = 22222u;
         private float noiseLow;        // ruido filtrado (pasa bajos de un polo, grave)
         private float bandLow, bandBand;   // estados del filtro de variable de estado (admisión)
+        private float out1, out2;          // pasa bajos de salida (dos polos en serie)
 
         /// <summary>Frecuencia de encendido (Hz) para unas rpm.</summary>
         public static float FiringFrequency(float rpm) => rpm / 60f * Cylinders / 2f;
@@ -95,7 +104,11 @@ namespace HotLaps.Vehicle
                 float white = noiseState / (float)uint.MaxValue * 2f - 1f;
                 noiseLow += (white - noiseLow) * kNoise;
                 float pulse = Math.Max(0f, (float)Math.Sin(2.0 * a));
-                float exhaust = p.ExhaustNoise * noiseLow * pulse * pulse * (0.4f + 0.6f * load);
+                // Cuál de los cuatro encendidos del ciclo suena: el pulso vale 0 en los bordes, así no hay saltos
+                float cylinder = p.CylinderLevels == null ? 1f : p.CylinderLevels[(int)(phase * 2.0) & 3];
+                float exhaust = p.ExhaustNoise * noiseLow * pulse * pulse * (0.4f + 0.6f * load) * cylinder;
+                // El "golpe" grave de cada encendido (media del pulso² = 1/4, se resta para no sumar continua)
+                if (p.CylinderLevels != null) exhaust += 0.22f * (pulse * pulse * cylinder - 0.2f) * (0.5f + 0.5f * load);
 
                 // Admisión: filtro de variable de estado (Chamberlin) con centro fc = IntakeOrder·f.
                 // g = 2·sen(π·fc/fs); paso alto = x − bajo − band/Q; band += g·alto; bajo += g·band.
@@ -115,6 +128,14 @@ namespace HotLaps.Vehicle
                 float drive = 1f + p.Drive * load;
                 float v = (float)Math.Tanh(s * 0.35f * drive) / (float)Math.Tanh(0.35f * drive) * 0.8f + exhaust + intake;
                 v *= gain * (0.85f + 0.15f * load);
+                if (p.CylinderLevels != null) v *= 0.8f;   // con los golpes de escape el pico crece: se compensa
+                if (p.LowPass > 0f)
+                {
+                    float k = 1f - (float)Math.Exp(-dt * 2f * Math.PI * p.LowPass);
+                    out1 += (v - out1) * k;
+                    out2 += (out1 - out2) * k;
+                    v = out2;
+                }
 
                 for (int c = 0; c < channels; c++) data[i + c] = v;
             }

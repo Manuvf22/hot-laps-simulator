@@ -42,11 +42,12 @@ namespace HotLaps.Tests
             Assert.AreEqual(0, r.Clicks);
         }
 
-        [Test]
-        public void Mx5HasRecordedLoopsFromIdleToRedline()
+        [TestCase("mx5")]
+        [TestCase("mx5_b")]
+        public void Mx5HasRecordedLoopsFromIdleToRedline(string set)
         {
             var on = new System.Collections.Generic.List<float>();
-            foreach (AudioClip clip in Resources.LoadAll<AudioClip>(EngineAudio.LoopFolder + "/mx5"))
+            foreach (AudioClip clip in Resources.LoadAll<AudioClip>(EngineAudio.LoopFolder + "/" + set))
                 if (EngineSampler.TryParseName(clip.name, out bool onLoad, out float rpm) && onLoad) on.Add(rpm);
             Assert.LessOrEqual(on.Min(), 1400f);
             Assert.GreaterOrEqual(on.Max(), 7000f);

@@ -15,13 +15,19 @@ namespace HotLaps.Vehicle
         [Range(0f, 1f)] public float Volume = DefaultVolume;
 
         public const string LoopFolder = "Engine";   // Resources/Engine/<id del auto>
+        /// <summary>
+        /// Carpeta de loops de cada auto. El MX-5 usa "mx5_b" (Ford Escort 1.6 a fondo, ver Tools/audio/fuentes.json);
+        /// los anteriores siguen en "mx5": para volver a ellos alcanza con cambiar esta línea.
+        /// </summary>
+        public static string LoopSet(string carId) => carId == "mx5" ? "mx5_b" : carId;
+
         public const float DefaultVolume = 0.5f;          // ganancia con la opción de volumen en 50 %
         public const float DefaultRecordingGain = 2.0f;   // los loops están normalizados más bajo que el sintetizador
         public float RecordingGain = DefaultRecordingGain;
 
         private readonly EngineSynth synth = new EngineSynth();
         private EngineSampler sampler = new EngineSampler();
-        private bool useSampler;
+        private bool useSampler, recorded;
 
         /// <summary>true si suenan las grabaciones, false si suena el sintetizador.</summary>
         public bool UsingRecordings => useSampler;
@@ -32,9 +38,10 @@ namespace HotLaps.Vehicle
             if (Car == null) Car = GetComponent<CarController>();
             sampleRate = AudioSettings.outputSampleRate;
             synth.Sound = EngineSynth.ForCar(CarSpecs.Current.Id);
-            EngineSampler loaded = LoadSampler(CarSpecs.Current.Id);
-            useSampler = loaded != null;
-            if (useSampler) sampler = loaded;
+            EngineSampler loaded = LoadSampler(LoopSet(CarSpecs.Current.Id));
+            recorded = loaded != null;
+            if (recorded) sampler = loaded;
+            useSampler = recorded && GameSettings.EngineSound == 0;
             AudioSource source = GetComponent<AudioSource>();
             source.playOnAwake = false;
             source.loop = true;
@@ -50,6 +57,7 @@ namespace HotLaps.Vehicle
             bool cut = rpm >= CarSpecs.RedlineRpm - 50f && throttle > 0.3f;
             float load = cut ? 0.1f : throttle;
             float gain = Time.timeScale > 0f ? Volume * GameSettings.EngineVolume * 2f : 0f;   // opción 50 % = como antes
+            useSampler = recorded && GameSettings.EngineSound == 0;   // se puede cambiar sin recargar la escena
             synth.TargetRpm = sampler.TargetRpm = rpm;
             synth.TargetLoad = sampler.TargetLoad = load;
             synth.TargetGain = gain;

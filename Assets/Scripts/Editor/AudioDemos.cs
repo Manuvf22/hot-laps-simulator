@@ -20,12 +20,12 @@ namespace HotLaps.EditorTools
         public static void RenderAll()
         {
             Directory.CreateDirectory(Folder);
-            foreach (Physics.CarData car in Physics.CarData.All)
-            {
-                EngineSampler sampler = EngineAudio.LoadSampler(car.Id);
-                if (sampler != null) Engine(car, "grabado", () => EngineAudio.LoadSampler(car.Id), null);
-                Engine(car, "sintetizado", null, () => new EngineSynth { Sound = EngineSynth.ForCar(car.Id) });
-            }
+            // Las tres variantes del MX-5 para elegir: a) sintetizador, b) grabaciones actuales, c) grabaciones nuevas
+            Physics.CarData mx5 = Physics.CarData.Mx5, e30 = Physics.CarData.E30M3;
+            Engine(mx5, "a_sintetizado", null, () => new EngineSynth { Sound = EngineSynth.Mx5 });
+            Engine(mx5, "b_grabado", () => EngineAudio.LoadSampler("mx5"), null);
+            if (EngineAudio.LoadSampler("mx5_b") != null) Engine(mx5, "c_escort", () => EngineAudio.LoadSampler("mx5_b"), null);
+            Engine(e30, "sintetizado", null, () => new EngineSynth { Sound = EngineSynth.E30 });
             Skid("derrape_suave", 0.25f);
             Skid("derrape_medio", 0.6f);
             Skid("derrape_fuerte", 1f);

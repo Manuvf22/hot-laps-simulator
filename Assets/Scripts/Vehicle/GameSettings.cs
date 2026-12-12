@@ -71,6 +71,17 @@ namespace HotLaps.Vehicle
             set { UserData.SetInt(MphKey, value ? 1 : 0); }
         }
 
+        public static readonly string[] EngineSoundNames = { "Grabado", "Sintetizado" };
+
+        /// <summary>Sonido del motor: 0 con grabaciones (si el auto las tiene), 1 sintetizador.</summary>
+        public static int EngineSound
+        {
+            get => Mathf.Clamp(UserData.GetInt("HotLaps.EngineSound", DefaultEngineSound), 0, 1);
+            set => UserData.SetInt("HotLaps.EngineSound", Mathf.Clamp(value, 0, 1));
+        }
+
+        public const int DefaultEngineSound = 0;
+
         public static readonly string[] QualityNames = { "Baja", "Media", "Alta" };
 
         private const string CarKey = "HotLaps.Car";
