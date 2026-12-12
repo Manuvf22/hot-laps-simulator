@@ -14,6 +14,7 @@ import sys
 
 import elevacion
 import geo
+import peralte
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "..", "..", "Assets", "Resources", "Tracks", "laguna_seca.json")
@@ -209,6 +210,7 @@ def main():
         "x": [round(p[0], 3) for p in pts],
         "y": [round(v, 3) for v in y],
         "z": [round(p[1], 3) for p in pts],
+        "bank": [round(v, 4) for v in peralte.banks([p[0] for p in pts], [p[1] for p in pts])],   # pendiente lateral
         "dirt": dirt,
         "barrierLeft": True, "barrierRight": True,
         # Para los tests: entrada del Corkscrew (inicio de su mayor bajada en 140 m) y salida del T6.

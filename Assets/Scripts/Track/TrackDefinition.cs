@@ -39,13 +39,22 @@ namespace HotLaps.Track
         public Spline Spline;
         /// <summary>Para circuitos medidos: polilínea cerrada con altura (m).</summary>
         public Vector3[] Centerline;
+        /// <summary>Peralte de cada punto de la línea central (pendiente lateral), o null si la pista es plana.</summary>
+        public float[] Bank;
         /// <summary>Puntos con nombre (m de s), por ejemplo "corkscrew" o "t6Exit" en Laguna Seca.</summary>
         public Dictionary<string, float> Landmarks = new Dictionary<string, float>();
 
         private TrackPath path;
 
         /// <summary>Línea central muestreada cada ~1 m. Se arma una sola vez por definición.</summary>
-        public TrackPath Path => path ??= Spline != null ? new TrackPath(Spline) : new TrackPath(Centerline);
+        public TrackPath Path => path ??= BuildPath();
+
+        private TrackPath BuildPath()
+        {
+            TrackPath result = Spline != null ? new TrackPath(Spline) : new TrackPath(Centerline);
+            if (Bank != null && Bank.Length > 0) result.SetBank(Bank, Width * 0.5f + TrackBuilder.CurbWidth);
+            return result;
+        }
 
         public bool IsDirt(float s, bool left)
         {

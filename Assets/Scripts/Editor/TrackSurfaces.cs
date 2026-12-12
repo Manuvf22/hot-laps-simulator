@@ -199,22 +199,25 @@ namespace HotLaps.EditorTools
             var v = new List<Vector3>();
             var uv2 = new List<Vector2>();
             var t = new List<int>();
-            float inner = width * 0.5f, outer = width * 0.5f + TrackBuilder.CurbWidth + VergeWidth;
+            float inner = width * 0.5f, edge = inner + TrackBuilder.CurbWidth, outer = edge + VergeWidth;
+            // Dos cintas por lado (quiebre en el borde del piano, donde termina el peralte). UV2.x = cobertura
+            float mid = 1.15f * (outer - edge) / (outer - inner);
+            float[] offsets = { inner, edge, outer }, cover = { 1.15f, mid, 0f };
             foreach (float side in new[] { -1f, 1f })
-                for (int i = 0; i < path.Count; i++)
-                {
-                    int j = path.Wrap(i + 1), k = v.Count;
-                    float a = side < 0f ? -outer : inner, b = side < 0f ? -inner : outer;
-                    Vector3 up = Vector3.up * VergeY;
-                    v.Add(path.At(i, a) + up); v.Add(path.At(i, b) + up);
-                    v.Add(path.At(j, a) + up); v.Add(path.At(j, b) + up);
-                    var near = new Vector2(1.15f, 0f);
-                    var far = Vector2.zero;
-                    Vector2 first = side < 0f ? far : near, second = side < 0f ? near : far;
-                    uv2.Add(first); uv2.Add(second); uv2.Add(first); uv2.Add(second);
-                    t.Add(k); t.Add(k + 2); t.Add(k + 3);
-                    t.Add(k); t.Add(k + 3); t.Add(k + 1);
-                }
+                for (int band = 0; band < 2; band++)
+                    for (int i = 0; i < path.Count; i++)
+                    {
+                        int j = path.Wrap(i + 1), k = v.Count;
+                        int low = side < 0f ? band + 1 : band, high = side < 0f ? band : band + 1;
+                        Vector3 up = Vector3.up * VergeY;
+                        v.Add(path.At(i, side * offsets[low]) + up); v.Add(path.At(i, side * offsets[high]) + up);
+                        v.Add(path.At(j, side * offsets[low]) + up); v.Add(path.At(j, side * offsets[high]) + up);
+                        var first = new Vector2(cover[low], 0f);
+                        var second = new Vector2(cover[high], 0f);
+                        uv2.Add(first); uv2.Add(second); uv2.Add(first); uv2.Add(second);
+                        t.Add(k); t.Add(k + 2); t.Add(k + 3);
+                        t.Add(k); t.Add(k + 3); t.Add(k + 1);
+                    }
             var mesh = new Mesh { name = "Verge", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
             mesh.SetVertices(v);
             mesh.SetUVs(1, uv2);

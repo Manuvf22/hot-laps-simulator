@@ -13,6 +13,7 @@ namespace HotLaps.Track
         public float width;            // m
         public float finish, split1, split2;   // m desde el primer punto
         public float[] x, y, z;        // línea central cerrada, m (y = altura)
+        public float[] bank;           // peralte de cada punto (pendiente lateral)
         public TrackZone[] dirt;
         public bool barrierLeft, barrierRight;
         public string[] landmarkNames;
@@ -99,6 +100,7 @@ namespace HotLaps.Track
                 BarrierLeft = f.barrierLeft,
                 BarrierRight = f.barrierRight,
                 FollowsTerrain = true,
+                Bank = f.bank,
                 Centerline = points,
             };
             if (f.dirt != null) def.DirtZones.AddRange(f.dirt);

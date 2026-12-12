@@ -96,8 +96,38 @@ namespace HotLaps.Track
         public Vector3 Right(int i) => Vector3.Cross(Vector3.up, forwards[Wrap(i)]).normalized;
         public float Curvature(int i) => curvature[Wrap(i)];
 
-        /// <summary>Punto a un desplazamiento lateral de la línea central (positivo a la derecha).</summary>
-        public Vector3 At(int i, float offset) => Point(i) + Right(i) * offset;
+        private float[] bank;        // pendiente lateral (adimensional), positiva = lado derecho más alto
+        private float bankEdge;      // m: hasta dónde sigue inclinada la sección; más afuera queda a esa altura
+
+        /// <summary>Peralte: pendientes repartidas a lo largo de la vuelta, desde el primer punto.</summary>
+        public void SetBank(float[] values, float edge)
+        {
+            bank = new float[Count];
+            for (int i = 0; i < Count; i++)
+            {
+                float f = i / (float)Count * values.Length;
+                int k = Mathf.FloorToInt(f);
+                bank[i] = Mathf.Lerp(values[k % values.Length], values[(k + 1) % values.Length], f - k);
+            }
+            bankEdge = edge;
+        }
+
+        public bool Banked => bank != null;
+        public float BankEdge => bankEdge;
+
+        /// <summary>Altura (m) sobre la línea central a un desplazamiento lateral: h = pendiente · desplazamiento.</summary>
+        public float LateralHeight(int i, float offset)
+            => bank == null ? 0f : bank[Wrap(i)] * Mathf.Clamp(offset, -bankEdge, bankEdge);
+
+        public float LateralHeightAt(float s, float offset)
+        {
+            float f = WrapDistance(s) / Step;
+            int i = Mathf.FloorToInt(f);
+            return Mathf.Lerp(LateralHeight(i, offset), LateralHeight(i + 1, offset), f - i);
+        }
+
+        /// <summary>Punto a un desplazamiento lateral de la línea central (positivo a la derecha), con su peralte.</summary>
+        public Vector3 At(int i, float offset) => Point(i) + Right(i) * offset + Vector3.up * LateralHeight(i, offset);
 
         public Vector3 PositionAt(float s)
         {

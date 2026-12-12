@@ -251,7 +251,7 @@ namespace HotLaps.Track
             {
                 int i = Mathf.RoundToInt(k * path.Count / (float)n);
                 float side = k % 2 == 0 ? 1f : -1f;
-                cameras.Add(path.Point(i) + path.Right(i) * side * CameraOffset + Vector3.up * CameraHeight);
+                cameras.Add(path.At(i, side * CameraOffset) + Vector3.up * CameraHeight);
             }
         }
 

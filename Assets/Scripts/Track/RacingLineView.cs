@@ -228,7 +228,9 @@ namespace HotLaps.Track
                 if (UnityEngine.Physics.Raycast(p + Vector3.up * 2f, Vector3.down, out RaycastHit hit, 4f, ~0, QueryTriggerInteraction.Ignore))
                     p = hit.point;
                 p += Vector3.up * Lift;
-                Vector3 r = side * (Width * 0.5f);
+                float offset = OffsetAt(path, s);
+                Vector3 r = side * (Width * 0.5f) + Vector3.up
+                    * (path.LateralHeightAt(s, offset + Width * 0.5f) - path.LateralHeightAt(s, offset));
                 vertices[2 * j] = p - r;
                 vertices[2 * j + 1] = p + r;
                 // u en píxeles de la textura: centro del píxel j

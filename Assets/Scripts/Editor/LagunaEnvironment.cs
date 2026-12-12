@@ -416,7 +416,9 @@ namespace HotLaps.EditorTools
                 {
                     // Junto a la pista el suelo copia su altura (bajo las franjas de pasto, sin huecos ni cortes);
                     // de 42 a 80 m pasa al relieve real con una curva suave t² (3 − 2t).
-                    float flat = path.Point(i).y - TerrainDrop;
+                    // Con peralte, la altura sigue la inclinación de la sección del lado en que está el vértice
+                    Vector3 from = new Vector3(x, 0f, z) - path.Point(i);
+                    float flat = path.Point(i).y - TerrainDrop + path.LateralHeight(i, Vector3.Dot(from, path.Right(i)));
                     float t = Mathf.Clamp01((d - FlatRadius) / (BlendRadius - FlatRadius));
                     h = Mathf.Lerp(flat, dem, t * t * (3f - 2f * t));
                 }
@@ -693,7 +695,8 @@ namespace HotLaps.EditorTools
                     float ws = path.WrapDistance(s);
                     Vector3 c = path.PositionAt(ws);
                     Vector3 right = Vector3.Cross(Vector3.up, path.ForwardAt(ws)).normalized;
-                    Vector3 p = c + right * side * (TrackBuilder.BarrierOffset - 0.32f);
+                    Vector3 p = c + right * side * (TrackBuilder.BarrierOffset - 0.32f)
+                                + Vector3.up * path.LateralHeightAt(ws, side * TrackBuilder.BarrierOffset);
                     tires.Cylinder(p + Vector3.down * 0.05f, 0.3f, 0.85f, 8);
                 }
             }
@@ -732,7 +735,8 @@ namespace HotLaps.EditorTools
         {
             s = path.WrapDistance(s);
             Vector3 right = Vector3.Cross(Vector3.up, path.ForwardAt(s)).normalized;
-            return path.PositionAt(s) + right * side * TrackBuilder.BarrierOffset + Vector3.up * TrackBuilder.BarrierHeight;
+            return path.PositionAt(s) + right * side * TrackBuilder.BarrierOffset
+                   + Vector3.up * (TrackBuilder.BarrierHeight + path.LateralHeightAt(s, side * TrackBuilder.BarrierOffset));
         }
 
         // ---------------------------------------------------------------- puentes
@@ -901,8 +905,8 @@ namespace HotLaps.EditorTools
                 for (int side = -1; side <= 1; side += 2)
                 {
                     float o0 = side * (half - 0.2f), o1 = side * (half - 0.32f);
-                    Vector3 a0 = path.Point(i) + path.Right(i) * o0 + up, a1 = path.Point(i) + path.Right(i) * o1 + up;
-                    Vector3 b0 = path.Point(j) + path.Right(j) * o0 + up, b1 = path.Point(j) + path.Right(j) * o1 + up;
+                    Vector3 a0 = path.At(i, o0) + up, a1 = path.At(i, o1) + up;
+                    Vector3 b0 = path.At(j, o0) + up, b1 = path.At(j, o1) + up;
                     if (side > 0) k.Quad(a1, b1, b0, a0);
                     else k.Quad(a0, b0, b1, a1);
                 }
@@ -927,7 +931,8 @@ namespace HotLaps.EditorTools
                 if (!(straight || hill || rainey) || !BarrierAt(s, side) || !BarrierAt(s + 4f, side)) continue;
                 float ws = path.WrapDistance(s + 2f);
                 Vector3 right = Vector3.Cross(Vector3.up, path.ForwardAt(ws)).normalized;
-                Vector3 p = path.PositionAt(ws) + right * side * (TrackBuilder.BarrierOffset - 0.03f) + Vector3.up * 0.1f;
+                Vector3 p = path.PositionAt(ws) + right * side * (TrackBuilder.BarrierOffset - 0.03f)
+                            + Vector3.up * (0.1f + path.LateralHeightAt(ws, side * TrackBuilder.BarrierOffset));
                 int tile = straight ? straightTiles[n % straightTiles.Length] : hillTiles[n % hillTiles.Length];
                 BrandingAtlas.Board(brands, frames, p, -right * side, 3.6f, 0.8f, tile, 0f, back: false);
                 n++;

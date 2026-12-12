@@ -214,7 +214,7 @@ namespace HotLaps.EditorTools
             s = path.WrapDistance(s);
             Vector3 f = path.ForwardAt(s);
             Vector3 right = Vector3.Cross(Vector3.up, f).normalized;
-            Vector3 p = path.PositionAt(s) + right * side * offset + Vector3.down * 0.1f;
+            Vector3 p = path.PositionAt(s) + right * side * offset + Vector3.up * (path.LateralHeightAt(s, side * offset) - 0.1f);
             Vector3 face = (-f - right * side * 0.3f).normalized;
             BrandingAtlas.Panel(kit, frames, p, face, w, h, uv.min, uv.max, elevation);
         }

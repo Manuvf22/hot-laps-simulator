@@ -94,7 +94,7 @@ namespace HotLaps.Track
             bool[] wall = new bool[n];
             for (int i = 0; i < n; i++)
             {
-                Vector3 p = path.Point(i) + path.Right(i) * offset;
+                Vector3 p = path.At(i, offset);
                 wall[i] = Fits(path, i, offset) && ClearOfTrack(path, p, BarrierClearance)
                           && (free == null || free[i] >= Mathf.Abs(offset));
             }
@@ -154,18 +154,31 @@ namespace HotLaps.Track
             var v = new List<Vector3>();
             var uv = new List<Vector2>();
             var t = new List<int>();
+            // Con peralte la sección tiene quiebres en ±BankEdge: sin ellos el pasto atravesaría el asfalto
+            int cols = path.Banked ? 4 : 2;
             for (int i = 0; i < path.Count; i++)
             {
                 int j = path.Wrap(i + 1);
                 int k = v.Count;
                 Vector3 up = Vector3.up * y;
-                v.Add(path.Point(i) - path.Right(i) * left[i] + up);
-                v.Add(path.Point(i) + path.Right(i) * right[i] + up);
-                v.Add(path.Point(j) - path.Right(j) * left[j] + up);
-                v.Add(path.Point(j) + path.Right(j) * right[j] + up);
-                for (int q = k; q < k + 4; q++) uv.Add(new Vector2(v[q].x / 10f, v[q].z / 10f));
-                t.Add(k); t.Add(k + 2); t.Add(k + 3);
-                t.Add(k); t.Add(k + 3); t.Add(k + 1);
+                foreach (int p in new[] { i, j })
+                {
+                    float a = -left[p], b = right[p];
+                    v.Add(path.At(p, a) + up);
+                    if (cols == 4)
+                    {
+                        v.Add(path.At(p, Mathf.Max(a, -path.BankEdge)) + up);
+                        v.Add(path.At(p, Mathf.Min(b, path.BankEdge)) + up);
+                    }
+                    v.Add(path.At(p, b) + up);
+                }
+                for (int q = k; q < v.Count; q++) uv.Add(new Vector2(v[q].x / 10f, v[q].z / 10f));
+                for (int c = 0; c + 1 < cols; c++)
+                {
+                    int q = k + c, r = k + cols + c;   // q en el punto i, r en el i + 1
+                    t.Add(q); t.Add(r); t.Add(r + 1);
+                    t.Add(q); t.Add(r + 1); t.Add(q + 1);
+                }
             }
             return MakeMesh(v, uv, t);
         }
@@ -290,10 +303,10 @@ namespace HotLaps.Track
                 int j = path.Wrap(i + 1);
                 int k = v.Count;
                 Vector3 up = Vector3.up * y;
-                v.Add(path.Point(i) + path.Right(i) * a + up);
-                v.Add(path.Point(i) + path.Right(i) * b + up);
-                v.Add(path.Point(j) + path.Right(j) * a + up);
-                v.Add(path.Point(j) + path.Right(j) * b + up);
+                v.Add(path.At(i, a) + up);
+                v.Add(path.At(i, b) + up);
+                v.Add(path.At(j, a) + up);
+                v.Add(path.At(j, b) + up);
                 float s0 = i * path.Step / 4f, s1 = (i + 1) * path.Step / 4f;
                 uv.Add(new Vector2(0f, s0)); uv.Add(new Vector2(1f, s0)); uv.Add(new Vector2(0f, s1)); uv.Add(new Vector2(1f, s1));
                 // Horario visto desde arriba: izq0 → izq1 → der1, izq0 → der1 → der0.
@@ -367,8 +380,8 @@ namespace HotLaps.Track
             {
                 if (!include(i)) continue;
                 int j = path.Wrap(i + 1);
-                Vector3 a = path.Point(i) + path.Right(i) * offset;
-                Vector3 b = path.Point(j) + path.Right(j) * offset;
+                Vector3 a = path.At(i, offset);
+                Vector3 b = path.At(j, offset);
                 Vector3 h = Vector3.up * BarrierHeight;
                 // u = distancia recorrida / 4 m: la textura de franjas se repite cada 4 m.
                 float u0 = i * path.Step / 4f, u1 = u0 + path.Step / 4f;
@@ -401,7 +414,10 @@ namespace HotLaps.Track
             Vector3 up = Vector3.up * LineY;
             var v = new List<Vector3>
             {
-                c - r * half + up, c + r * half + up, c - r * half + f * length + up, c + r * half + f * length + up
+                c - r * half + up + Vector3.up * path.LateralHeightAt(s, -half),
+                c + r * half + up + Vector3.up * path.LateralHeightAt(s, half),
+                c - r * half + f * length + up + Vector3.up * path.LateralHeightAt(s + length, -half),
+                c + r * half + f * length + up + Vector3.up * path.LateralHeightAt(s + length, half)
             };
             var uv = new List<Vector2> { new Vector2(0, 0), new Vector2(1, 0), new Vector2(0, 1), new Vector2(1, 1) };
             var t = new List<int> { 0, 2, 3, 0, 3, 1 };
