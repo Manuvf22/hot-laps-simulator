@@ -26,6 +26,8 @@ namespace HotLaps.Track
         public const float FramedSize = 7f;        // m que tiene que ocupar el cuadro
 
         public static bool Active { get; private set; }
+        /// <summary>Copia del auto que se está moviendo en la repetición (null fuera de ella).</summary>
+        public static Transform ReplayCar { get; private set; }
         /// <summary>Cuadro en que terminó: ese Esc no abre la pausa.</summary>
         public static int StopFrame { get; private set; } = -1;
 
@@ -144,6 +146,7 @@ namespace HotLaps.Track
             foreach (Renderer r in Car.GetComponentsInChildren<Renderer>())
                 if (r.enabled) { r.enabled = false; hidden.Add(r); }
             copy = GhostCar.CopyMeshes(Car, null, "ReplayCar");
+            ReplayCar = copy;
             string[] names = { "Wheel_FL", "Wheel_FR", "Wheel_RL", "Wheel_RR" };
             for (int i = 0; i < 4; i++) wheels[i] = copy.Find(names[i]);
             hasLast = false;
@@ -194,6 +197,7 @@ namespace HotLaps.Track
             AudioListener.pause = false;
             foreach (Renderer r in hidden) if (r != null) r.enabled = true;
             hidden.Clear();
+            ReplayCar = null;
             if (copy != null) Destroy(copy.gameObject);
             foreach (UIDocument doc in hiddenUi) if (doc != null) doc.rootVisualElement.style.display = DisplayStyle.Flex;
             hiddenUi.Clear();

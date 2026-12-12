@@ -23,11 +23,12 @@ namespace HotLaps.Track
         public float TargetFactor = 1.15f;
         /// <summary>Metros delante del auto que se repintan según su velocidad, y cada cuánto (s).</summary>
         public float DynamicRange = 400f;
-        public float DynamicInterval = 0.1f;
+        public float FadeBehind = 3f;     // m visibles detrás del auto, desvanecidos
+        public float FadeAhead = 60f;     // m del final de la cinta que se desvanecen
         /// <summary>Margen (m/s) alrededor de la velocidad recomendada que se pinta amarillo.</summary>
         public float HoldBand = 1.5f;
         private Color[] basePixels, livePixels;
-        private float nextRecolor;
+        private int paintedFirst, paintedCount, replayIndex = -1;
 
         private static readonly Color AccelColor = new Color(0.10f, 0.85f, 0.30f, 0.55f);
         private static readonly Color HoldColor = new Color(1.00f, 0.82f, 0.10f, 0.60f);
@@ -98,49 +99,69 @@ namespace HotLaps.Track
             int mode = GameSettings.RacingLineMode;
             float mu = Car != null && Car.Setup != null ? Car.Setup.ConditionFactor : 1f;
             view.enabled = mode > 0;
-            if (mode != builtMode || !Mathf.Approximately(mu, builtMu)) Paint(Session.Path, mu, mode);
-            if (mode > 0 && Time.unscaledTime >= nextRecolor)
-            {
-                nextRecolor = Time.unscaledTime + DynamicInterval;
-                Recolor(Session.Path, mode);
-            }
+            if (mode != builtMode || !Mathf.Approximately(mu, builtMu)) Paint(mu, mode);
+            if (mode > 0) Recolor(Session.Path, mode);
         }
 
         /// <summary>
-        /// Colores según la velocidad actual v en los próximos DynamicRange metros. La velocidad recomendada v_rec(s)
-        /// ya es la más alta desde la que todavía se frena a tiempo para lo que viene (pasada hacia atrás con μ·g),
-        /// así que si v &gt; v_rec(s) en un punto, hay que estar frenando antes de llegar ahí: rojo, más oscuro cuanto
-        /// mayor el exceso (lleno con 25 m/s). Llegar más rápido corre el rojo hacia atrás, porque v_rec baja hacia la
-        /// curva. Dentro de ±HoldBand: amarillo (mantener). Por debajo: verde. El resto de la vuelta usa los colores
-        /// fijos del perfil.
+        /// Solo se ve la cinta desde FadeBehind metros detrás del auto hasta DynamicRange adelante, y se desvanece en
+        /// esos metros de atrás y en los últimos FadeAhead (en la repetición, alrededor del auto repetido).
+        /// Colores según la velocidad actual v: la recomendada v_rec(s) ya es la más alta desde la que todavía se frena a
+        /// tiempo (pasada hacia atrás con μ·g), así que si v &gt; v_rec(s) hay que estar frenando antes de llegar: rojo,
+        /// más oscuro cuanto mayor el exceso (lleno con 25 m/s). Dentro de ±HoldBand: amarillo. Por debajo: verde.
+        /// En la repetición van los colores fijos del perfil.
         /// </summary>
         private void Recolor(TrackPath path, int mode)
         {
             if (Line == null || basePixels == null || Car == null) return;
-            System.Array.Copy(basePixels, livePixels, basePixels.Length);
             int n = livePixels.Length;
-            float v = Car.Speed;
+            for (int k = 0; k < paintedCount; k++) livePixels[(paintedFirst + k) % n] = Color.clear;
+
+            Transform replay = HotLaps.Track.LapReplay.ReplayCar;
             float carS = Session.Distance;
-            int count = Mathf.RoundToInt(DynamicRange / SampleSpacing);
-            int first = Mathf.FloorToInt(path.WrapDistance(carS) / path.Length * n);
+            if (replay != null) carS = path.Project(replay.position, replayIndex, replayIndex < 0 ? path.Count : 60, out _, out replayIndex);
+            else replayIndex = -1;
+            float v = Car.Speed;
+            float spacing = path.Length / n;
+            int first = Mathf.FloorToInt(path.WrapDistance(carS - FadeBehind) / spacing);
+            int count = Mathf.Min(n, Mathf.CeilToInt((FadeBehind + DynamicRange) / spacing) + 1);
             for (int k = 0; k <= count; k++)
             {
                 int j = (first + k) % n;
-                float s = j * SampleSpacing;
-                int i = Mathf.Clamp(Mathf.RoundToInt(s / path.Step), 0, path.Count - 1);
-                float excess = v - Line.Speed[i];
-                Color c = excess > HoldBand ? Color.Lerp(LightBrake, HardBrake, Mathf.Clamp01(excess / 25f))
-                    : excess > -HoldBand ? HoldColor : AccelColor;
-                if (mode == 1 && excess <= HoldBand) c.a = 0f;
-                livePixels[j] = c;
+                float s = j * spacing;
+                float ahead = path.DeltaDistance(carS, s);   // + adelante del auto
+                float alpha = FadeAlpha(ahead, FadeBehind, DynamicRange, FadeAhead);
+                if (alpha <= 0f) continue;
+                Color color = basePixels[j];
+                if (replay == null)
+                {
+                    int i = Mathf.Clamp(Mathf.RoundToInt(s / path.Step), 0, path.Count - 1);
+                    float excess = v - Line.Speed[i];
+                    color = excess > HoldBand ? Color.Lerp(LightBrake, HardBrake, Mathf.Clamp01(excess / 25f))
+                        : excess > -HoldBand ? HoldColor : AccelColor;
+                    if (mode == 1 && excess <= HoldBand) color.a = 0f;
+                }
+                color.a *= alpha;
+                livePixels[j] = color;
             }
+            paintedFirst = first;
+            paintedCount = Mathf.Min(n, count + 1);
             colors.SetPixels(livePixels);
             colors.Apply();
         }
 
-        /// <summary>Recalcula el perfil con el agarre μ y pinta un píxel cada SampleSpacing metros.</summary>
-        private void Paint(TrackPath path, float mu, int mode)
+        /// <summary>Opacidad (0..1) a <paramref name="ahead"/> metros del auto: sube en los metros de atrás y baja al final.</summary>
+        public static float FadeAlpha(float ahead, float behind, float range, float fadeAhead)
         {
+            if (ahead < -behind || ahead > range) return 0f;
+            if (ahead < 0f) return behind > 0f ? (ahead + behind) / behind : 1f;
+            return fadeAhead > 0f ? Mathf.Clamp01((range - ahead) / fadeAhead) : 1f;
+        }
+
+        /// <summary>Recalcula el perfil con el agarre μ y los colores fijos, un píxel cada tramo de la cinta.</summary>
+        private void Paint(float mu, int mode)
+        {
+            TrackPath path = Session.Path;
             builtMu = mu;
             builtMode = mode;
             Line = new RacingLine(LineCurvature, path.Step, mu);
@@ -149,7 +170,7 @@ namespace HotLaps.Track
             var px = new Color[n];
             for (int j = 0; j < n; j++)
             {
-                int i = Mathf.Clamp(Mathf.RoundToInt(j * SampleSpacing / path.Step), 0, path.Count - 1);
+                int i = Mathf.Clamp(Mathf.RoundToInt(j * (path.Length / n) / path.Step), 0, path.Count - 1);
                 Color c = Line.Phase[i] == LinePhase.Brake ? Color.Lerp(LightBrake, HardBrake, Line.BrakeStrength[i])
                     : Line.Phase[i] == LinePhase.Hold ? HoldColor : AccelColor;
                 if (mode == 1 && Line.Phase[i] != LinePhase.Brake) c.a = 0f;
@@ -157,7 +178,8 @@ namespace HotLaps.Track
             }
             basePixels = px;
             livePixels = new Color[n];
-            colors.SetPixels(px);
+            paintedCount = 0;
+            colors.SetPixels(livePixels);
             colors.Apply();
         }
 
