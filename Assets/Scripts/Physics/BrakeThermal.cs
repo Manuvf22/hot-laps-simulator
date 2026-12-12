@@ -32,6 +32,10 @@ namespace HotLaps.Physics
             => temperature < ColdBelow ? Band.Cold : temperature < HotFrom ? Band.Normal
                 : temperature <= GlowFrom ? Band.Hot : Band.Glowing;
 
+        /// <summary>Intensidad del disco al rojo (0–1): 0 hasta 550 °C, 1 a partir de 800 °C. Sin dato (NaN), 0.</summary>
+        public static float GlowLevel(float temperature)
+            => temperature > GlowFrom ? MathF.Min(1f, (temperature - GlowFrom) / 250f) : 0f;
+
         /// <summary>P = T·|ω| (W): el torque de freno por la velocidad de giro de la rueda.</summary>
         public static float Power(float brakeTorque, float omega) => MathF.Abs(brakeTorque * omega);
 

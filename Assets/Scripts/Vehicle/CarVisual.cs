@@ -34,6 +34,8 @@ namespace HotLaps.Vehicle
             if (Car == null) Car = GetComponent<CarController>();
             if (WheelFL == null) AutoAssign();
             lights = GetComponent<CarLights>();
+            if (Application.isPlaying && Car != null && GetComponent<BrakeGlow>() == null)
+                gameObject.AddComponent<BrakeGlow>();
             if (PopUpLeft != null) popUpLeftRest = PopUpLeft.localRotation;
             if (PopUpRight != null) popUpRightRest = PopUpRight.localRotation;
 

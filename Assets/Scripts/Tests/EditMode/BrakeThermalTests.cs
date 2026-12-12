@@ -62,5 +62,12 @@ namespace HotLaps.Tests
         [TestCase(551f, BrakeThermal.Band.Glowing)]
         public void DiscBands(float temperature, BrakeThermal.Band band)
             => Assert.AreEqual(band, BrakeThermal.BandOf(temperature));
+
+        [TestCase(float.NaN, 0f)]
+        [TestCase(550f, 0f)]
+        [TestCase(675f, 0.5f)]
+        [TestCase(900f, 1f)]
+        public void GlowStartsAt550(float temperature, float level)
+            => Assert.AreEqual(level, BrakeThermal.GlowLevel(temperature), 1e-4f);
     }
 }
