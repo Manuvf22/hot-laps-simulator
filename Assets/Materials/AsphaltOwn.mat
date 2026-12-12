@@ -49,6 +49,7 @@ Material:
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
+    - _MixB: 1
     - _Rubber: 1
     - _TileA: 3.5
     - _TileB: 5.3

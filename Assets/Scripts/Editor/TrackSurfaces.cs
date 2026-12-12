@@ -82,9 +82,10 @@ namespace HotLaps.EditorTools
             m.SetTexture("_SmoothB", Map("AsphaltWorn", "smooth"));
             // Las fotos de ambientCG tienen brillos muy distintos: se llevan a un albedo lineal de asfalto real
             // (≈0,14 reseco y gris en Laguna, ≈0,07 azulado en el circuito propio)
-            m.SetVector("_GainA", own ? new Vector4(0.34f, 0.39f, 0.48f, 1f) : new Vector4(6.6f, 6.4f, 6.2f, 1f));
-            m.SetVector("_GainB", own ? new Vector4(2.2f, 2.5f, 3.1f, 1f) : new Vector4(4.3f, 4.2f, 4.1f, 1f));
-            m.SetFloat("_Wear", own ? 0.5f : 1f);
+            m.SetVector("_GainA", own ? new Vector4(0.34f, 0.39f, 0.48f, 1f) : new Vector4(7.6f, 7.4f, 7.2f, 1f));
+            m.SetVector("_GainB", own ? new Vector4(2.2f, 2.5f, 3.1f, 1f) : new Vector4(5.0f, 4.9f, 4.8f, 1f));
+            m.SetFloat("_Wear", own ? 0.5f : 0.4f);
+            m.SetFloat("_MixB", own ? 1f : 0.45f);   // en las fotos de Laguna la pista es pareja, con pocas grietas
             return m;
         }
 
@@ -122,7 +123,7 @@ namespace HotLaps.EditorTools
             GroundMaps(m);
             m.SetColor("_DryTint", new Color(1.25f, 1.12f, 0.85f));
             m.SetColor("_GreenTint", new Color(0.75f, 0.85f, 0.55f));
-            m.SetColor("_SoilTint", new Color(1.1f, 0.95f, 0.8f));
+            m.SetColor("_SoilTint", new Color(1.55f, 1.7f, 1.65f));   // tierra clara arenosa, no rojiza
             m.SetTexture("_Guide", photo);
             m.SetFloat("_UseGuide", photo != null ? 1f : 0f);
             m.SetVector("_GuideRect", rect);

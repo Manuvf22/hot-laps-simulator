@@ -49,13 +49,14 @@ Material:
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
+    - _MixB: 0.45
     - _Rubber: 1
     - _TileA: 3.5
     - _TileB: 5.3
-    - _Wear: 1
+    - _Wear: 0.4
     m_Colors:
-    - _GainA: {r: 6.6, g: 6.4, b: 6.2, a: 1}
-    - _GainB: {r: 4.3, g: 4.2, b: 4.1, a: 1}
+    - _GainA: {r: 7.6, g: 7.4, b: 7.2, a: 1}
+    - _GainB: {r: 5, g: 4.9, b: 4.8, a: 1}
     - _Tint: {r: 1, g: 0.97, b: 0.93, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

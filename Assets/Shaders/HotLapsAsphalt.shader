@@ -17,6 +17,7 @@ Shader "HotLaps/Asphalt"
         _TileB ("Metros de la textura B", Float) = 5.3
         _Rubber ("Goma en la trazada", Range(0, 1)) = 1
         _Wear ("Parches y grietas", Range(0, 1)) = 1
+        _MixB ("Parte máxima de la segunda textura", Range(0, 1)) = 1
     }
     SubShader
     {
@@ -42,7 +43,7 @@ Shader "HotLaps/Asphalt"
             TEXTURE2D(_NormalA); TEXTURE2D(_SmoothA);
             TEXTURE2D(_AlbedoB); TEXTURE2D(_NormalB); TEXTURE2D(_SmoothB);
             float4 _GainA, _GainB;
-            float _TileA, _TileB, _Rubber, _Wear;
+            float _TileA, _TileB, _Rubber, _Wear, _MixB;
 
             half4 Fragment(Varyings i) : SV_Target
             {
@@ -50,7 +51,7 @@ Shader "HotLaps/Asphalt"
                 float2 uvA = p / _TileA;
                 float2 uvB = float2(p.y, -p.x) / _TileB;   // girada 90°: la segunda textura no se alinea con la primera
                 // Mezcla por manchas de ~10 m con borde irregular
-                float mixB = smoothstep(0.35, 0.65, ValueNoise(p / 11.0) * 0.75 + ValueNoise(p / 2.7) * 0.25);
+                float mixB = smoothstep(0.35, 0.65, ValueNoise(p / 11.0) * 0.75 + ValueNoise(p / 2.7) * 0.25) * _MixB;
 
                 float3 albedo = lerp(SAMPLE_TEXTURE2D(_AlbedoA, sampler_AlbedoA, uvA).rgb * _GainA.rgb,
                                      SAMPLE_TEXTURE2D(_AlbedoB, sampler_AlbedoA, uvB).rgb * _GainB.rgb, mixB);
