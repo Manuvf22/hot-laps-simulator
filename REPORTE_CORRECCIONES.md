@@ -42,4 +42,4 @@ La sonda se captura una sola vez al cargar (actualizarla en carrera bajaba el 1 
 7. Piloto mujer: el modelo trae los brazos desnudos; las mangas son de un color liso, sin las franjas del buzo.
 8. Piloto parado en la vista previa con los brazos en A: una pose de reposo quedaría más natural.
 9. Cabina del E30: la zona de las piernas sigue muy oscura.
-10. `Capturas/` pesa unos 50 MB en PNG; en JPG el repo sería mucho más liviano.
+10. `Capturas/` pesa 92 MB en PNG; en JPG el repo sería mucho más liviano.
