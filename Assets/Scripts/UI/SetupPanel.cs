@@ -39,6 +39,39 @@ namespace HotLaps.UI
         private CarSetup baseline = new CarSetup();   // lo que restaura Reset: el último preset o archivo aplicado
 
         private CarSetup Setup => Car.Setup;
+
+        private GamepadNavigator navigator;
+        private VisualElement right;
+        private Button goButton;
+
+        public GamepadNavigator Navigator => navigator;
+
+        private void Update()
+        {
+            bool visible = panel != null && panel.style.display == DisplayStyle.Flex && !PauseMenu.IsPaused
+                && !(Results != null && Results.IsSessionOpen);
+            navigator?.Tick(visible ? CurrentScreen() : (NavScreen?)null);
+        }
+
+        /// <summary>En los parámetros, B va a "Salir a pista"; desde la columna izquierda, sale.</summary>
+        private NavScreen CurrentScreen()
+        {
+            bool onRows = navigator.Current != null && right.Contains(navigator.Current);
+            return new NavScreen
+            {
+                Key = "setup:" + currentTab, Scope = panel,
+                Back = () => { if (navigator.Current != null && right.Contains(navigator.Current)) navigator.FocusOn(goButton); else ExitToTrack(); },
+                BackHint = onRows ? "Ir a salir" : "Salir a pista",
+                Tab = dir => ShowTab(tabs[(tabs.IndexOf(currentTab) + dir + tabs.Count) % tabs.Count]),
+                Alt = () =>
+                {
+                    bool factory = presetName == "Fábrica";
+                    ApplyPreset(factory ? SetupPreset.Track : SetupPreset.Factory, factory ? "Pista" : "Fábrica");
+                },
+                AltHint = "Presets",
+                StartHint = "Pausa",
+            };
+        }
         // Fase 9i: los setups del MX-5 siguen en Setups; los de otro auto, en Setups/<id>.
         private static string SetupFolder => Physics.CarSpecs.Current == Physics.CarData.Mx5
             ? Path.Combine(Vehicle.UserData.Root, "Setups")
@@ -53,7 +86,9 @@ namespace HotLaps.UI
             if (Pits == null) Pits = FindFirstObjectByType<Pits>();
             if (Logger == null) Logger = FindFirstObjectByType<SessionLogger>();
             if (Results == null) Results = FindFirstObjectByType<ResultsScreen>();
-            Build(GetComponent<UIDocument>().rootVisualElement);
+            VisualElement root = GetComponent<UIDocument>().rootVisualElement;
+            Build(root);
+            navigator = new GamepadNavigator(root);
             if (Pits != null) Pits.Changed += OnPitsChanged;
             OnPitsChanged();
         }
@@ -204,7 +239,7 @@ namespace HotLaps.UI
             titles.Add(boxes);
             VisualElement setupRow = HudStyle.Row();
             titles.Add(setupRow);
-            setupRow.Add(HudStyle.Caption("Setup", 13));
+            setupRow.Add(HudStyle.Caption("Setup", 16));
             presetLabel = HudStyle.Label(presetName.ToUpperInvariant(), 18, HudStyle.Yellow, true);
             presetLabel.style.marginLeft = 8;
             setupRow.Add(presetLabel);
@@ -260,16 +295,19 @@ namespace HotLaps.UI
             left.Add(statusLabel);
 
             left.Add(new VisualElement { style = { flexGrow = 1 } });
-            Label hint = MakeLabel("En pista, Tab vuelve a boxes y descarta la vuelta.", 15, Dim, false);
+            Label hint = MakeLabel("En pista, Tab (o cruz abajo) vuelve a boxes y descarta la vuelta.", 16, Dim, false);
             hint.style.whiteSpace = WhiteSpace.Normal;
             left.Add(hint);
             Button finish = MakeButton("FINALIZAR SESIÓN", () => { Commit(); Results?.OpenSession(); });
+            finish.name = "setup-finish";
             finish.style.fontSize = 20;
             finish.style.height = 44;
             finish.style.marginRight = 0;
             finish.style.marginTop = 8;
             left.Add(finish);
             Button go = MakeButton("SALIR A PISTA", ExitToTrack);
+            goButton = go;
+            go.name = "setup-exit";
             go.style.fontSize = 28;
             go.style.height = 64;
             go.style.marginRight = 0;
@@ -279,7 +317,9 @@ namespace HotLaps.UI
             go.style.letterSpacing = 3f;
             left.Add(go);
 
-            var right = new VisualElement();
+            left.AddToClassList(GamepadNavigator.ZoneClass);
+            right = new VisualElement();
+            right.AddToClassList(GamepadNavigator.ZoneClass);
             right.style.flexGrow = 1;
             right.style.paddingLeft = right.style.paddingRight = 20;
             right.style.paddingTop = right.style.paddingBottom = 16;
@@ -307,7 +347,7 @@ namespace HotLaps.UI
 
         private static Label Section(string text)
         {
-            Label l = HudStyle.Caption(text, 13);
+            Label l = HudStyle.Caption(text, 16);
             l.style.marginTop = 16;
             l.style.marginBottom = 6;
             l.style.paddingBottom = 4;
@@ -332,6 +372,7 @@ namespace HotLaps.UI
             rows.Clear();
             foreach (ParamDef d in CarSetup.Definitions)
                 if (d.Tab == tab) rows.Add(MakeRow(d));
+            rows.Q(className: GamepadNavigator.ItemClass)?.AddToClassList(GamepadNavigator.DefaultClass);
             UpdateEnabled();
         }
 
@@ -381,12 +422,20 @@ namespace HotLaps.UI
                         valueLabel.text = FormatValue(d, Setup.Get(d.Id));
                         MarkFree();
                     });
+                    slider.name = "param-" + d.Key;
+                    GamepadNavigator.SetValue(slider, new NavValue
+                    {
+                        // Un toque = 1/100 del rango; mantenido se acelera
+                        Step = (dir, speed) => slider.value = Mathf.Clamp(slider.value + dir * speed * (d.Max - d.Min) / 100f, d.Min, d.Max),
+                        Reset = () => slider.value = CarSetup.FactoryValue(d),
+                        Done = Commit,
+                    });
                     row.Add(slider);
                     var range = Row();
                     range.style.justifyContent = Justify.SpaceBetween;
-                    range.Add(MakeLabel(FormatValue(d, d.Min), 14, Dim, false));
-                    range.Add(HudStyle.Caption("fábrica " + FormatValue(d, CarSetup.FactoryValue(d)), 12));
-                    range.Add(MakeLabel(FormatValue(d, d.Max), 14, Dim, false));
+                    range.Add(MakeLabel(FormatValue(d, d.Min), 16, Dim, false));
+                    range.Add(HudStyle.Caption("fábrica " + FormatValue(d, CarSetup.FactoryValue(d)), 16));
+                    range.Add(MakeLabel(FormatValue(d, d.Max), 16, Dim, false));
                     row.Add(range);
                     break;
 
@@ -422,6 +471,11 @@ namespace HotLaps.UI
                     off.clicked += () => SetSwitch(false);
                     on.clicked += () => SetSwitch(true);
                     Paint();
+                    GamepadNavigator.SetValue(sw, new NavValue
+                    {
+                        Step = (dir, _) => SetSwitch(dir == 0 ? Setup.Get(d.Id) < 0.5f : dir > 0),
+                        Reset = () => SetSwitch(CarSetup.FactoryValue(d) > 0.5f),
+                    });
                     row.Add(sw);
                     break;
 
@@ -437,6 +491,13 @@ namespace HotLaps.UI
                         MarkFree();
                         Commit();
                         UpdateEnabled();
+                    });
+                    dropdown.name = "param-" + d.Key;
+                    int count = d.Options.Length;
+                    GamepadNavigator.SetValue(dropdown, new NavValue
+                    {
+                        Step = (dir, _) => dropdown.index = dir == 0 ? (dropdown.index + 1) % count : Mathf.Clamp(dropdown.index + dir, 0, count - 1),
+                        Reset = () => dropdown.index = (int)CarSetup.FactoryValue(d),
                     });
                     row.Add(dropdown);
                     break;
