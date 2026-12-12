@@ -1,5 +1,7 @@
 using System.Globalization;
 using HotLaps.Vehicle;
+using HotLaps.Physics;
+using UnityEngine.SceneManagement;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -51,7 +53,7 @@ namespace HotLaps.UI
             Label title = HudStyle.Label("VALIDACIÓN", 28, Text, true);
             title.style.letterSpacing = 2f;
             header.Add(title);
-            Label sub = HudStyle.Caption("Auto del juego · setup de fábrica", 12);
+            Label sub = HudStyle.Caption($"{CarSpecs.Current.DisplayName} · setup de fábrica", 12);
             sub.style.marginLeft = 14;
             header.Add(sub);
 
@@ -87,6 +89,18 @@ namespace HotLaps.UI
             runButton.style.backgroundColor = HudStyle.Accent;
             runButton.style.borderBottomColor = HudStyle.Accent;
             body.Add(runButton);
+
+            // Para validar el otro auto sin volver al menú: cambia el auto elegido y recarga la escena.
+            Button other = HudStyle.FlatButton("Cambiar de auto", () =>
+            {
+                if (Run != null) Run.Cancel();
+                CarData next = CarData.All[(System.Array.IndexOf(CarData.All, CarSpecs.Current) + 1) % CarData.All.Length];
+                GameSettings.CarId = next.Id;
+                SceneManager.LoadScene(gameObject.scene.name);
+            }, "validation-car");
+            other.style.marginLeft = 0;
+            other.style.marginTop = 8;
+            body.Add(other);
         }
 
         private void OnRunClicked()

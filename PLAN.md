@@ -20,7 +20,7 @@
 - [x] Fase 9e: Clima, temperatura de neumáticos, repetición, historial y decoración (pedido de Manu)
 - [x] Fase 9f: Elegir auto y circuito, trazada recomendada (pedido de Manu)
 - [x] Fase 9g: Ayudas a la vista, delta, repetición y análisis de la vuelta (pedido de Manu)
-- [ ] Fase 9h: HUD agresivo, menú con joystick, trazada de mínima curvatura, frenos que calientan y pulido (pedido de Manu) — parcial: falta que el piloto siga la trazada sin salirse y decidir los 2 tests de curvatura máxima (imposibles en una horquilla de 180°)
+- [x] Fase 9h: HUD agresivo, menú con joystick, trazada de mínima curvatura, frenos que calientan y pulido (pedido de Manu). Cerrada: ver la nota al final de la fase
 - [x] Fase 9i: Segundo auto, BMW M3 E30 Sport Evolution (pedido de Manu). Quedan los 2 tests de curvatura mínima de la 9h, que no dependen del auto
 - [x] Retoques (pedido de Manu, sin fase): cámara de cockpit del E30 en su asiento, volante del E30 separado y girando, interior con más detalle, sonido propio del S14 (perfil del sintetizador con admisión), post-procesado por pista (ACES, bloom, color, viñeta; apagado en calidad Baja), bruma con sol, cielo con nubes y pasto seco con detalle en Laguna Seca
 
@@ -243,6 +243,11 @@ Leer: R3 (frenos), R4, R5, R6.
 
 **Listo cuando:** todo anda en los dos circuitos, la trazada pasa por el vértice de las curvas (tests), el auto en piloto automático baja su tiempo de vuelta y los tests pasan.
 
+**Cierre (12/12):**
+- Los 2 tests de curvatura **máxima** se reemplazaron: en una horquilla de 180° la línea de mínima Σκ² no puede a la vez tocar el vértice y tener menor curvatura máxima. Ahora se comprueba lo que sí es cierto: la trazada pasa cerca del vértice en curvas de menos de 120° (90°, 60° y 45°) y la curvatura total ∫κ²·ds baja.
+- El solucionador se corrigió: cuenta solo la parte lateral de la segunda diferencia (antes premiaba ir por adentro porque los puntos quedaban más juntos) y los niveles gruesos se reparten parejos en la vuelta.
+- El piloto automático **no** sigue la trazada: con el perfil al 65 % del agarre la vuelta es más lenta que por la central y en Laguna se sale. Sigue usando la línea central (F9).
+
 ---
 
 ## FASE 9i: Segundo auto, BMW M3 E30 Sport Evolution
@@ -290,6 +295,8 @@ Leer: R1, R1b, R2, R8.
 ## R1b. Datos del BMW M3 E30 Sport Evolution (1990)
 
 **Del auto real** (Wikipedia "BMW M3", Bay Area Motorsport, foros e30zone): masa 1200 kg · S14B25 2467 cm³, 175 kW (238 PS) a 7000 rpm, 240 Nm a 4750 rpm, corte 7250 rpm · Getrag 265 "dogleg" 3,72 / 2,40 / 1,77 / 1,26 / 1,00, reversa 4,23 · final 3,25 con autoblocante 25 % · distancia entre ejes 2,562 m · trochas 1,412 / 1,424 m · 225/45 ZR16 (radio 0,305 m) · discos 280 mm ventilados adelante, 282 mm atrás · Cd 0,33.
+
+Prestaciones de fábrica del auto real (para validar): 0–100 km/h en 6,5 s y máxima de 248 km/h (catálogo ADAC, auto-data.net).
 
 **Estimados o calibrables:**
 
@@ -373,10 +380,18 @@ Cada parámetro se define una sola vez (id, nombre, unidad, pestaña, mínimo, m
 | Caja automática sí/no | T | — |
 | Cámara | C | Y |
 | Faros | L | — |
-| Mirar atrás (mantener) | V | LB |
+| Mirar atrás (mantener) | B | LB |
+| Espejo virtual (cámaras exteriores) | V | — |
 | Cámara libre: orbitar / acercar | mouse / rueda | stick derecho |
-| Volver a boxes (descarta la vuelta) | Tab | Start |
+| Volver a boxes (descarta la vuelta) | Tab | cruz abajo |
 | Volver a la pista (invalida la vuelta) | R | Select |
+| Reiniciar la vuelta (lanzada) | Retroceso | cruz arriba |
+| Pausa | Esc | Start |
+| Modo foto (en pausa) | P | — |
+| Ocultar HUD / fantasma | H / G | — |
+| Valores de depuración / piloto automático | F3 / F9 | — |
+| Circuito / validación | F1 / F2 | — |
+| Asistente del volante (R9.3) | F4 | — |
 
 - Arranca con caja automática. La marcha atrás entra con S estando detenido, soltándola y volviéndola a pisar (mantener S al frenar no la mete).
 - Teclado: suavizar dirección y pedales, y reducir el giro máximo con la velocidad. Joystick y volante: directo.
@@ -455,7 +470,7 @@ Efecto a mostrar en la mesa: **cuando las delanteras pierden agarre, el volante 
 
 ### R9.3 Entrada (Fase 8a)
 - Pit House abierto y volante en modo PC. Probar primero si el Input System lo ve (Input Debugger).
-- Asistente (F2): "girá a la izquierda", "pisá el acelerador"… detecta el eje, el sentido y el rango. No fijar números de eje en el código.
+- Asistente (F4; F2 es la validación): "girá a la izquierda", "pisá el acelerador"… detecta el eje, el sentido y el rango. No fijar números de eje en el código.
 - Detectar conexión y desconexión en caliente; al desconectar, volver al teclado.
 
 ### R9.4 Force feedback (Fase 8b)

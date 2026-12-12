@@ -18,6 +18,8 @@ namespace HotLaps.Physics
         public float Wheelbase;            // m
         public float[] GearRatios;
         public float ReverseRatio;
+        public float RealZeroTo100;        // s, del auto real
+        public float RealTopSpeedKmh;      // km/h, del auto real
 
         // --- Motor ---
         public float[] TorqueCurveRpm;
@@ -92,6 +94,7 @@ namespace HotLaps.Physics
             Id = "mx5", DisplayName = "Mazda MX-5 NA 1.6", Drivetrain = "tracción trasera, caja de 5",
             Mass = 955f, Wheelbase = 2.265f,
             GearRatios = new[] { 3.136f, 1.888f, 1.330f, 1.000f, 0.814f }, ReverseRatio = 3.758f,
+            RealZeroTo100 = 8.7f, RealTopSpeedKmh = 185f,
             TorqueCurveRpm = new[] { 1000f, 2000f, 3000f, 4000f, 5500f, 6500f, 7200f },
             TorqueCurveNm = new[] { 85f, 110f, 126f, 134f, 135f, 126f, 105f },
             IdleRpm = 850f, RedlineRpm = 7200f, EngineInertia = 0.12f,
@@ -113,6 +116,7 @@ namespace HotLaps.Physics
             Id = "e30", DisplayName = "BMW M3 E30 Sport Evolution", Drivetrain = "tracción trasera, autoblocante, caja de 5",
             Mass = 1200f, Wheelbase = 2.562f,
             GearRatios = new[] { 3.72f, 2.40f, 1.77f, 1.26f, 1.00f }, ReverseRatio = 4.23f,
+            RealZeroTo100 = 6.5f, RealTopSpeedKmh = 248f,   // fábrica (catálogo ADAC)
             // 175 kW a 7000 rpm: T = P/ω = 175000 / (7000·2π/60) ≈ 239 Nm.
             TorqueCurveRpm = new[] { 1000f, 2000f, 3000f, 4000f, 4750f, 6000f, 7000f, 7250f },
             TorqueCurveNm = new[] { 115f, 165f, 198f, 226f, 240f, 240f, 239f, 225f },

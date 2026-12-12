@@ -11,9 +11,9 @@ namespace HotLaps.Vehicle
     [DefaultExecutionOrder(100)]
     public sealed class ValidationRun : MonoBehaviour
     {
-        // Datos del MX-5 NA 1.6 real (los mismos que pide el banco de la Fase 1).
-        public const float RealZeroTo100 = 8.7f;    // s
-        public const float RealTopSpeedKmh = 185f;  // km/h
+        // Datos del auto real elegido (CarData); la tolerancia es la misma para los dos.
+        public static float RealZeroTo100 => CarSpecs.Current.RealZeroTo100;      // s
+        public static float RealTopSpeedKmh => CarSpecs.Current.RealTopSpeedKmh;  // km/h
         public const float ZeroTo100Tolerance = 0.4f;
         public const float TopSpeedTolerance = 5f;
 

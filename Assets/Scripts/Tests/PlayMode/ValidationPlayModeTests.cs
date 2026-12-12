@@ -70,6 +70,15 @@ namespace HotLaps.Tests
             Assert.IsTrue(run.Passed);
         }
 
+        [Test]
+        public void E30FactoryCarMatchesRealCar()
+        {
+            CarData previous = CarSpecs.Current;
+            CarSpecs.Current = CarData.E30M3;
+            try { FactoryCarMatchesRealCar(); }
+            finally { CarSpecs.Current = previous; }
+        }
+
         [TestCase(false)]
         [TestCase(true)]
         public void ExtremeSetupStaysFiniteAndOnTheGround(bool max)
