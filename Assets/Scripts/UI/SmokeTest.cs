@@ -16,7 +16,8 @@ namespace HotLaps.UI
     /// abre el setup, da una vuelta con el piloto automático y abre la pausa y el modo foto. Escribe un log con las
     /// excepciones, los errores de consola, los fps y los tiempos de carga, y sale (código 0 si no hubo errores).
     /// Con -menushots &lt;carpeta&gt; en cambio guarda una captura de cada pantalla (bloque D) y sale; con
-    /// -carshots &lt;carpeta&gt; -shotprefix &lt;nombre&gt;, capturas de los dos autos (bloque E).
+    /// -carshots &lt;carpeta&gt; -shotprefix &lt;nombre&gt;, capturas de los dos autos (bloque E); con -pilotshots &lt;carpeta&gt;,
+    /// del piloto en los dos autos (bloque F).
     /// Argumentos: -smokelog &lt;archivo&gt;, -smokequality 0..2. No toca los datos guardados del jugador.
     /// </summary>
     public sealed class SmokeTest : MonoBehaviour
@@ -44,7 +45,7 @@ namespace HotLaps.UI
         private static void Create()
         {
             if (Array.IndexOf(Environment.GetCommandLineArgs(), "-smoketest") < 0 && Argument("-menushots") == null
-                && Argument("-carshots") == null) return;
+                && Argument("-carshots") == null && Argument("-pilotshots") == null) return;
             UserData.Isolate(Path.Combine(Application.temporaryCachePath, "smoketest-" + DateTime.Now.Ticks));
             var go = new GameObject("SmokeTest");
             DontDestroyOnLoad(go);
@@ -98,6 +99,13 @@ namespace HotLaps.UI
             if (Argument("-carshots") is string cars)
             {
                 yield return CarShots(cars, Argument("-shotprefix") ?? "auto");
+                Finish();
+                yield break;
+            }
+
+            if (Argument("-pilotshots") is string pilots)
+            {
+                yield return PilotShots(pilots);
                 Finish();
                 yield break;
             }
@@ -260,7 +268,7 @@ namespace HotLaps.UI
                 car.UseExternalControls = true;
                 car.ExternalControls = new CarControls { Handbrake = 1f };
                 foreach (var document in FindObjectsByType<UnityEngine.UIElements.UIDocument>(FindObjectsSortMode.None))
-                    document.rootVisualElement.style.display = UnityEngine.UIElements.DisplayStyle.None;
+                    document.rootVisualElement.style.opacity = 0f;
                 var rig = FindFirstObjectByType<CameraRig>();
                 var lights = car.GetComponent<CarLights>();
                 yield return new WaitForSecondsRealtime(1f);
@@ -287,6 +295,74 @@ namespace HotLaps.UI
                     yield return Shot(folder, $"{prefix}_{id}_{view}");
                 }
             }
+        }
+
+        /// <summary>Cuatro pilotos (dos con casco réplica) en cada auto: de afuera, de perfil, casco y cabina doblando.</summary>
+        private IEnumerator PilotShots(string folder)
+        {
+            Directory.CreateDirectory(folder);
+            // persona, casco, diseño, visera oscura, casco (3), buzo (3), guantes, botas
+            var looks = new (string name, bool female, int helmet, int design, bool dark, int[] helmetColors, int[] suit, int gloves, int boots)[]
+            {
+                ("1_hombre_integral", false, 0, 1, true, new[] { 0, 10, 3 }, new[] { 11, 3, 0 }, 3, 1),
+                ("2_mujer_f1_estrellas", true, 1, 3, false, new[] { 13, 0, 8 }, new[] { 8, 1, 13 }, 1, 0),
+                ("3_hombre_schumacher", false, 3, 0, true, new[] { 0, 1, 2 }, new[] { 3, 1, 0 }, 1, 3),
+                ("4_mujer_verstappen", true, 4, 0, true, new[] { 0, 1, 2 }, new[] { 11, 4, 5 }, 11, 1)
+            };
+            foreach (string id in new[] { "mx5", "e30" })
+                foreach (var look in looks)
+                {
+                    PilotSettings.Female = look.female;
+                    PilotSettings.Helmet = look.helmet;
+                    PilotSettings.Design = look.design;
+                    PilotSettings.DarkVisor = look.dark;
+                    Color Pick(int i) => ColorUtility.TryParseHtmlString(PilotSettings.Palette[i], out Color c) ? c : Color.white;
+                    PilotSettings.HelmetMain = Pick(look.helmetColors[0]);
+                    PilotSettings.HelmetSecond = Pick(look.helmetColors[1]);
+                    PilotSettings.HelmetDetail = Pick(look.helmetColors[2]);
+                    PilotSettings.SuitMain = Pick(look.suit[0]);
+                    PilotSettings.SuitSecond = Pick(look.suit[1]);
+                    PilotSettings.SuitDetail = Pick(look.suit[2]);
+                    PilotSettings.Gloves = Pick(look.gloves);
+                    PilotSettings.Boots = Pick(look.boots);
+
+                    yield return Load(SceneSwitcher.MenuScene);
+                    GameSettings.CarId = id;
+                    yield return Load(TrackCatalog.SceneName(TrackCatalog.OwnId));
+                    var car = FindFirstObjectByType<CarController>();
+                    FindFirstObjectByType<Pits>().Exit();
+                    car.UseExternalControls = true;
+                    car.ExternalControls = new CarControls { Handbrake = 1f };
+                    foreach (var document in FindObjectsByType<UnityEngine.UIElements.UIDocument>(FindObjectsSortMode.None))
+                        document.rootVisualElement.style.opacity = 0f;
+                    var rig = FindFirstObjectByType<CameraRig>();
+                    yield return new WaitForSecondsRealtime(1f);
+                    Debug.Log($"mano {id} {look.name}: falta {car.GetComponent<DriverBody>().HandMiss:F3} m");
+                    rig.Current = CameraRig.Mode.Cockpit;
+                    yield return Shot(folder, $"{id}_{look.name}_cabina");
+                    car.ExternalControls = new CarControls { Handbrake = 1f, Steer = 0.25f };
+                    yield return new WaitForSecondsRealtime(1f);
+                    yield return Shot(folder, $"{id}_{look.name}_cabina_girando");
+                    rig.enabled = false;
+                    Camera camera = rig.GetComponent<Camera>();
+                    camera.fieldOfView = 38f;
+                    camera.nearClipPlane = 0.05f;
+                    bool mx5 = id == "mx5";
+                    foreach ((string view, Vector3 eye, Vector3 at) in new[]
+                    {
+                        ("afuera", new Vector3(-1.9f, 1.55f, 1.5f), new Vector3(-0.3f, 0.85f, -0.3f)),
+                        // Sin la carrocería delante del piloto no se ve el cuerpo: se mira desde la butaca de al lado
+                        ("adentro", new Vector3(mx5 ? 0.55f : 0.35f, mx5 ? 1.15f : 1.1f, 0.15f), new Vector3(-0.4f, 0.75f, -0.15f)),
+                        ("cerca", new Vector3(-0.4f, 1.35f, 1.5f), new Vector3(-0.38f, 0.95f, -0.35f))
+                    })
+                    {
+                        camera.transform.position = car.transform.TransformPoint(eye);
+                        camera.transform.LookAt(car.transform.TransformPoint(at));
+                        camera.fieldOfView = view == "adentro" ? 65f : 38f;
+                        yield return new WaitForSecondsRealtime(0.3f);
+                        yield return Shot(folder, $"{id}_{look.name}_{view}");
+                    }
+                }
         }
 
         private IEnumerator Shot(string folder, string name)
