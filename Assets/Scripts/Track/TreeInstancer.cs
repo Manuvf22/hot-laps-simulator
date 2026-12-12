@@ -16,6 +16,9 @@ namespace HotLaps.Track
     {
         public Mesh Lod0, Lod1;
         public Material Trunk, Crown, CrownAlt;
+        public Mesh Billboard;              // láminas cruzadas para los árboles lejanos
+        public Material BillboardMaterial;
+        public float BillboardDistance = 450f;   // m
         public float Lod0Distance = 90f;    // m (Fase 9h: era 160; el LOD0 con sombra es lo que más cuesta)
         public float MaxDistance = 2500f;   // m
         public bool Lod0Shadows = true;
@@ -36,6 +39,7 @@ namespace HotLaps.Track
         private readonly List<Matrix4x4> nearA = new List<Matrix4x4>(), nearB = new List<Matrix4x4>();
         private readonly List<Matrix4x4> farA = new List<Matrix4x4>(), farB = new List<Matrix4x4>();
         private readonly List<Matrix4x4> crownA = new List<Matrix4x4>(), crownB = new List<Matrix4x4>();
+        private readonly List<Matrix4x4> flat = new List<Matrix4x4>();
         private readonly Plane[] planes = new Plane[6];
         private int builtFor = -1;
 
@@ -73,7 +77,7 @@ namespace HotLaps.Track
         {
             if (builtFor != Count) Rebuild();
             if (Lod0 == null || Lod1 == null || Trunk == null || Crown == null) return;
-            nearA.Clear(); nearB.Clear(); farA.Clear(); farB.Clear(); crownA.Clear(); crownB.Clear();
+            nearA.Clear(); nearB.Clear(); farA.Clear(); farB.Clear(); crownA.Clear(); crownB.Clear(); flat.Clear();
             Camera cam = Camera.main;
             bool hasEye = Application.isPlaying && cam != null;
             Vector3 eye = hasEye ? cam.transform.position : Vector3.zero;
@@ -87,6 +91,8 @@ namespace HotLaps.Track
                 if (hasEye && !near && !GeometryUtility.TestPlanesAABB(planes, new Bounds(c.Center, Vector3.one * (2f * c.Radius + 30f))))
                     continue;
                 if (near) { nearA.AddRange(c.A); nearB.AddRange(c.B); }
+                else if (hasEye && d > BillboardDistance && Billboard != null && BillboardMaterial != null)
+                { flat.AddRange(c.A); flat.AddRange(c.B); }
                 else if (d < TrunkDistance || !hasEye) { farA.AddRange(c.A); farB.AddRange(c.B); }
                 else { crownA.AddRange(c.A); crownB.AddRange(c.B); }
             }
@@ -94,6 +100,7 @@ namespace HotLaps.Track
             Draw(Lod1, farA, farB, false);
             Draw(Lod1, 1, Crown, crownA, false);
             Draw(Lod1, 1, CrownAlt != null ? CrownAlt : Crown, crownB, false);
+            if (Billboard != null && BillboardMaterial != null) Draw(Billboard, 0, BillboardMaterial, flat, false);
         }
 
         private void Draw(Mesh mesh, List<Matrix4x4> a, List<Matrix4x4> b, bool shadows)

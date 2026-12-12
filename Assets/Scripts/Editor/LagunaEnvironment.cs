@@ -550,8 +550,9 @@ namespace HotLaps.EditorTools
                 if (big) r *= 1.4f;
                 list.Add(new Vector4(x, Ground(x, z) - 0.2f, z, r));
             }
-            Mesh lod0 = Oak("OakLod0", 4, 7, 5, 6);
-            Mesh lod1 = Oak("OakLod1", 1, 6, 4, 4);
+            Mesh lod0 = Oak("OakLod0", 9, 8, 5, 7);
+            Mesh lod1 = Oak("OakLod1", 3, 6, 4, 4);
+            Mesh billboard = Billboard("OakBillboard");
             var go = new GameObject("Oaks");
             go.transform.SetParent(root, false);
             var inst = go.AddComponent<TreeInstancer>();
@@ -560,9 +561,11 @@ namespace HotLaps.EditorTools
             inst.Trunk = Instanced(Lit("OakTrunk", new Color(0.33f, 0.30f, 0.26f), 0.05f));
             inst.Crown = Instanced(Lit("OakCrown", new Color(0.22f, 0.27f, 0.14f), 0.02f));
             inst.CrownAlt = Instanced(Lit("OakCrownAlt", new Color(0.27f, 0.31f, 0.17f), 0.02f));
+            inst.Billboard = billboard;
+            inst.BillboardMaterial = BillboardMaterial();
             inst.Trees = list.ToArray();
             Debug.Log($"Laguna Seca: {list.Count} robles");
-            return new List<Mesh> { lod0, lod1 };
+            return new List<Mesh> { lod0, lod1, billboard };
         }
 
         private static Material Instanced(Material m)
@@ -573,25 +576,31 @@ namespace HotLaps.EditorTools
         }
 
         /// <summary>
-        /// Roble de escala 1 (copa de ~1 m de radio, más ancha que alta, como los robles de California): tronco
-        /// cilíndrico (submalla 0) y copa de 'blobs' esferas deformadas (submalla 1). La instancia escala por el radio.
+        /// Roble de escala 1 (copa de ~1 m de radio, más ancha que alta, como los robles de California): tronco visible
+        /// con ramas (submalla 0) y copa despareja de 'blobs' masas de hojas (submalla 1). La instancia escala por el radio.
         /// </summary>
         private static Mesh Oak(string name, int blobs, int segments, int rings, int trunkSides)
         {
             var trunk = new MeshKit();
-            trunk.Cylinder(Vector3.zero, 0.075f, 0.85f, trunkSides);
+            trunk.Cylinder(Vector3.zero, 0.11f, 0.35f, trunkSides);
+            trunk.Cylinder(Vector3.up * 0.33f, 0.075f, 0.55f, trunkSides);
             var crown = new MeshKit();
             var rng = new System.Random(3);
+            float Rand(float min, float max) => min + (max - min) * (float)rng.NextDouble();
             for (int b = 0; b < blobs; b++)
             {
                 Vector3 c;
                 float r;
-                if (b == 0) { c = new Vector3(0f, 1.0f, 0f); r = blobs == 1 ? 1f : 0.62f; }
+                if (b == 0) { c = new Vector3(0.05f, 1.28f, -0.04f); r = blobs <= 3 ? 0.72f : 0.55f; }
                 else
                 {
-                    float a = b * Mathf.PI * 2f / (blobs - 1) + 0.4f;
-                    c = new Vector3(Mathf.Cos(a) * 0.45f, 0.92f + 0.1f * (float)rng.NextDouble(), Mathf.Sin(a) * 0.45f);
-                    r = 0.46f + 0.08f * (float)rng.NextDouble();
+                    // Masas alrededor del centro, a distinta distancia y altura: la silueta queda irregular
+                    float a = b * 2.39996f + Rand(-0.3f, 0.3f);   // ángulo áureo (rad)
+                    float out_ = Rand(0.35f, 0.72f);
+                    c = new Vector3(Mathf.Cos(a) * out_, Rand(0.92f, 1.32f), Mathf.Sin(a) * out_);
+                    r = blobs <= 3 ? Rand(0.55f, 0.65f) : Rand(0.27f, 0.45f);
+                    if (blobs > 3 && b <= 4)
+                        trunk.Beam(new Vector3(0f, 0.55f, 0f), Vector3.Lerp(new Vector3(0f, 0.55f, 0f), c, 0.9f), 0.07f, 0.07f);
                 }
                 Blob(crown, c, r, segments, rings, rng);
             }
@@ -609,7 +618,77 @@ namespace HotLaps.EditorTools
             return mesh;
         }
 
-        /// <summary>Esfera de latitud y longitud aplastada (alto 0,7 del ancho) con el radio de cada vértice ±12 %.</summary>
+        /// <summary>Roble de lejos: dos láminas cruzadas de 2,4 × 1,9 (unidades de radio de copa) con la silueta pintada.</summary>
+        private static Mesh Billboard(string name)
+        {
+            var v = new List<Vector3>();
+            var uv = new List<Vector2>();
+            var n = new List<Vector3>();
+            var t = new List<int>();
+            foreach (Vector3 side in new[] { Vector3.right, Vector3.forward })
+            {
+                int k = v.Count;
+                v.Add(-side * 1.2f); v.Add(side * 1.2f); v.Add(-side * 1.2f + Vector3.up * 1.9f); v.Add(side * 1.2f + Vector3.up * 1.9f);
+                uv.Add(new Vector2(0f, 0f)); uv.Add(new Vector2(1f, 0f)); uv.Add(new Vector2(0f, 1f)); uv.Add(new Vector2(1f, 1f));
+                for (int q = 0; q < 4; q++) n.Add(Vector3.up);   // luz pareja desde los dos lados
+                t.Add(k); t.Add(k + 2); t.Add(k + 3); t.Add(k); t.Add(k + 3); t.Add(k + 1);
+            }
+            var mesh = new Mesh { name = name };
+            mesh.SetVertices(v);
+            mesh.SetUVs(0, uv);
+            mesh.SetNormals(n);
+            mesh.SetTriangles(t, 0);
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        /// <summary>Silueta del roble pintada por código (transparente alrededor), recortada por alfa.</summary>
+        private static Material BillboardMaterial()
+        {
+            const string texPath = "Assets/Art/Textures/OakBillboard.asset";
+            var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(texPath);
+            if (tex == null)
+            {
+                tex = new Texture2D(128, 128, TextureFormat.RGBA32, true) { name = "OakBillboard", wrapMode = TextureWrapMode.Clamp };
+                AssetDatabase.CreateAsset(tex, texPath);
+            }
+            var rng = new System.Random(5);
+            // Centro (x, y) y radio de cada masa de hojas, en las unidades de la malla
+            float[,] blobs = { { 0f, 1.3f, 0.55f }, { -0.55f, 1.1f, 0.42f }, { 0.58f, 1.16f, 0.4f }, { -0.25f, 1.46f, 0.36f },
+                               { 0.3f, 1.47f, 0.38f }, { -0.85f, 1.04f, 0.27f }, { 0.86f, 1.02f, 0.28f }, { 0.05f, 0.98f, 0.4f } };
+            var pixels = new Color32[128 * 128];
+            var leaf = new Color(0.23f, 0.28f, 0.15f);
+            for (int y = 0; y < 128; y++)
+            for (int x = 0; x < 128; x++)
+            {
+                float wx = (x + 0.5f) / 128f * 2.4f - 1.2f, wy = (y + 0.5f) / 128f * 1.9f;
+                float noise = Mathf.PerlinNoise(wx * 9f + 7f, wy * 9f + 3f);
+                Color c = new Color(leaf.r, leaf.g, leaf.b, 0f);
+                if (Mathf.Abs(wx) < 0.09f - wy * 0.02f && wy < 1.0f) c = new Color(0.30f, 0.27f, 0.22f, 1f);
+                for (int b = 0; b < blobs.GetLength(0); b++)
+                {
+                    float dx = wx - blobs[b, 0], dy = (wy - blobs[b, 1]) / 0.75f;
+                    if (Mathf.Sqrt(dx * dx + dy * dy) > blobs[b, 2] * (0.75f + 0.5f * noise)) continue;
+                    float shade = 0.75f + 0.5f * Mathf.PerlinNoise(wx * 5f, wy * 5f) + 0.25f * (wy - 1.2f) + 0.1f * (float)rng.NextDouble();
+                    c = new Color(leaf.r * shade, leaf.g * shade, leaf.b * shade, 1f);
+                }
+                pixels[y * 128 + x] = c;
+            }
+            tex.SetPixels32(pixels);
+            tex.Apply(true);
+            EditorUtility.SetDirty(tex);
+
+            Material m = Lit("OakBillboard", Color.white, 0.02f);
+            m.SetTexture("_BaseMap", tex);
+            m.SetFloat("_AlphaClip", 1f);
+            m.SetFloat("_Cutoff", 0.5f);
+            m.SetFloat("_Cull", 0f);
+            m.EnableKeyword("_ALPHATEST_ON");
+            m.renderQueue = (int)UnityEngine.Rendering.RenderQueue.AlphaTest;
+            return Instanced(m);
+        }
+
+        /// <summary>Esfera de latitud y longitud aplastada (alto 0,7 del ancho) con el radio de cada vértice ±24 %.</summary>
         private static void Blob(MeshKit k, Vector3 c, float r, int seg, int rings, System.Random rng)
         {
             int k0 = k.Count;
@@ -619,7 +698,7 @@ namespace HotLaps.EditorTools
                 for (int j = 0; j < seg; j++)
                 {
                     float lon = Mathf.PI * 2f * j / seg;
-                    float jitter = (i == 0 || i == rings) ? 1f : 0.88f + 0.24f * (float)rng.NextDouble();
+                    float jitter = (i == 0 || i == rings) ? 1f : 0.76f + 0.48f * (float)rng.NextDouble();
                     var dir = new Vector3(Mathf.Sin(lat) * Mathf.Cos(lon), Mathf.Cos(lat) * 0.7f, Mathf.Sin(lat) * Mathf.Sin(lon));
                     k.V.Add(c + dir * r * jitter);
                     k.UV.Add(Vector2.zero);
