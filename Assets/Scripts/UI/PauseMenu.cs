@@ -51,7 +51,7 @@ namespace HotLaps.UI
             overlay = new VisualElement { name = "pause-overlay" };
             overlay.style.position = Position.Absolute;
             overlay.style.left = overlay.style.right = overlay.style.top = overlay.style.bottom = 0;
-            overlay.style.backgroundColor = new Color(0f, 0f, 0f, 0.55f);
+            overlay.style.backgroundColor = new Color(0f, 0f, 0f, 0.85f);
             overlay.style.alignItems = Align.Center;
             overlay.style.justifyContent = Justify.Center;
             overlay.style.display = DisplayStyle.None;
@@ -136,12 +136,13 @@ namespace HotLaps.UI
             overlay.style.display = DisplayStyle.None;
         }
 
-        /// <summary>Vuelve a la salida y suelta el auto: la próxima pasada por meta abre una vuelta nueva.</summary>
+        /// <summary>Igual que Retroceso: vuelta lanzada desde la recta previa a la meta.</summary>
         private void RestartLap()
         {
             Resume();
-            pits.Enter();
-            pits.Exit();
+            if (pits.InPits) pits.Exit();
+            var session = FindFirstObjectByType<TrackSession>();
+            if (session != null) session.RestartFlyingLap();
         }
 
         private void PlayReplay()

@@ -16,7 +16,7 @@ namespace HotLaps.Vehicle
 
         private static readonly int ColorId = Shader.PropertyToID("_BaseColor");
         private static readonly Color Dull = new Color(0.45f, 0.02f, 0f);
-        private static readonly Color Bright = new Color(4f, 0.9f, 0.15f);   // HDR, para que tome el bloom
+        private static readonly Color Bright = new Color(3f, 0.45f, 0.04f);   // HDR, para que tome el bloom
 
         private CarController car;
         private CarVisual visual;
