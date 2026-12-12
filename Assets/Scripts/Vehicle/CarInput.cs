@@ -15,6 +15,7 @@ namespace HotLaps.Vehicle
         public bool ShiftDown;
         public bool ToggleAutomatic;
         public bool ResetCar;
+        public bool RestartLap;
         public bool ToggleDebug;
     }
 
@@ -35,11 +36,11 @@ namespace HotLaps.Vehicle
         public float MouseOrbitSensitivity = 0.15f;  // grados por píxel
         public float StickOrbitRate = 120f;          // grados/s con el stick derecho a fondo
 
-        /// <summary>Mirar atrás mientras se mantiene V / LB.</summary>
+        /// <summary>Mirar atrás mientras se mantiene B / LB.</summary>
         public bool LookBack { get; private set; }
 
         private float keyboardSteer, keyboardThrottle, keyboardBrake;
-        private bool shiftUp, shiftDown, toggleAutomatic, resetCar, cycleCamera, toggleDebug, toggleHeadlights;
+        private bool shiftUp, shiftDown, toggleAutomatic, resetCar, restartLap, cycleCamera, toggleDebug, toggleHeadlights;
         private Vector2 orbitDelta;   // grados (x = giro, y = altura)
         private float zoomDelta;      // muescas de la rueda
 
@@ -61,6 +62,7 @@ namespace HotLaps.Vehicle
                 toggleAutomatic |= kb.tKey.wasPressedThisFrame;
                 cycleCamera |= kb.cKey.wasPressedThisFrame;
                 resetCar |= kb.rKey.wasPressedThisFrame;
+                restartLap |= kb.backspaceKey.wasPressedThisFrame;
                 toggleDebug |= kb.f3Key.wasPressedThisFrame;
                 toggleHeadlights |= kb.lKey.wasPressedThisFrame;
             }
@@ -86,6 +88,7 @@ namespace HotLaps.Vehicle
                 shiftDown |= gp.buttonWest.wasPressedThisFrame;
                 cycleCamera |= gp.buttonNorth.wasPressedThisFrame;
                 resetCar |= gp.selectButton.wasPressedThisFrame;
+                restartLap |= gp.dpad.up.wasPressedThisFrame;
                 orbitDelta += gp.rightStick.ReadValue() * StickOrbitRate * dt;
             }
 
@@ -126,8 +129,9 @@ namespace HotLaps.Vehicle
             c.ShiftDown = shiftDown;
             c.ToggleAutomatic = toggleAutomatic;
             c.ResetCar = resetCar;
+            c.RestartLap = restartLap;
             c.ToggleDebug = toggleDebug;
-            shiftUp = shiftDown = toggleAutomatic = resetCar = toggleDebug = false;
+            shiftUp = shiftDown = toggleAutomatic = resetCar = restartLap = toggleDebug = false;
             return c;
         }
 

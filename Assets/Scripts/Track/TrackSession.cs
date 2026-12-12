@@ -14,6 +14,8 @@ namespace HotLaps.Track
         public string TrackId = TrackCatalog.OwnId;
         /// <summary>Cuántos metros adelante del punto más cercano se reubica el auto con R.</summary>
         public float ResetAhead = 5f;
+        /// <summary>Retroceso reinicia la vuelta: a cuántos metros antes de la meta aparece el auto (recta en los dos circuitos).</summary>
+        public float RestartBeforeFinish = 125f;
 
         public TrackDefinition Definition { get; private set; }
         public TrackPath Path { get; private set; }
@@ -42,6 +44,7 @@ namespace HotLaps.Track
             if (Car == null) return;
             Car.ResetPoseProvider = PoseOnTrack;
             Car.ResetByPlayer += OnCarReset;
+            Car.RestartLapRequested += RestartFlyingLap;
         }
 
         private void OnDisable()
@@ -49,6 +52,7 @@ namespace HotLaps.Track
             if (Car == null) return;
             Car.ResetPoseProvider = null;
             Car.ResetByPlayer -= OnCarReset;
+            Car.RestartLapRequested -= RestartFlyingLap;
         }
 
         private void FixedUpdate()
@@ -97,6 +101,22 @@ namespace HotLaps.Track
         {
             Timer.Abort();
             index = -1;
+        }
+
+        /// <summary>
+        /// Descarta la vuelta y pone el auto en la recta anterior a la meta, ya a velocidad de vuelta lanzada:
+        /// al cruzar la meta arranca la vuelta nueva.
+        /// </summary>
+        public void RestartFlyingLap()
+        {
+            var curvature = new float[Path.Count];
+            for (int i = 0; i < curvature.Length; i++) curvature[i] = Path.Curvature(i);
+            float s = Path.WrapDistance(Definition.FinishDistance - RestartBeforeFinish);
+            float speed = Physics.RacingLine.FlyingSpeed(curvature, Path.Step, Path.Wrap(Mathf.RoundToInt(s / Path.Step)));
+            AbortLap();
+            (Vector3 position, Quaternion rotation) = StartPose(Path, Definition.FinishDistance, RestartBeforeFinish);
+            Car.ResetTo(position, rotation);
+            Car.SetInitialSpeed(speed, Car.GearForSpeed(speed));
         }
 
         private void OnCarReset()

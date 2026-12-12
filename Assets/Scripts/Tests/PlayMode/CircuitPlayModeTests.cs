@@ -220,6 +220,25 @@ namespace HotLaps.Tests
         }
 
         [Test]
+        public void RestartLapPutsTheCarBeforeTheLineAtFlyingSpeed()
+        {
+            session.RestartFlyingLap();
+            Assert.IsFalse(session.Timer.Running);
+            Step();
+            float before = session.Path.WrapDistance(session.Definition.FinishDistance - session.Distance);
+            Assert.AreEqual(session.RestartBeforeFinish, before, 3f);
+            Assert.Greater(car.ForwardSpeed, 25f, "no salió lanzado");
+            float start = time;
+            while (!session.Timer.Running && time < start + 10f)
+            {
+                car.ExternalControls = Autopilot();
+                Step();
+            }
+            Assert.IsTrue(session.Timer.Running, "al pasar por meta no arrancó la vuelta");
+            Assert.IsFalse(session.Timer.CurrentInvalid, session.Timer.InvalidReason);
+        }
+
+        [Test]
         public void TwoWheelsOffDoesNotInvalidate()
         {
             while (!session.Timer.Running && time < 30f)

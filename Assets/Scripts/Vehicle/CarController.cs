@@ -150,6 +150,8 @@ namespace HotLaps.Vehicle
         public Func<(Vector3 position, Quaternion rotation)> ResetPoseProvider;
         /// <summary>Se dispara cuando el jugador vuelve el auto a la pista (invalida la vuelta, R4).</summary>
         public event Action ResetByPlayer;
+        /// <summary>El jugador pidió reiniciar la vuelta (Retroceso); la escucha el circuito.</summary>
+        public event Action RestartLapRequested;
 
         public void ResetToSpawn() => ResetTo(spawnPosition, spawnRotation);
 
@@ -175,6 +177,18 @@ namespace HotLaps.Vehicle
             rb.linearVelocity = transform.forward * speed;
             foreach (WheelData w in Wheels) w.Tire.AngularVelocity = speed / CarSpecs.WheelRadius;
             Powertrain.SetGear(gear);
+        }
+
+        /// <summary>La marcha más baja que a esa velocidad (m/s) deja el motor por debajo de 6500 rpm.</summary>
+        public int GearForSpeed(float speed)
+        {
+            for (int g = 1; g < Powertrain.MaxGear; g++)
+            {
+                // rpm = v/R · relación de caja · relación final · 60/2π
+                float rpm = speed / CarSpecs.WheelRadius * Powertrain.GearRatio(g) * Setup.FinalDrive * 60f / (2f * Mathf.PI);
+                if (rpm < 6500f) return g;
+            }
+            return Powertrain.MaxGear;
         }
 
         private void ApplySetupToBody()
@@ -204,6 +218,7 @@ namespace HotLaps.Vehicle
                 else ResetToSpawn();
                 ResetByPlayer?.Invoke();
             }
+            if (c.RestartLap) RestartLapRequested?.Invoke();
         }
 
         /// <summary>

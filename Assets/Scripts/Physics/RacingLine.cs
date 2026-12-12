@@ -57,6 +57,18 @@ namespace HotLaps.Physics
         }
 
         /// <summary>
+        /// Velocidad (m/s) en un punto yendo en vuelta lanzada: el perfil normal arranca parado en el primer punto,
+        /// así que se calcula sobre dos vueltas seguidas y se toma la segunda.
+        /// </summary>
+        public static float FlyingSpeed(float[] curvature, float step, int index)
+        {
+            var two = new float[curvature.Length * 2];
+            curvature.CopyTo(two, 0);
+            curvature.CopyTo(two, curvature.Length);
+            return new RacingLine(two, step).Speed[curvature.Length + index];
+        }
+
+        /// <summary>
         /// Aceleración disponible a velocidad v: a(v) = a₀·(1 − (v/v_máx)²). Cae con v² porque el arrastre crece con v²
         /// y llega a cero en la velocidad máxima.
         /// </summary>
