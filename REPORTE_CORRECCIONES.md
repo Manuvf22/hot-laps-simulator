@@ -23,3 +23,7 @@ Navegación única (mouse y mando) en menú, setup, pausa, resultados, validaci�
 - Mazda: pintura con barniz, cromados, gomas y vidrios que reflejan, juntas sombreadas, llantas con fondo oscuro y tuercas; antes y después en `Capturas/autos/`. Smoketest 4/4, 195/136/167/134 fps (antes 200/138/195/135).
 
 La sonda se captura una sola vez al cargar (actualizarla en carrera bajaba el 1 % peor de 178 a 26 fps): los reflejos muestran el entorno de la largada.
+
+## Bloque F
+- Piloto 3D (hombre o mujer, 5 cascos, colores) sentado en los dos autos con IK; pantalla "Piloto" en el menú (debajo de Opciones) y créditos en el README; capturas en `Capturas/piloto/`.
+- EditMode 112/112, PlayMode 39/44 (las 5 de Laguna de antes), smoketest 4/4; Laguna en Alta: MX-5 136→134 fps (1 % peor 122→108), E30 134→133 (119→109).

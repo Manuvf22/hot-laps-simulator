@@ -7,7 +7,7 @@ Unity 6.3 LTS, URP, física propia (sin WheelCollider). La explicación de la f�
 ## Cómo correrlo
 
 **Build:** abrir `Build/HotLapsMX5.exe`. Arranca en el menú: **Jugar** (auto y circuito), **Validación**, **Controles**,
-**Tiempos**, **Opciones** y **Salir**. En pista el auto arranca retenido en boxes: elegí el setup y tocá **Salir a pista**.
+**Tiempos**, **Opciones**, **Piloto** y **Salir**. En pista el auto arranca retenido en boxes: elegí el setup y tocá **Salir a pista**.
 
 **Desde el editor:** abrir el proyecto con Unity 6.3, la escena `Assets/Scenes/Menu.unity` y darle Play.
 
@@ -53,6 +53,8 @@ Unity 6.3 LTS, URP, física propia (sin WheelCollider). La explicación de la f�
   Enter guarda y P o Esc salen.
 - **Opciones:** volumen, sensibilidad, km/h o mph, calidad (Baja, Media, Alta), movimiento de cabeza (0 = apagado),
   campo de visión y posición del asiento (por auto) y trazada recomendada.
+- **Piloto:** hombre o mujer, cinco cascos (tres pintables y dos réplicas), visera clara o espejada y colores del
+  casco, el buzo, los guantes y las botas (paleta de 16 o selector libre), con vista previa girando. Vale para los dos autos.
 - El volante es opcional (Fase 8 del plan): el juego anda completo con teclado o joystick.
 
 ## Validación (F2)
@@ -99,7 +101,18 @@ PlayMode (autos completos, circuitos, piloto automático, setup, validación y s
   (https://sketchfab.com/outpiston), CC BY-NC-SA 4.0 (http://creativecommons.org/licenses/by-nc-sa/4.0/).
   Modificado (sin motor, menos triángulos, ruedas separadas, pintura blanca). Uso no comercial.
 - Tribunas, boxes, carpas, carteles y postes: Kenney, Racing Kit 2.0 (www.kenney.nl), CC0.
-- Piloto, árboles, muros, puentes y edificios de Laguna: generados por código en este proyecto.
+- Pilotos y cascos (todos CC BY 4.0, http://creativecommons.org/licenses/by/4.0/; modificados: escala, menos
+  triángulos, texturas a 1K y pintura por shader; originales en `Tools/modelos/piloto/`):
+  - "race driver" by BELAZ (https://sketchfab.com/3d-models/race-driver-e4e97df9865d466c8359fbb23e757308).
+  - "The Girl Is A Racing Driver" by BELAZ (https://sketchfab.com/3d-models/a3342805aa1d44808c790d29a0aaadad).
+  - "racing Helmet" by nico67 (https://sketchfab.com/3d-models/053c3092297c4054be87e10844d76861).
+  - "F1 helmet" by formula models maker (https://sketchfab.com/3d-models/844b6231123c43cd858019422f5a4611).
+  - "F1 helmet" by SABLE (https://sketchfab.com/3d-models/6f8b2128689f4dbfaed289eb5dd4b911).
+  - "Michael Schumacher 2002 helmet" by Flamestroke (https://sketchfab.com/3d-models/516fd8f9a9e14aa8aeb675c6f2d9bdd4).
+  - "Helmet RedBull - Max Verstappen" by Maubian (https://sketchfab.com/3d-models/87eee96938ae415281a8aa8233eefba8).
+  - Los cascos de Schumacher y Verstappen reproducen diseños de pilotos reales (con sus patrocinadores) y se usan
+    solo con fines académicos.
+- Árboles, muros, puentes y edificios de Laguna: generados por código en este proyecto.
 
 **Texturas y cielos:** ambientCG y Poly Haven, todos CC0; autor y link de cada uno en
 [Assets/Textures/README.md](Assets/Textures/README.md).
