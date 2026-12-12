@@ -33,8 +33,8 @@ namespace HotLaps.Vehicle
         };
         private static readonly Spec[] E30 =
         {
-            new Spec { Name = "MirrorLeft", Position = new Vector3(-0.815f, 0.952f, 0.370f), Size = new Vector2(0.112f, 0.090f), Yaw = 8f, Fov = 22f },
-            new Spec { Name = "MirrorRight", Position = new Vector3(0.815f, 0.952f, 0.370f), Size = new Vector2(0.112f, 0.090f), Yaw = -8f, Fov = 22f },
+            new Spec { Name = "MirrorLeft", Position = new Vector3(-0.802f, 0.952f, 0.370f), Size = new Vector2(0.140f, 0.094f), Yaw = 8f, Fov = 22f },
+            new Spec { Name = "MirrorRight", Position = new Vector3(0.802f, 0.952f, 0.370f), Size = new Vector2(0.140f, 0.094f), Yaw = -8f, Fov = 22f },
             new Spec { Name = "MirrorInterior", Position = new Vector3(0f, 1.162f, 0.228f), Size = new Vector2(0.205f, 0.068f), Fov = 14f },
         };
 

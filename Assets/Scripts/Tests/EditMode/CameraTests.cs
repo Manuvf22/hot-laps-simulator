@@ -1,0 +1,30 @@
+using System;
+using HotLaps.Vehicle;
+using NUnit.Framework;
+using UnityEngine;
+
+namespace HotLaps.Tests
+{
+    public class CameraTests
+    {
+        [Test]
+        public void TheCameraKeyVisitsEveryCameraOnce()
+        {
+            var mode = CameraRig.Mode.Chase;
+            var seen = new System.Collections.Generic.HashSet<CameraRig.Mode>();
+            for (int i = 0; i < CameraRig.Order.Length; i++) { mode = CameraRig.Next(mode); seen.Add(mode); }
+            Assert.AreEqual(Enum.GetValues(typeof(CameraRig.Mode)).Length, seen.Count);
+            Assert.AreEqual(CameraRig.Mode.Chase, mode);
+        }
+
+        [Test]
+        public void HeadGoesAgainstTheAcceleration()
+        {
+            var (offset, pitch, roll) = DriverHead.Sway(new Vector3(9.81f, 0f, -9.81f));   // curva a la derecha frenando
+            Assert.Less(offset.x, 0f);   // hacia afuera
+            Assert.Greater(offset.z, 0f);   // hacia adelante
+            Assert.Greater(pitch, 0f);   // mira un poco abajo
+            Assert.Greater(roll, 0f);
+        }
+    }
+}

@@ -1,19 +1,29 @@
+using System;
 using UnityEngine;
 
 namespace HotLaps.Vehicle
 {
     /// <summary>
-    /// Cámaras de R4: cockpit, capó, exterior suave y libre (Fase 7c). C / Y cambian.
-    /// Mantener V / LB mira hacia atrás en cockpit, capó y exterior.
+    /// Cámaras de R4: cockpit, capó, exterior suave y libre (Fase 7c), más casco, paragolpes, techo, rueda trasera
+    /// y suspensión delantera (D13). C / Y cambian. Mantener B / LB mira hacia atrás.
     /// </summary>
     public sealed class CameraRig : MonoBehaviour
     {
-        public enum Mode { Cockpit, Hood, Chase, Orbit }
+        public enum Mode { Cockpit, Hood, Chase, Orbit, Helmet, Bumper, Roof, RearWheel, Suspension }
+
+        /// <summary>Orden en que las recorre la tecla de cámara.</summary>
+        public static readonly Mode[] Order =
+        {
+            Mode.Cockpit, Mode.Helmet, Mode.Hood, Mode.Bumper, Mode.Roof,
+            Mode.Chase, Mode.RearWheel, Mode.Suspension, Mode.Orbit
+        };
+
+        public static Mode Next(Mode mode) => Order[(Array.IndexOf(Order, mode) + 1) % Order.Length];
 
         public CarController Target;
         public Mode Current = Mode.Chase;
         /// <summary>La cámara está dentro del habitáculo.</summary>
-        public bool IsInside => Current == Mode.Cockpit;
+        public bool IsInside => Current == Mode.Cockpit || Current == Mode.Helmet;
         public Vector3 CockpitOffset = new Vector3(-0.40f, 1.00f, -0.42f);   // ojo del piloto (m), medido sobre el modelo de R8
         public Vector3 HoodOffset = new Vector3(0f, 1.00f, 0.70f);
         public float ChaseDistance = 5.5f;
@@ -24,6 +34,12 @@ namespace HotLaps.Vehicle
         public float CockpitFov = 72f;   // grados verticales: más abierto adentro para ver los espejos y la curva
         public float DefaultFov = 60f;   // capó, exterior y libre
         private Camera cam;
+        private DriverHead head;
+        private float defaultNear;
+
+        // Puntos de montaje sobre cada modelo, en el espacio del auto (m), siempre por fuera de la carrocería
+        private Vector3 bumper = new Vector3(0f, 0.42f, 2.03f);
+        private Vector3 roof = new Vector3(0f, 1.45f, -0.45f);
 
         private Vector3 chaseVelocity;
         private bool wasLookingBack;
@@ -37,7 +53,10 @@ namespace HotLaps.Vehicle
 
         private void Start()
         {
-            if (Physics.CarSpecs.Current.Id == "e30") CockpitOffset = E30CockpitOffset;
+            if (Physics.CarSpecs.Current.Id != "e30") return;
+            CockpitOffset = E30CockpitOffset;
+            bumper = new Vector3(0f, 0.45f, 2.16f);
+            roof = new Vector3(0f, 1.63f, -0.3f);
         }
 
         private void LateUpdate()
@@ -45,12 +64,17 @@ namespace HotLaps.Vehicle
             if (Target == null) return;
             CarInput input = Target.Input;
             if (input != null && input.ConsumeCameraToggle())
-                Current = (Mode)(((int)Current + 1) % 4);
+                Current = Next(Current);
             bool lookBack = input != null && input.LookBack && Current != Mode.Orbit;
             (Vector2 orbit, float zoom) = input != null ? input.ConsumeOrbit() : (Vector2.zero, 0f);
 
             if (cam == null) cam = GetComponent<Camera>();
-            if (cam != null) cam.fieldOfView = Current == Mode.Cockpit ? CockpitFov : DefaultFov;
+            if (cam != null)
+            {
+                if (defaultNear <= 0f) defaultNear = cam.nearClipPlane;
+                cam.fieldOfView = IsInside ? CockpitFov : DefaultFov;
+                cam.nearClipPlane = IsInside ? Mathf.Min(0.05f, defaultNear) : defaultNear;
+            }
             Transform car = Target.transform;
             Quaternion back = lookBack ? Quaternion.Euler(0f, 180f, 0f) : Quaternion.identity;
             switch (Current)
@@ -60,6 +84,25 @@ namespace HotLaps.Vehicle
                     break;
                 case Mode.Hood:
                     transform.SetPositionAndRotation(car.TransformPoint(HoodOffset), car.rotation * back * Quaternion.Euler(3f, 0f, 0f));
+                    break;
+                case Mode.Helmet:
+                    if (head == null) head = Target.GetComponent<DriverHead>();
+                    Vector3 offset = head != null ? head.Offset : Vector3.zero;
+                    Quaternion turn = head != null ? head.Rotation : Quaternion.identity;
+                    transform.SetPositionAndRotation(car.TransformPoint(CockpitOffset + offset),
+                        car.rotation * back * turn * Quaternion.Euler(6f, 0f, 0f));
+                    break;
+                case Mode.Bumper:
+                    Mount(car, bumper, back * Quaternion.Euler(1f, 0f, 0f));
+                    break;
+                case Mode.Roof:
+                    Mount(car, roof, back * Quaternion.Euler(7f, 0f, 0f));
+                    break;
+                case Mode.RearWheel:
+                    Mount(car, new Vector3(-1.15f, 0.55f, -1.85f), Quaternion.Euler(4f, 6f, 0f));
+                    break;
+                case Mode.Suspension:
+                    Mount(car, new Vector3(-1.85f, 0.38f, 1.95f), Quaternion.LookRotation(new Vector3(1.15f, -0.03f, -0.82f)));
                     break;
                 case Mode.Orbit:
                     orbitYaw += orbit.x;
@@ -83,5 +126,9 @@ namespace HotLaps.Vehicle
             wasLookingBack = lookBack;
             lastMode = Current;
         }
+
+        /// <summary>Cámara fija a la carrocería: la siguen posición y rotación completas.</summary>
+        private void Mount(Transform car, Vector3 local, Quaternion rotation)
+            => transform.SetPositionAndRotation(car.TransformPoint(local), car.rotation * rotation);
     }
 }
