@@ -14,6 +14,43 @@ namespace HotLaps.Vehicle
         private const string QualityKey = "HotLaps.Quality";
 
         public const float KmhPerMph = 1.609344f;
+        public const float MinFov = 55f, MaxFov = 95f, DefaultCockpitFov = 72f;   // grados verticales
+        public const float SeatRange = 0.12f, SeatHeightRange = 0.08f;           // m
+
+        /// <summary>Cuánto se mueve la cabeza con las G en la cabina: 0 apagado, 1 normal.</summary>
+        public static float HeadMotion
+        {
+            get => PlayerPrefs.GetFloat("HotLaps.HeadMotion", 1f);
+            set { PlayerPrefs.SetFloat("HotLaps.HeadMotion", Mathf.Clamp01(value)); PlayerPrefs.Save(); }
+        }
+
+        // Campo de visión y asiento se guardan por auto
+        private static float PerCar(string key, float fallback) => PlayerPrefs.GetFloat($"HotLaps.{key}.{CarId}", fallback);
+        private static void SetPerCar(string key, float value)
+        {
+            PlayerPrefs.SetFloat($"HotLaps.{key}.{CarId}", value);
+            PlayerPrefs.Save();
+        }
+
+        public static float CockpitFov
+        {
+            get => PerCar("Fov", DefaultCockpitFov);
+            set => SetPerCar("Fov", Mathf.Clamp(value, MinFov, MaxFov));
+        }
+
+        /// <summary>Corrimiento del ojo hacia adelante (m).</summary>
+        public static float SeatForward
+        {
+            get => PerCar("SeatForward", 0f);
+            set => SetPerCar("SeatForward", Mathf.Clamp(value, -SeatRange, SeatRange));
+        }
+
+        /// <summary>Corrimiento del ojo hacia arriba (m).</summary>
+        public static float SeatHeight
+        {
+            get => PerCar("SeatHeight", 0f);
+            set => SetPerCar("SeatHeight", Mathf.Clamp(value, -SeatHeightRange, SeatHeightRange));
+        }
 
         /// <summary>Volumen del motor, 0..1.</summary>
         public static float EngineVolume

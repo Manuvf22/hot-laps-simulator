@@ -59,6 +59,13 @@ namespace HotLaps.Vehicle
             if (GetComponent<DriverHead>() == null) gameObject.AddComponent<DriverHead>();
             if (GetComponent<CarInterior>() == null) gameObject.AddComponent<CarInterior>();
             if (GetComponent<DriverBody>() == null) gameObject.AddComponent<DriverBody>();
+            // Los ruidos van en un hijo: cada AudioSource genera su propio buffer
+            if (GetComponentInChildren<CarAudio>() == null)
+            {
+                var sounds = new GameObject("CarSounds");
+                sounds.transform.SetParent(transform, false);
+                sounds.AddComponent<CarAudio>().Car = GetComponent<CarController>();
+            }
         }
 
         /// <summary>Eje local del volante más alineado con el frente del auto (la columna), con su signo.</summary>

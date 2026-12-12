@@ -31,7 +31,6 @@ namespace HotLaps.Vehicle
         public float ChaseSmoothTime = 0.15f;
         public float OrbitMinDistance = 2.5f, OrbitMaxDistance = 15f;   // m
         public float OrbitZoomStep = 0.8f;                              // m por muesca de la rueda
-        public float CockpitFov = 72f;   // grados verticales: más abierto adentro para ver los espejos y la curva
         public float DefaultFov = 60f;   // capó, exterior y libre
         private Camera cam;
         private DriverHead head;
@@ -72,7 +71,7 @@ namespace HotLaps.Vehicle
             if (cam != null)
             {
                 if (defaultNear <= 0f) defaultNear = cam.nearClipPlane;
-                cam.fieldOfView = IsInside ? CockpitFov : DefaultFov;
+                cam.fieldOfView = IsInside ? GameSettings.CockpitFov : DefaultFov;
                 cam.nearClipPlane = IsInside ? Mathf.Min(0.05f, defaultNear) : defaultNear;
             }
             Transform car = Target.transform;
@@ -80,16 +79,24 @@ namespace HotLaps.Vehicle
             switch (Current)
             {
                 case Mode.Cockpit:
-                    transform.SetPositionAndRotation(car.TransformPoint(CockpitOffset), car.rotation * back * Quaternion.Euler(6f, 0f, 0f));
+                {
+                    // Cabina: la cabeza cede con las G (cabeceo e inclinación), sin mirar al vértice
+                    if (head == null) head = Target.GetComponent<DriverHead>();
+                    (Vector3 sway, float pitch, float roll) = DriverHead.Sway(head != null ? head.Acceleration : Vector3.zero);
+                    float amount = GameSettings.HeadMotion;
+                    transform.SetPositionAndRotation(car.TransformPoint(Eye() + sway * amount),
+                        car.rotation * back * Quaternion.Euler(6f + pitch * amount, 0f, roll * amount));
                     break;
+                }
                 case Mode.Hood:
                     transform.SetPositionAndRotation(car.TransformPoint(HoodOffset), car.rotation * back * Quaternion.Euler(3f, 0f, 0f));
                     break;
                 case Mode.Helmet:
                     if (head == null) head = Target.GetComponent<DriverHead>();
-                    Vector3 offset = head != null ? head.Offset : Vector3.zero;
-                    Quaternion turn = head != null ? head.Rotation : Quaternion.identity;
-                    transform.SetPositionAndRotation(car.TransformPoint(CockpitOffset + offset),
+                    float motion = GameSettings.HeadMotion;
+                    Vector3 offset = head != null ? head.Offset * motion : Vector3.zero;
+                    Quaternion turn = head != null ? Quaternion.Slerp(Quaternion.identity, head.Rotation, motion) : Quaternion.identity;
+                    transform.SetPositionAndRotation(car.TransformPoint(Eye() + offset),
                         car.rotation * back * turn * Quaternion.Euler(6f, 0f, 0f));
                     break;
                 case Mode.Bumper:
@@ -123,8 +130,27 @@ namespace HotLaps.Vehicle
                     transform.LookAt(car.position + Vector3.up * 0.8f);
                     break;
             }
+            if (Current != Mode.Orbit && Time.timeScale > 0f) ShakeOnCurbs();
             wasLookingBack = lookBack;
             lastMode = Current;
+        }
+
+        private Vector3 Eye() => CockpitOffset + new Vector3(0f, GameSettings.SeatHeight, GameSettings.SeatForward);
+
+        /// <summary>Amplitud de la vibración sobre los pianos (m): crece con la velocidad hasta 1 cm a 50 m/s.</summary>
+        public static float CurbShake(float speed) => 0.010f * Mathf.Clamp01(Mathf.Abs(speed) / 50f);
+
+        /// <summary>Solo de la cámara: la física no se entera.</summary>
+        private void ShakeOnCurbs()
+        {
+            int onCurb = 0;
+            foreach (WheelData w in Target.Wheels)
+                if (w.Grounded && w.Surface == HotLaps.Track.SurfaceType.Curb) onCurb++;
+            if (onCurb == 0) return;
+            float amplitude = CurbShake(Target.Speed) * (0.5f + 0.25f * onCurb);
+            float t = Time.time * 28f;   // Hz: los dientes del piano
+            float up = Mathf.PerlinNoise(t, 0.3f) * 2f - 1f, side = Mathf.PerlinNoise(0.7f, t) * 2f - 1f;
+            transform.position += Target.transform.up * (up * amplitude) + Target.transform.right * (side * amplitude * 0.4f);
         }
 
         /// <summary>Cámara fija a la carrocería: la siguen posición y rotación completas.</summary>

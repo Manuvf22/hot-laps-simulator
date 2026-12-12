@@ -11,3 +11,5 @@ D: espejos en vivo (el interior del MX-5 se agregó por código) y virtual (V); 
    Modo foto (P en pausa, Capturas/fotos/) y piloto por código con IK propio (manos al volante y a la palanca, pies a los pedales). Tests 102 + 28 verdes.
 E: texturas CC0, asfalto con goma y frenadas, pianos (azul/blanco en T2, Corkscrew, Rainey y T11; rojo/blanco resto), peralte de Laguna (3DEP), robles, álamos en el propio, cielos HDRI.
    Calidad Baja/Media/Alta. FPS en el editor a 1080p en Laguna (RX 5500 XT): Alta 68-74, Media 86-92, Baja 104. Tests 102 + 28 verdes.
+F: tierra en las gomas (HUD), vibración en pianos, chillido/grava/pasto/viento/tope generados por código, y en Opciones movimiento de cabeza (0 = apagado),
+   campo de visión y asiento por auto (26 y 27 en un mismo commit). Tests 106 + 28 verdes. El sonido no lo escuché: probarlo.

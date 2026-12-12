@@ -434,6 +434,16 @@ namespace HotLaps.UI
                 i => GameSettings.UseMph = i == 1));
             body.Add(ChoiceOption("Calidad gráfica", "options-quality", GameSettings.QualityNames, GameSettings.Quality,
                 i => GameSettings.Quality = i));
+            body.Add(SliderOption("Movimiento de cabeza (cabina)", "options-head", 0f, 100f, GameSettings.HeadMotion * 100f,
+                v => GameSettings.HeadMotion = v / 100f, v => v < 0.5f ? "apagado" : $"{v:0} %"));
+            body.Add(SliderOption("Campo de visión en cabina (por auto)", "options-fov", GameSettings.MinFov, GameSettings.MaxFov,
+                GameSettings.CockpitFov, v => GameSettings.CockpitFov = v, v => $"{v:0}°"));
+            body.Add(SliderOption("Asiento: atrás / adelante (por auto)", "options-seat", -100f * GameSettings.SeatRange,
+                100f * GameSettings.SeatRange, 100f * GameSettings.SeatForward, v => GameSettings.SeatForward = v / 100f,
+                v => $"{v:+0;-0;0} cm"));
+            body.Add(SliderOption("Asiento: altura (por auto)", "options-seat-height", -100f * GameSettings.SeatHeightRange,
+                100f * GameSettings.SeatHeightRange, 100f * GameSettings.SeatHeight, v => GameSettings.SeatHeight = v / 100f,
+                v => $"{v:+0;-0;0} cm"));
             body.Add(ChoiceOption("Trazada recomendada", "options-line", GameSettings.RacingLineNames, GameSettings.RacingLineMode,
                 i => GameSettings.RacingLineMode = i));
 
