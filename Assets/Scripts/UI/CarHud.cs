@@ -126,8 +126,8 @@ namespace HotLaps.UI
 
         private void Update()
         {
-            if (Keyboard.current != null && Keyboard.current.hKey.wasPressedThisFrame) visible = !visible;
-            bool show = visible && !(pits != null && pits.InPits) && !LapReplay.Active;
+            if (!PhotoMode.Active && Keyboard.current != null && Keyboard.current.hKey.wasPressedThisFrame) visible = !visible;
+            bool show = visible && !(pits != null && pits.InPits) && !LapReplay.Active && !PhotoMode.Active;
             root.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
             if (!show || Car == null || Car.Wheels[0] == null) return;
 

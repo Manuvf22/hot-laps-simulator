@@ -32,6 +32,9 @@ namespace HotLaps.UI
             ghost = FindFirstObjectByType<GhostCar>();
             replay = FindFirstObjectByType<LapReplay>();
             Build(GetComponent<UIDocument>().rootVisualElement);
+            photo = GetComponent<PhotoMode>();
+            if (photo == null) photo = gameObject.AddComponent<PhotoMode>();
+            photo.Car = Car;
             navigator = new GamepadNavigator(GetComponent<UIDocument>().rootVisualElement, Resume);
         }
 
@@ -81,6 +84,7 @@ namespace HotLaps.UI
                 replayButton = Item("Repetición última vuelta", PlayReplay, "pause-replay", false);
                 body.Add(replayButton);
             }
+            body.Add(Item("Modo foto (P)", EnterPhoto, "pause-photo", false));
             body.Add(Item("Menú principal", () => SceneSwitcher.Load(SceneSwitcher.MenuScene), "pause-menu", false));
             Label hint = HudStyle.Caption("Esc reanuda · G fantasma · la repetición aparece al completar una vuelta", 12);
             hint.style.marginTop = 8;
@@ -104,15 +108,33 @@ namespace HotLaps.UI
 
         private void Update()
         {
-            if (Paused) navigator?.Tick();
             Keyboard kb = Keyboard.current;
             Gamepad pad = Gamepad.current;
+            // Modo foto (D15): mientras está abierto maneja sus teclas y la pausa se esconde
+            if (PhotoMode.Active || PhotoMode.ExitFrame == Time.frameCount)
+            {
+                if (!PhotoMode.Active && Paused) overlay.style.display = DisplayStyle.Flex;
+                return;
+            }
+            if (Paused)
+            {
+                navigator?.Tick();
+                if (kb != null && kb.pKey.wasPressedThisFrame) { EnterPhoto(); return; }
+            }
             bool key = kb != null && kb.escapeKey.wasPressedThisFrame || pad != null && pad.startButton.wasPressedThisFrame;
             if (!key || LapReplay.Active || LapReplay.StopFrame == Time.frameCount) return;
             if (Paused) Resume(); else Pause();
         }
 
         private GamepadNavigator navigator;
+        private PhotoMode photo;
+
+        private void EnterPhoto()
+        {
+            overlay.style.display = DisplayStyle.None;
+            photo.Enter(GetComponent<UIDocument>().rootVisualElement);
+            if (!PhotoMode.Active) overlay.style.display = DisplayStyle.Flex;
+        }
 
         public void Pause()
         {
@@ -132,7 +154,11 @@ namespace HotLaps.UI
             Paused = false;
             Time.timeScale = previousTimeScale;
             AudioListener.pause = false;
-            if (Car != null && Car.Input != null) Car.Input.Consume();   // lo que se tocó en pausa no cuenta
+            if (Car != null && Car.Input != null)
+            {
+                Car.Input.Consume();   // lo que se tocó en pausa no cuenta
+                Car.Input.ConsumeOrbit();
+            }
             overlay.style.display = DisplayStyle.None;
         }
 

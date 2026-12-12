@@ -18,6 +18,13 @@ namespace HotLaps.Tests
         }
 
         [Test]
+        public void LongerFocalLengthSeesLess()
+        {
+            Assert.AreEqual(26.99f, HotLaps.UI.PhotoMode.VerticalFov(50f), 0.01f);   // 50 mm en cuadro de 35 mm
+            Assert.Greater(HotLaps.UI.PhotoMode.VerticalFov(24f), HotLaps.UI.PhotoMode.VerticalFov(85f));
+        }
+
+        [Test]
         public void HeadGoesAgainstTheAcceleration()
         {
             var (offset, pitch, roll) = DriverHead.Sway(new Vector3(9.81f, 0f, -9.81f));   // curva a la derecha frenando
