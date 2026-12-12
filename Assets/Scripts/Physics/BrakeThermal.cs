@@ -21,6 +21,17 @@ namespace HotLaps.Physics
         public const float WearPerJoule = 8e-8f;       // mm/J: unos 2 mm en 30 vueltas rápidas
         public const float HotWearScale = 3f;          // con fade la pastilla se gasta el triple
 
+        public const float ColdBelow = 150f;          // °C: bandas para mostrar el disco
+        public const float HotFrom = 400f;
+        public const float GlowFrom = 550f;           // desde acá el disco se ve al rojo
+
+        public enum Band { Cold, Normal, Hot, Glowing }
+
+        /// <summary>Banda del disco: frío (&lt;150 °C), normal (150 a 400), caliente (400 a 550) y al rojo (&gt;550).</summary>
+        public static Band BandOf(float temperature)
+            => temperature < ColdBelow ? Band.Cold : temperature < HotFrom ? Band.Normal
+                : temperature <= GlowFrom ? Band.Hot : Band.Glowing;
+
         /// <summary>P = T·|ω| (W): el torque de freno por la velocidad de giro de la rueda.</summary>
         public static float Power(float brakeTorque, float omega) => MathF.Abs(brakeTorque * omega);
 

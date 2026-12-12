@@ -53,5 +53,14 @@ namespace HotLaps.Tests
             Assert.AreEqual(800f * 100f, BrakeThermal.Power(800f, -100f), 1e-3f);
             Assert.AreEqual(0f, BrakeThermal.Power(800f, 0f), 1e-6f);   // rueda bloqueada: el disco no calienta
         }
+
+        [TestCase(20f, BrakeThermal.Band.Cold)]
+        [TestCase(149f, BrakeThermal.Band.Cold)]
+        [TestCase(150f, BrakeThermal.Band.Normal)]
+        [TestCase(400f, BrakeThermal.Band.Hot)]
+        [TestCase(550f, BrakeThermal.Band.Hot)]
+        [TestCase(551f, BrakeThermal.Band.Glowing)]
+        public void DiscBands(float temperature, BrakeThermal.Band band)
+            => Assert.AreEqual(band, BrakeThermal.BandOf(temperature));
     }
 }

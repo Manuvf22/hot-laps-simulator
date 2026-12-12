@@ -47,7 +47,9 @@ namespace HotLaps.UI
         private readonly Vector2[] trailPoints = new Vector2[TrailLength];
         private int trailHead;
         private float nextTrailTime;
-        private readonly VisualElement[] tires = new VisualElement[4];
+        private readonly TyreGlyph[] tires = new TyreGlyph[4];
+        private readonly DiscGlyph[] discs = new DiscGlyph[4];
+        private readonly Label[] discTemp = new Label[4];
         private readonly Label[] tireTemp = new Label[4];
         private readonly Label[] tireInfo = new Label[4];
         private readonly Label[] brakeInfo = new Label[4];
@@ -206,7 +208,7 @@ namespace HotLaps.UI
             {
                 WheelData w = Car.Wheels[i];
                 bool hasTemp = !float.IsNaN(w.Temperature);
-                tires[i].style.backgroundColor = hasTemp ? TempColor(w.Temperature) : new Color(0.55f, 0.56f, 0.6f);
+                tires[i].Color = hasTemp ? TempColor(w.Temperature) : new Color(0.55f, 0.56f, 0.6f);
                 tireTemp[i].text = hasTemp ? $"{Mathf.RoundToInt(w.Temperature)}°" : "--";
                 WheelCondition condition = DrivingIndicators.Classify(w.Grounded, w.Tire.AngularVelocity, w.Vx,
                     w.Tire.SlipRatio, tire.PeakSlipRatio);
@@ -218,13 +220,17 @@ namespace HotLaps.UI
                     state = $"{Mathf.RoundToInt(w.Fz)} N  ρ {rho * 100f:0}%" + (state.Length > 0 ? "\n" + state : "");
                 }
                 tireInfo[i].text = state;
-                // Disco y pastilla (Fase 9h): temperatura con color y lo que queda de pastilla en %
+                // Disco y pastilla (Fase 9h): el disco se pinta por banda de temperatura y lleva el número al lado
                 bool hasBrake = !float.IsNaN(w.BrakeTemperature);
-                brakeInfo[i].style.display = hasBrake ? DisplayStyle.Flex : DisplayStyle.None;
+                discs[i].style.display = discTemp[i].style.display = brakeInfo[i].style.display =
+                    hasBrake ? DisplayStyle.Flex : DisplayStyle.None;
                 if (hasBrake)
                 {
-                    brakeInfo[i].text = $"disco {Mathf.RoundToInt(w.BrakeTemperature)}° · {Mathf.RoundToInt(100f * w.PadLeft / BrakeThermal.PadThickness)}%";
-                    brakeInfo[i].style.color = BrakeColor(w.BrakeTemperature);
+                    Color color = BrakeColor(w.BrakeTemperature);
+                    discs[i].Color = color;
+                    discTemp[i].text = $"{Mathf.RoundToInt(w.BrakeTemperature)}°";
+                    discTemp[i].style.color = color;
+                    brakeInfo[i].text = $"pastilla {Mathf.RoundToInt(100f * w.PadLeft / BrakeThermal.PadThickness)}%";
                 }
                 tireInfo[i].style.color = debug ? Text : Yellow;
             }
@@ -378,16 +384,16 @@ namespace HotLaps.UI
             return Color.Lerp(Yellow, Red, Mathf.InverseLerp(90f, 100f, t));
         }
 
-        /// <summary>
-        /// Disco: azul frío (bajo 100 °C, frena menos de lo que debería en la vida real), blanco en uso normal,
-        /// amarillo desde 450 °C y rojo con fade (500 °C en adelante, BrakeThermal.FadeStart).
-        /// </summary>
+        /// <summary>Color del disco por banda (BrakeThermal.BandOf): azul, gris, naranja y rojo brillante.</summary>
         private static Color BrakeColor(float t)
         {
-            if (t < 100f) return Color.Lerp(Cold, Dim, Mathf.InverseLerp(40f, 100f, t));
-            if (t < 450f) return Dim;
-            if (t < BrakeThermal.FadeStart) return Color.Lerp(Yellow, Red, Mathf.InverseLerp(450f, BrakeThermal.FadeStart, t));
-            return Red;
+            switch (BrakeThermal.BandOf(t))
+            {
+                case BrakeThermal.Band.Cold: return Cold;
+                case BrakeThermal.Band.Normal: return new Color(0.66f, 0.68f, 0.72f);
+                case BrakeThermal.Band.Hot: return new Color(1f, 0.55f, 0.05f);
+                default: return new Color(1f, 0.12f, 0.06f);
+            }
         }
 
         /// <summary>Como en un tablero real: cuatro verdes, tres amarillas y tres rojas.</summary>
@@ -708,45 +714,44 @@ namespace HotLaps.UI
             gLabel.style.marginTop = 6;
             gCol.Add(gLabel);
 
-            // Auto visto de arriba: carrocería en línea fina y las cubiertas pintadas por temperatura.
+            // Auto visto de arriba: carrocería en línea fina, cubiertas pintadas por temperatura y los discos adentro.
             var car = new VisualElement { pickingMode = PickingMode.Ignore };
-            car.style.width = 230;
-            car.style.height = 150;
+            car.style.width = 360;
+            car.style.height = 176;
             right.Add(car);
             var body = new VisualElement { pickingMode = PickingMode.Ignore };
             body.style.position = Position.Absolute;
-            body.style.left = 87;
-            body.style.width = 56;
+            body.style.left = 146;
+            body.style.width = 68;
             body.style.top = 4;
             body.style.bottom = 4;
-            HudStyle.Radius(body, 18);
+            HudStyle.Radius(body, 20);
             HudStyle.Border(body, 1.5f, new Color(1f, 1f, 1f, 0.35f));
             body.style.backgroundColor = new Color(0f, 0f, 0f, 0.25f);
             car.Add(body);
             for (int i = 0; i < 4; i++)
             {
                 bool front = i < 2, isLeft = i % 2 == 0;
-                var t = new VisualElement { pickingMode = PickingMode.Ignore };
-                t.style.position = Position.Absolute;
-                t.style.width = 16;
-                t.style.height = 38;
-                t.style.top = front ? 14 : 98;
-                t.style.left = isLeft ? 76 : 138;
-                HudStyle.Radius(t, 5);
-                HudStyle.Border(t, 1.5f, new Color(0f, 0f, 0f, 0.6f));
-                car.Add(t);
-                tires[i] = t;
+                float top = front ? 12 : 112;
+                tires[i] = new TyreGlyph();
+                Place(tires[i], isLeft ? 94 : 244, top, 22, 48);
+                car.Add(tires[i]);
+                discs[i] = new DiscGlyph { CaliperOnRight = isLeft };   // el caliper mira al centro del auto
+                Place(discs[i], isLeft ? 118 : 206, top + 6, 36, 36);
+                car.Add(discs[i]);
 
                 var labels = new VisualElement { pickingMode = PickingMode.Ignore };
                 labels.style.position = Position.Absolute;
-                labels.style.top = front ? 10 : 94;
-                labels.style.width = 110;
+                labels.style.top = front ? 6 : 106;
+                labels.style.width = 90;
                 labels.style.alignItems = isLeft ? Align.FlexEnd : Align.FlexStart;
-                if (isLeft) labels.style.left = -40; else labels.style.left = 160;
+                labels.style.left = isLeft ? 0 : 270;
                 car.Add(labels);
                 tireTemp[i] = Italic(HudStyle.Shadow(HudStyle.Label("--", 25, Text, true)));
                 labels.Add(tireTemp[i]);
-                brakeInfo[i] = HudStyle.Shadow(HudStyle.Label("", 13, Dim, true));
+                discTemp[i] = HudStyle.Shadow(HudStyle.Label("", 15, Dim, true));
+                labels.Add(discTemp[i]);
+                brakeInfo[i] = HudStyle.Shadow(HudStyle.Label("", 12, Dim));
                 brakeInfo[i].style.whiteSpace = WhiteSpace.NoWrap;
                 labels.Add(brakeInfo[i]);
                 tireInfo[i] = HudStyle.Shadow(HudStyle.Label("", 13, Yellow));
@@ -754,6 +759,15 @@ namespace HotLaps.UI
                 tireInfo[i].style.whiteSpace = WhiteSpace.NoWrap;
                 labels.Add(tireInfo[i]);
             }
+        }
+
+        private static void Place(VisualElement e, float left, float top, float width, float height)
+        {
+            e.style.position = Position.Absolute;
+            e.style.left = left;
+            e.style.top = top;
+            e.style.width = width;
+            e.style.height = height;
         }
 
         private static VisualElement Dot(float size, Color color)
