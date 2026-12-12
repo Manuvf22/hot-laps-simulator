@@ -120,8 +120,11 @@ namespace HotLaps.UI
             saved.style.left = 36;
             saved.style.top = 28;
             overlay.Add(saved);
+            hints = new HintBar(overlay);
             root.Add(overlay);
         }
+
+        private HintBar hints;
 
         private void CreateVolume()
         {
@@ -140,6 +143,7 @@ namespace HotLaps.UI
         private void Update()
         {
             if (!Active) return;
+            CarInput.PadBlockedFrame = Time.frameCount;
             Keyboard kb = Keyboard.current;
             Mouse mouse = Mouse.current;
             Gamepad pad = Gamepad.current;
@@ -158,8 +162,18 @@ namespace HotLaps.UI
                 }
                 distance -= mouse.scroll.ReadValue().y / 120f * 0.4f;
             }
+            hints?.Show(new List<(PadButton, string)>
+            {
+                (PadButton.South, "Guardar foto"), (PadButton.East, "Salir"), (PadButton.Shoulders, "Focal"),
+                (PadButton.Vertical, "Diafragma"), (PadButton.West, "Ayuda"),
+            });
             if (pad != null)
             {
+                if (pad.buttonEast.wasPressedThisFrame) { Exit(); return; }
+                if (pad.buttonWest.wasPressedThisFrame) help.visible = !help.visible;
+                if (pad.buttonSouth.wasPressedThisFrame && !capturing && Time.frameCount != enteredFrame) StartCoroutine(Capture());
+                focal *= Mathf.Pow(2f, ((pad.rightShoulder.isPressed ? 1f : 0f) - (pad.leftShoulder.isPressed ? 1f : 0f)) * dt);
+                aperture *= Mathf.Pow(2f, ((pad.dpad.up.isPressed ? 1f : 0f) - (pad.dpad.down.isPressed ? 1f : 0f)) * dt * 1.5f);
                 Vector2 stick = pad.rightStick.ReadValue();
                 yaw += stick.x * 90f * dt;
                 pitch -= stick.y * 60f * dt;

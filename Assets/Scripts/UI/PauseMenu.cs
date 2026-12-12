@@ -17,6 +17,11 @@ namespace HotLaps.UI
 
         public bool Paused { get; private set; }
 
+        /// <summary>Hay una pausa abierta: las otras pantallas dejan de usar el mando.</summary>
+        public static bool IsPaused { get; private set; }
+
+        public GamepadNavigator Navigator => navigator;
+
         private VisualElement overlay;
         private Button ghostButton;
         private Pits pits;
@@ -35,7 +40,7 @@ namespace HotLaps.UI
             photo = GetComponent<PhotoMode>();
             if (photo == null) photo = gameObject.AddComponent<PhotoMode>();
             photo.Car = Car;
-            navigator = new GamepadNavigator(GetComponent<UIDocument>().rootVisualElement, Resume);
+            navigator = new GamepadNavigator(GetComponent<UIDocument>().rootVisualElement);
         }
 
         private void OnDisable()
@@ -86,7 +91,8 @@ namespace HotLaps.UI
             }
             body.Add(Item("Modo foto (P)", EnterPhoto, "pause-photo", false));
             body.Add(Item("Menú principal", () => SceneSwitcher.Load(SceneSwitcher.MenuScene), "pause-menu", false));
-            Label hint = HudStyle.Caption("Esc reanuda · G fantasma · la repetición aparece al completar una vuelta", 12);
+            Label hint = HudStyle.Caption("Esc reanuda · G fantasma · la repetición aparece al completar una vuelta", 16);
+            hint.style.whiteSpace = WhiteSpace.Normal;
             hint.style.marginTop = 8;
             body.Add(hint);
         }
@@ -114,11 +120,14 @@ namespace HotLaps.UI
             if (PhotoMode.Active || PhotoMode.ExitFrame == Time.frameCount)
             {
                 if (!PhotoMode.Active && Paused) overlay.style.display = DisplayStyle.Flex;
+                navigator?.Tick(null);
                 return;
             }
+            navigator?.Tick(Paused
+                ? new NavScreen { Key = "pause", Scope = overlay, Back = Resume, BackHint = "Reanudar", StartHint = "Reanudar" }
+                : (NavScreen?)null);
             if (Paused)
             {
-                navigator?.Tick();
                 if (kb != null && kb.pKey.wasPressedThisFrame) { EnterPhoto(); return; }
             }
             bool key = kb != null && kb.escapeKey.wasPressedThisFrame || pad != null && pad.startButton.wasPressedThisFrame;
@@ -139,7 +148,7 @@ namespace HotLaps.UI
         public void Pause()
         {
             if (Paused) return;
-            Paused = true;
+            Paused = IsPaused = true;
             previousTimeScale = Time.timeScale > 0f ? Time.timeScale : 1f;
             Time.timeScale = 0f;
             AudioListener.pause = true;
@@ -151,7 +160,7 @@ namespace HotLaps.UI
         public void Resume()
         {
             if (!Paused) return;
-            Paused = false;
+            Paused = IsPaused = false;
             Time.timeScale = previousTimeScale;
             AudioListener.pause = false;
             if (Car != null && Car.Input != null)

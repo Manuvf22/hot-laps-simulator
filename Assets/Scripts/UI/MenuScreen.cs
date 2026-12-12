@@ -62,15 +62,15 @@ namespace HotLaps.UI
             buttons.Add(MenuButton("Opciones", "Sonido, dirección, unidades y gráficos", ShowOptions, false));
             buttons.Add(MenuButton("Salir", "Cerrar el simulador", Application.Quit, false));
 
-            Label foot = HudStyle.Caption("En pista: Esc pausa · F1 circuito · F2 validación", 12);
+            Label foot = HudStyle.Caption("En pista: Esc pausa · F1 circuito · F2 validación", 16);
             foot.style.position = Position.Absolute;
             foot.style.left = 72;
             foot.style.bottom = 36;
             column.Add(foot);
-            Label credit = HudStyle.Caption("Proyecto Final de Simuladores · UAI", 12);
+            Label credit = HudStyle.Caption("Proyecto Final de Simuladores · UAI", 16);
             credit.style.position = Position.Absolute;
             credit.style.right = 36;
-            credit.style.bottom = 36;
+            credit.style.bottom = 58;
             root.Add(credit);
 
             BuildControls(root);
@@ -78,7 +78,8 @@ namespace HotLaps.UI
             BuildTimes(root);
             BuildCars(root);
             BuildTracks(root);
-            navigator = new GamepadNavigator(root, Back);
+            menuColumn = column;
+            navigator = new GamepadNavigator(root);
         }
 
         private GamepadNavigator navigator;
@@ -97,12 +98,23 @@ namespace HotLaps.UI
             }
         }
 
-        /// <summary>B en el mando: de los circuitos vuelve al auto; de cualquier otro panel, al menú.</summary>
-        private void Back()
+        private VisualElement menuColumn;
+
+        /// <summary>La pantalla a la vista: de los circuitos B vuelve al auto; de cualquier otro panel, al menú.</summary>
+        private NavScreen CurrentScreen()
         {
-            if (tracksPanel != null && tracksPanel.resolvedStyle.display == DisplayStyle.Flex) ShowCars();
-            else HideAll();
+            if (Visible(tracksPanel)) return new NavScreen { Key = "menu-tracks", Scope = tracksPanel, Back = ShowCars };
+            if (Visible(carsPanel)) return new NavScreen { Key = "menu-cars", Scope = carsPanel, Back = HideAll };
+            if (Visible(controlsPanel))
+                return new NavScreen { Key = "menu-controls", Scope = controlsPanel, Back = HideAll, Tab = _ => ShowList(!keyboardList) };
+            if (Visible(optionsPanel)) return new NavScreen { Key = "menu-options", Scope = optionsPanel, Back = HideAll };
+            if (Visible(timesPanel)) return new NavScreen { Key = "menu-times", Scope = timesPanel, Back = HideAll };
+            return new NavScreen { Key = "menu-home", Scope = menuColumn };
         }
+
+        private static bool Visible(VisualElement panel) => panel != null && panel.style.display == DisplayStyle.Flex;
+
+        public GamepadNavigator Navigator => navigator;
 
         /// <summary>Cierra todos los paneles de la derecha.</summary>
         private void HideAll()
@@ -194,8 +206,6 @@ namespace HotLaps.UI
                 l.style.marginTop = 4;
                 info.Add(l);
             }
-            card.RegisterCallback<MouseEnterEvent>(_ => HudStyle.Border(card, 2, HudStyle.Accent));
-            card.RegisterCallback<MouseLeaveEvent>(_ => HudStyle.Border(card, 2, new Color(1f, 1f, 1f, 0.08f)));
             return card;
         }
 
@@ -369,7 +379,7 @@ namespace HotLaps.UI
             body.Add(scroll);
             controlsList = scroll.contentContainer;
 
-            Label later = HudStyle.Caption("Volante y teclas personalizables: próximamente", 12);
+            Label later = HudStyle.Caption("Volante y teclas personalizables: próximamente", 16);
             later.style.marginTop = 10;
             body.Add(later);
 
@@ -379,8 +389,11 @@ namespace HotLaps.UI
             body.Add(close);
         }
 
+        private bool keyboardList = true;
+
         private void ShowList(bool keyboard)
         {
+            keyboardList = keyboard;
             controlsList.Clear();
             string group = null;
             foreach ((string g, string action, string key) in keyboard ? KeyboardControls : GamepadControls)
@@ -388,7 +401,7 @@ namespace HotLaps.UI
                 if (g != group)
                 {
                     group = g;
-                    Label caption = HudStyle.Caption(g, 13, HudStyle.Accent);
+                    Label caption = HudStyle.Caption(g, 16, HudStyle.Accent);
                     caption.style.marginTop = controlsList.childCount == 0 ? 0 : 12;
                     caption.style.marginBottom = 4;
                     controlsList.Add(caption);
@@ -441,27 +454,27 @@ namespace HotLaps.UI
             optionsPanel.Add(body);
 
             body.Add(SliderOption("Volumen del motor", "options-volume", 0f, 100f, GameSettings.EngineVolume * 100f,
-                v => GameSettings.EngineVolume = v / 100f, v => $"{v:0} %"));
+                v => GameSettings.EngineVolume = v / 100f, v => $"{v:0} %", 50f));
             body.Add(ChoiceOption("Sonido del motor", "options-engine", GameSettings.EngineSoundNames, GameSettings.EngineSound,
-                i => GameSettings.EngineSound = i));
+                i => GameSettings.EngineSound = i, GameSettings.DefaultEngineSound));
             body.Add(SliderOption("Sensibilidad de la dirección (teclado)", "options-steer", 50f, 150f,
-                GameSettings.SteerSensitivity * 100f, v => GameSettings.SteerSensitivity = v / 100f, v => $"{v:0} %"));
+                GameSettings.SteerSensitivity * 100f, v => GameSettings.SteerSensitivity = v / 100f, v => $"{v:0} %", 100f));
             body.Add(ChoiceOption("Velocidad", "options-units", new[] { "km/h", "mph" }, GameSettings.UseMph ? 1 : 0,
-                i => GameSettings.UseMph = i == 1));
+                i => GameSettings.UseMph = i == 1, 0));
             body.Add(ChoiceOption("Calidad gráfica", "options-quality", GameSettings.QualityNames, GameSettings.Quality,
-                i => GameSettings.Quality = i));
+                i => GameSettings.Quality = i, 2));
             body.Add(SliderOption("Movimiento de cabeza (cabina)", "options-head", 0f, 100f, GameSettings.HeadMotion * 100f,
-                v => GameSettings.HeadMotion = v / 100f, v => v < 0.5f ? "apagado" : $"{v:0} %"));
+                v => GameSettings.HeadMotion = v / 100f, v => v < 0.5f ? "apagado" : $"{v:0} %", 100f));
             body.Add(SliderOption("Campo de visión en cabina (por auto)", "options-fov", GameSettings.MinFov, GameSettings.MaxFov,
-                GameSettings.CockpitFov, v => GameSettings.CockpitFov = v, v => $"{v:0}°"));
+                GameSettings.CockpitFov, v => GameSettings.CockpitFov = v, v => $"{v:0}°", GameSettings.DefaultCockpitFov));
             body.Add(SliderOption("Asiento: atrás / adelante (por auto)", "options-seat", -100f * GameSettings.SeatRange,
                 100f * GameSettings.SeatRange, 100f * GameSettings.SeatForward, v => GameSettings.SeatForward = v / 100f,
-                v => $"{v:+0;-0;0} cm"));
+                v => $"{v:+0;-0;0} cm", 0f));
             body.Add(SliderOption("Asiento: altura (por auto)", "options-seat-height", -100f * GameSettings.SeatHeightRange,
                 100f * GameSettings.SeatHeightRange, 100f * GameSettings.SeatHeight, v => GameSettings.SeatHeight = v / 100f,
-                v => $"{v:+0;-0;0} cm"));
+                v => $"{v:+0;-0;0} cm", 0f));
             body.Add(ChoiceOption("Trazada recomendada", "options-line", GameSettings.RacingLineNames, GameSettings.RacingLineMode,
-                i => GameSettings.RacingLineMode = i));
+                i => GameSettings.RacingLineMode = i, 2));
 
             Button close = HudStyle.FlatButton("Cerrar", HideOptions, "options-close");
             close.style.marginLeft = 0;
@@ -481,7 +494,7 @@ namespace HotLaps.UI
         }
 
         private static VisualElement SliderOption(string title, string name, float min, float max, float value,
-            System.Action<float> onChange, System.Func<float, string> format)
+            System.Action<float> onChange, System.Func<float, string> format, float factory)
         {
             VisualElement card = OptionCard(title, out VisualElement head);
             Label valueLabel = HudStyle.Label(format(value), 20, HudStyle.Yellow, true);
@@ -494,12 +507,18 @@ namespace HotLaps.UI
                 onChange(e.newValue);
             });
             card.Add(slider);
+            // Con el mando: de a 1 unidad (más rápido si se mantiene); X vuelve a fábrica
+            GamepadNavigator.SetValue(slider, new NavValue
+            {
+                Step = (dir, speed) => slider.value = Mathf.Clamp(Mathf.Round(slider.value + dir * Mathf.Max(1f, Mathf.Round(speed))), min, max),
+                Reset = () => slider.value = factory,
+            });
             slider.RegisterCallback<GeometryChangedEvent>(_ => HudStyle.StyleSlider(slider));
             return card;
         }
 
         private static VisualElement ChoiceOption(string title, string name, string[] choices, int selected,
-            System.Action<int> onChange)
+            System.Action<int> onChange, int factory)
         {
             VisualElement card = OptionCard(title, out VisualElement head);
             VisualElement row = HudStyle.Row();
@@ -525,6 +544,23 @@ namespace HotLaps.UI
                 row.Add(buttons[i]);
             }
             Paint(selected);
+            int active = selected;
+            void Set(int index)
+            {
+                active = index;
+                onChange(index);
+                Paint(index);
+            }
+            for (int i = 0; i < buttons.Length; i++)
+            {
+                int index = i;
+                buttons[i].clicked += () => active = index;
+            }
+            GamepadNavigator.SetValue(row, new NavValue
+            {
+                Step = (dir, _) => Set(dir == 0 ? (active + 1) % choices.Length : Mathf.Clamp(active + dir, 0, choices.Length - 1)),
+                Reset = () => Set(factory),
+            });
             return card;
         }
 
@@ -577,7 +613,7 @@ namespace HotLaps.UI
                 timesList.Add(header);
                 if (history.Laps.Count == 0)
                 {
-                    timesList.Add(HudStyle.Label("Todavía no hay vueltas válidas guardadas.", 16, HudStyle.Dim));
+                    timesList.Add(HudStyle.Label("Todavía no hay vueltas válidas guardadas.", 18, HudStyle.Dim));
                     continue;
                 }
                 timesList.Add(HudStyle.Label($"Récord {FormatLap(history.Laps[0].Time)}"
@@ -597,10 +633,10 @@ namespace HotLaps.UI
             row.Add(top);
             top.Add(Cell($"{i + 1}", 40, 18, i == 0 ? HudStyle.Accent : HudStyle.Text, true));
             top.Add(Cell(FormatLap(e.Time), 130, 18, HudStyle.Text, true));
-            top.Add(Cell($"{e.S1:0.000}  {e.S2:0.000}  {e.S3:0.000}".Replace(',', '.'), 260, 15, HudStyle.Dim, false));
-            top.Add(Cell(e.Weather, 110, 15, HudStyle.Text, false));
-            top.Add(Cell(e.Date, 170, 15, HudStyle.Dim, false));
-            Label setup = HudStyle.Label("Setup: " + e.Setup, 13, HudStyle.Dim);
+            top.Add(Cell($"{e.S1:0.000}  {e.S2:0.000}  {e.S3:0.000}".Replace(',', '.'), 260, 16, HudStyle.Dim, false));
+            top.Add(Cell(e.Weather, 110, 16, HudStyle.Text, false));
+            top.Add(Cell(e.Date, 170, 16, HudStyle.Dim, false));
+            Label setup = HudStyle.Label("Setup: " + e.Setup, 16, HudStyle.Dim);
             setup.style.whiteSpace = WhiteSpace.Normal;
             setup.style.marginLeft = 40;
             row.Add(setup);
@@ -646,9 +682,6 @@ namespace HotLaps.UI
             t.style.letterSpacing = 3f;
             b.Add(t);
             b.Add(HudStyle.Label(detail, 16, primary ? new Color(1f, 1f, 1f, 0.8f) : HudStyle.Dim));
-            // Al pasar el mouse, franja blanca a la izquierda
-            b.RegisterCallback<MouseEnterEvent>(_ => b.style.borderLeftColor = Color.white);
-            b.RegisterCallback<MouseLeaveEvent>(_ => b.style.borderLeftColor = primary ? Color.white : HudStyle.Strip);
             return b;
         }
 
@@ -664,7 +697,7 @@ namespace HotLaps.UI
         {
             var kb = UnityEngine.InputSystem.Keyboard.current;
             if (kb != null && kb.escapeKey.wasPressedThisFrame && controlsPanel != null) HideAll();
-            navigator?.Tick();
+            navigator?.Tick(CurrentScreen());
             if (Showcase != null) Showcase.Rotate(0f, TurnSpeed * Time.deltaTime, 0f, Space.World);
         }
     }

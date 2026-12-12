@@ -36,6 +36,10 @@ namespace HotLaps.Vehicle
         public float MouseOrbitSensitivity = 0.15f;  // grados por píxel
         public float StickOrbitRate = 120f;          // grados/s con el stick derecho a fondo
 
+        /// <summary>Último cuadro en que un menú usó el mando: mientras tanto sus botones no le llegan al auto.</summary>
+        public static int PadBlockedFrame = -10;
+        public static bool PadBlocked => Time.frameCount - PadBlockedFrame <= 1;
+
         /// <summary>Mirar atrás mientras se mantiene B / LB.</summary>
         public bool LookBack { get; private set; }
 
@@ -82,7 +86,7 @@ namespace HotLaps.Vehicle
             keyboardBrake = Mathf.MoveTowards(keyboardBrake, brakeTarget,
                 (brakeTarget > keyboardBrake ? PedalRate : PedalReleaseRate) * dt);
 
-            if (gp != null)
+            if (gp != null && !PadBlocked)
             {
                 shiftUp |= gp.buttonEast.wasPressedThisFrame;
                 shiftDown |= gp.buttonWest.wasPressedThisFrame;
@@ -92,7 +96,7 @@ namespace HotLaps.Vehicle
                 orbitDelta += gp.rightStick.ReadValue() * StickOrbitRate * dt;
             }
 
-            LookBack = (kb != null && kb.bKey.isPressed) || (gp != null && gp.leftShoulder.isPressed);
+            LookBack = (kb != null && kb.bKey.isPressed) || (gp != null && !PadBlocked && gp.leftShoulder.isPressed);
         }
 
         /// <summary>Devuelve los controles actuales y limpia los botones ya leídos.</summary>
@@ -122,7 +126,7 @@ namespace HotLaps.Vehicle
                 if (Mathf.Abs(steer) > Mathf.Abs(c.Steer)) c.Steer = steer;
                 c.Throttle = Mathf.Max(c.Throttle, gp.rightTrigger.ReadValue());
                 c.Brake = Mathf.Max(c.Brake, gp.leftTrigger.ReadValue());
-                c.Handbrake = Mathf.Max(c.Handbrake, gp.buttonSouth.isPressed ? 1f : 0f);
+                c.Handbrake = Mathf.Max(c.Handbrake, !PadBlocked && gp.buttonSouth.isPressed ? 1f : 0f);
             }
 
             c.ShiftUp = shiftUp;

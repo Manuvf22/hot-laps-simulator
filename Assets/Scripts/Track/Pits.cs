@@ -31,7 +31,7 @@ namespace HotLaps.Track
         {
             if (InPits) return;
             bool key = Keyboard.current != null && Keyboard.current.tabKey.wasPressedThisFrame;
-            bool pad = Gamepad.current != null && Gamepad.current.dpad.down.wasPressedThisFrame;
+            bool pad = !Vehicle.CarInput.PadBlocked && Gamepad.current != null && Gamepad.current.dpad.down.wasPressedThisFrame;
             if (key || pad) Enter();
         }
 

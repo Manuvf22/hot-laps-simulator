@@ -55,6 +55,7 @@ namespace HotLaps.UI
             root.style.left = root.style.right = root.style.top = root.style.bottom = 0;
             BuildLapPanel(root);
             BuildSessionPanel(root);
+            navigator = new GamepadNavigator(root);
             if (Logger != null) Logger.LapRecorded += OnLapRecorded;
             Close();
             CloseSession();
@@ -67,12 +68,23 @@ namespace HotLaps.UI
 
         private void Update()
         {
+            navigator?.Tick(IsSessionOpen && !PauseMenu.IsPaused
+                ? new NavScreen
+                {
+                    Key = "session", Scope = sessionPanel, Back = CloseSession,
+                    Tab = _ => ShowTab(lapsView.style.display == DisplayStyle.Flex),
+                }
+                : (NavScreen?)null);
             Keyboard kb = Keyboard.current;
             bool enter = kb != null && (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame);
             if (IsOpen && (enter || Time.unscaledTime >= closeAt)) Close();
         }
 
         private void OnLapRecorded(LapRecord record) => Open();
+
+        private GamepadNavigator navigator;
+
+        public GamepadNavigator Navigator => navigator;
 
         private IReadOnlyList<LapRecord> Laps => Logger != null && Logger.Current != null ? Logger.Current.Laps : new List<LapRecord>();
         private IReadOnlyList<SetupChange> Changes => Logger != null && Logger.Current != null ? Logger.Current.Changes : new List<SetupChange>();
@@ -406,6 +418,8 @@ namespace HotLaps.UI
             selector.Add(HudStyle.Caption("Comparar", 14, Text));
             lapA = new DropdownField("A", new List<string>(), 0);
             lapB = new DropdownField("B", new List<string>(), 0);
+            lapA.name = "session-a";
+            lapB.name = "session-b";
             StyleDropdown(lapA, HudStyle.LapA);
             StyleDropdown(lapB, HudStyle.LapB);
             selector.Add(lapA);

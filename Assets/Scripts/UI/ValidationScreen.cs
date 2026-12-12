@@ -101,6 +101,30 @@ namespace HotLaps.UI
             other.style.marginLeft = 0;
             other.style.marginTop = 8;
             body.Add(other);
+            navScope = panel;
+            navigator = new GamepadNavigator(root);
+        }
+
+        private GamepadNavigator navigator;
+        private VisualElement navScope;
+
+        /// <summary>
+        /// El mando maneja el panel con el auto quieto o durante la corrida; si se está manejando a mano, los botones son
+        /// del auto.
+        /// </summary>
+        private void TickNavigator()
+        {
+            bool busy = Run != null && (Run.State == ValidationRun.Phase.Settling || Run.State == ValidationRun.Phase.Running);
+            var car = Run != null ? Run.GetComponent<CarController>() : null;
+            if (car == null) car = FindFirstObjectByType<CarController>();
+            bool menu = !PauseMenu.IsPaused && (busy || car == null || Mathf.Abs(car.Speed) < 1f);
+            navigator?.Tick(menu
+                ? new NavScreen
+                {
+                    Key = "validation", Scope = navScope, BackHint = "Menú", Back = () => SceneSwitcher.Load(SceneSwitcher.MenuScene),
+                    StartHint = FindFirstObjectByType<PauseMenu>() != null ? "Pausa" : null,
+                }
+                : (NavScreen?)null);
         }
 
         private void OnRunClicked()
@@ -112,6 +136,7 @@ namespace HotLaps.UI
 
         private void Update()
         {
+            TickNavigator();
             if (Run == null || status == null) return;
             bool busy = Run.State == ValidationRun.Phase.Settling || Run.State == ValidationRun.Phase.Running;
             runButton.text = busy ? "CANCELAR" : (Run.State == ValidationRun.Phase.Done ? "REPETIR VALIDACIÓN" : "CORRER VALIDACIÓN");
