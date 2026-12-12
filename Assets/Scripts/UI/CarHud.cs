@@ -217,6 +217,8 @@ namespace HotLaps.UI
                     w.Tire.SlipRatio, tire.PeakSlipRatio);
                 string state = !w.Grounded ? "aire" : condition == WheelCondition.Locked ? "bloqueada"
                     : condition == WheelCondition.Spinning ? "patina" : "";
+                tires[i].Dirt = w.Dirt;
+                if (w.Dirt > 0.02f) state = $"tierra {Mathf.RoundToInt(w.Dirt * 100f)}%" + (state.Length > 0 ? " · " + state : "");
                 if (debug)
                 {
                     float rho = tire.CombinedSlip(w.Tire.SlipRatio, w.Tire.TanSlipAngle);

@@ -23,6 +23,7 @@ namespace HotLaps.Vehicle
         public float Temperature = float.NaN; // °C de la banda de rodadura (Fase 9e), NaN sin modelo térmico
         public float BrakeTemperature = float.NaN;   // °C del disco (Fase 9h), NaN sin modelo térmico
         public float PadLeft = BrakeThermal.PadThickness;   // mm de pastilla
+        public float Dirt;                   // tierra en la goma, 0..1 (TireDirt)
         public float BrakeEnergy;            // J disipados en el paso físico en curso
         public SurfaceType Surface;          // superficie bajo la rueda (vale solo si Grounded)
         public float SpinAngle;              // grados, solo para el visual
@@ -168,6 +169,7 @@ namespace HotLaps.Vehicle
             {
                 w.Tire.Reset();
                 w.Compression = w.CompressionSpeed = 0f;
+                w.Dirt = 0f;
             }
             Powertrain.Reset();
             Feel.Reset();
@@ -275,6 +277,8 @@ namespace HotLaps.Vehicle
                     w.Surface = Surface.TypeOf(hit.collider);
                     w.Grip = Setup.TireGrip * Surface.GripFactor(w.Surface) * Setup.ConditionFactor;
                     if (TireTemperature && !float.IsNaN(w.Temperature)) w.Grip *= TireThermal.GripFactor(w.Temperature);
+                    // La tierra en la goma resta agarre al volver a la pista
+                    if (Surface.IsTrack(w.Surface)) w.Grip *= TireDirt.GripFactor(w.Dirt);
                     // Al aterrizar se usa la velocidad real del punto para no generar un pico en el amortiguador.
                     w.CompressionSpeed = wasGrounded
                         ? (w.Compression - previous) / dt
@@ -373,7 +377,13 @@ namespace HotLaps.Vehicle
                 w.Fx = fx[i];
                 w.Fy = fy[i];
                 w.SpinAngle = Mathf.Repeat(w.SpinAngle + w.Tire.AngularVelocity * dt * Mathf.Rad2Deg, 360f);
-                if (TireTemperature) { UpdateTireTemperature(w, dt); UpdateBrakeTemperature(w, dt); }
+                if (TireTemperature)
+                {
+                    UpdateTireTemperature(w, dt);
+                    UpdateBrakeTemperature(w, dt);
+                    if (w.Grounded)
+                        w.Dirt = TireDirt.Step(w.Dirt, !Surface.IsTrack(w.Surface), Mathf.Sqrt(w.Vx * w.Vx + w.Vy * w.Vy) * dt);
+                }
                 w.BrakeEnergy = 0f;
             }
         }

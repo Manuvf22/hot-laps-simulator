@@ -15,6 +15,14 @@ namespace HotLaps.UI
             set { if (color != value) { color = value; MarkDirtyRepaint(); } }
         }
 
+        private float dirt;
+
+        /// <summary>Tierra pegada, 0..1: se dibuja como manchas marrones.</summary>
+        public float Dirt
+        {
+            set { if (Mathf.Abs(dirt - value) > 0.04f || (value == 0f && dirt != 0f)) { dirt = value; MarkDirtyRepaint(); } }
+        }
+
         private void Draw(MeshGenerationContext ctx)
         {
             float w = contentRect.width, h = contentRect.height, r = w * 0.32f;
@@ -55,6 +63,17 @@ namespace HotLaps.UI
                 p.MoveTo(new Vector2(w, y));
                 p.LineTo(new Vector2(w * 0.78f, y + 3f));
                 p.Stroke();
+            }
+            // Manchas: posiciones repartidas con la razón áurea, más manchas cuanto más sucia
+            p.fillColor = new Color(0.48f, 0.34f, 0.18f, 0.95f);
+            int spots = Mathf.RoundToInt(dirt * 24f);
+            for (int i = 0; i < spots; i++)
+            {
+                var c = new Vector2(w * Mathf.Lerp(0.15f, 0.85f, Mathf.Repeat(i * 0.7549f, 1f)),
+                    h * Mathf.Lerp(0.08f, 0.92f, Mathf.Repeat(i * 0.5698f + 0.13f, 1f)));
+                p.BeginPath();
+                p.Arc(c, 1.6f + i % 3 * 0.6f, 0f, 360f);
+                p.Fill();
             }
         }
     }
