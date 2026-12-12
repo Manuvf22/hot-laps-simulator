@@ -19,6 +19,7 @@ namespace HotLaps.Track
         public Mesh Billboard;              // láminas cruzadas para los árboles lejanos
         public Material BillboardMaterial;
         public float BillboardDistance = 450f;   // m
+        public static float DistanceScale = 1f;  // según la calidad gráfica
         public float Lod0Distance = 90f;    // m (Fase 9h: era 160; el LOD0 con sombra es lo que más cuesta)
         public float MaxDistance = 2500f;   // m
         public bool Lod0Shadows = true;
@@ -85,13 +86,13 @@ namespace HotLaps.Track
             foreach (Chunk c in chunks)
             {
                 float d = hasEye ? Mathf.Max(0f, Vector3.Distance(eye, c.Center) - c.Radius) : float.MaxValue;
-                if (hasEye && d > MaxDistance) continue;
-                bool near = d < Lod0Distance;
+                if (hasEye && d > MaxDistance * DistanceScale) continue;
+                bool near = d < Lod0Distance * DistanceScale;
                 // Fuera del campo de visión no se dibuja; las zonas cercanas quedan siempre (su sombra puede verse).
                 if (hasEye && !near && !GeometryUtility.TestPlanesAABB(planes, new Bounds(c.Center, Vector3.one * (2f * c.Radius + 30f))))
                     continue;
                 if (near) { nearA.AddRange(c.A); nearB.AddRange(c.B); }
-                else if (hasEye && d > BillboardDistance && Billboard != null && BillboardMaterial != null)
+                else if (hasEye && d > BillboardDistance * DistanceScale && Billboard != null && BillboardMaterial != null)
                 { flat.AddRange(c.A); flat.AddRange(c.B); }
                 else if (d < TrunkDistance || !hasEye) { farA.AddRange(c.A); farB.AddRange(c.B); }
                 else { crownA.AddRange(c.A); crownB.AddRange(c.B); }

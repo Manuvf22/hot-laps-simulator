@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 
@@ -65,8 +66,9 @@ namespace HotLaps.Vehicle
         }
 
         /// <summary>
-        /// Calidad gráfica, 0..2, aplicada a la cámara principal: Baja sin sombras ni antialiasing, Media con sombras
-        /// y FXAA, Alta con sombras y SMAA; Media y Alta suman el post-procesado de la pista. No toca los assets del proyecto.
+        /// Calidad gráfica, 0..2. Baja (notebook común): sin sombras, antialiasing, SSAO ni espejos, texturas a ¼, árboles
+        /// hasta 1 km y 85 % de resolución. Media: sombras hasta 70 m, FXAA, texturas a ½, MSAA 2x. Alta: sombras hasta
+        /// 140 m, SMAA, SSAO, texturas completas y MSAA 4x. Media y Alta suman el post-procesado de la pista.
         /// </summary>
         public static int Quality
         {
@@ -90,7 +92,25 @@ namespace HotLaps.Vehicle
             data.antialiasing = q == 0 ? AntialiasingMode.None : q == 1 ? AntialiasingMode.FastApproximateAntialiasing
                 : AntialiasingMode.SubpixelMorphologicalAntiAliasing;
             data.antialiasingQuality = AntialiasingQuality.High;
+
+            QualitySettings.globalTextureMipmapLimit = 2 - q;
+            QualitySettings.anisotropicFiltering = q == 0 ? AnisotropicFiltering.Disable : AnisotropicFiltering.Enable;
+            HotLaps.Track.TreeInstancer.DistanceScale = q == 0 ? 0.4f : q == 1 ? 0.7f : 1f;
+            ApplyPipeline(q);
         }
+
+        // El asset de URP y el SSAO son del proyecto: se cambian al jugar y se devuelven a Alta al salir
+        private static void ApplyPipeline(int q)
+        {
+            if (!(GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset urp)) return;
+            urp.shadowDistance = q == 2 ? HighShadowDistance : 70f;
+            urp.msaaSampleCount = q == 0 ? 1 : q == 1 ? 2 : 4;
+            urp.renderScale = q == 0 ? 0.85f : 1f;
+            foreach (ScriptableRendererFeature f in Resources.FindObjectsOfTypeAll<ScriptableRendererFeature>())
+                if (f.name == "ScreenSpaceAmbientOcclusion") f.SetActive(q == 2);
+        }
+
+        private const float HighShadowDistance = 140f;   // m
 
         /// <summary>Velocidad para mostrar: v[km/h] = v[m/s]·3,6 y v[mph] = v[km/h] / 1,609344.</summary>
         public static float DisplaySpeed(float metersPerSecond)
@@ -106,6 +126,7 @@ namespace HotLaps.Vehicle
         {
             ApplyQuality(Camera.main);
             SceneManager.sceneLoaded += (_, _) => ApplyQuality(Camera.main);
+            Application.quitting += () => ApplyPipeline(2);
         }
     }
 }

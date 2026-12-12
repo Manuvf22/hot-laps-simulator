@@ -9,3 +9,5 @@ BMW: 0-100 6,77 s (real 6,5) y 248,7 km/h (real 248), sin tocar datos. Player Se
   Retroceso reinicia lanzado (125 m antes de meta; también el botón de pausa). HUD probado en 1920×1080 y 1366×768. Tests 97 + 28 verdes.
 D: espejos en vivo (el interior del MX-5 se agregó por código) y virtual (V); cámaras casco, paragolpes, techo, rueda trasera y suspensión; palanca y pedales del modelo animados (sin luz de cambio: los autos reales no la traen).
    Modo foto (P en pausa, Capturas/fotos/) y piloto por código con IK propio (manos al volante y a la palanca, pies a los pedales). Tests 102 + 28 verdes.
+E: texturas CC0, asfalto con goma y frenadas, pianos (azul/blanco en T2, Corkscrew, Rainey y T11; rojo/blanco resto), peralte de Laguna (3DEP), robles, álamos en el propio, cielos HDRI.
+   Calidad Baja/Media/Alta. FPS en el editor a 1080p en Laguna (RX 5500 XT): Alta 68-74, Media 86-92, Baja 104. Tests 102 + 28 verdes.
