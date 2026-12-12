@@ -32,6 +32,7 @@ namespace HotLaps.Vehicle
             visual = GetComponent<CarVisual>();
             // Luz de cabina, sonda de reflexión y exposición interior (bloque E)
             if (GetComponent<CarAmbience>() == null) gameObject.AddComponent<CarAmbience>();
+            if (GetComponent<CarDetails>() == null) gameObject.AddComponent<CarDetails>();
 
             // Posiciones medidas sobre cada modelo, en el espacio del auto (m). MX-5: lente con las tapas arriba (R8).
             bool e30 = Physics.CarSpecs.Current.Id == "e30";

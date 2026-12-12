@@ -126,9 +126,47 @@ namespace HotLaps.EditorTools
                 }
                 else if (name.Contains("Base_Material")) mat.SetColor("_BaseColor", new Color(0.13f, 0.13f, 0.135f));
                 else if (name == "MX5_InteriorDark") mat.SetColor("_BaseColor", new Color(0.16f, 0.15f, 0.14f));
+
+                // E16, MX-5: pintura con barniz (Complex Lit), cromados, gomas, ópticas y vidrios que reflejan
+                else if (name == "MX5_Paint")
+                {
+                    mat.shader = Shader.Find("Universal Render Pipeline/Complex Lit");
+                    Surface(mat, 0.15f, 0.5f);
+                    mat.SetFloat("_ClearCoat", 1f);
+                    mat.SetFloat("_ClearCoatMask", 0.7f);
+                    mat.SetFloat("_ClearCoatSmoothness", 0.96f);
+                    mat.EnableKeyword("_CLEARCOAT");
+                }
+                else if (name == "MX5_Chrome") Surface(mat, 1f, 0.96f);
+                else if (name == "MX5_Rim") Surface(mat, 1f, 0.78f);
+                else if (name == "MX5_Tire") { Surface(mat, 0f, 0.22f); mat.SetColor("_BaseColor", new Color(0.045f, 0.045f, 0.048f)); }
+                else if (name == "MX5_BlackPlastic") Surface(mat, 0f, 0.38f);
+                else if (name == "MX5_LightClear") Surface(mat, 0.85f, 0.95f);
+                else if (name == "MX5_LightAmber") Surface(mat, 0.2f, 0.92f);
+                if (name == "MX5_Glass" || name.Contains("Window_Material"))
+                {
+                    if (name == "MX5_Glass") mat.SetColor("_BaseColor", new Color(0.078f, 0.094f, 0.11f, 0.24f));
+                    Surface(mat, 0f, 0.98f);
+                    KeepReflections(mat);
+                }
                 EditorUtility.SetDirty(mat);
             }
             AssetDatabase.SaveAssets();
+        }
+
+        private static void Surface(Material mat, float metallic, float smoothness)
+        {
+            mat.SetFloat("_Metallic", metallic);
+            mat.SetFloat("_Smoothness", smoothness);
+        }
+
+        /// <summary>Vidrio: el brillo y el reflejo no se atenúan con la transparencia ("Preserve Specular" de URP).</summary>
+        private static void KeepReflections(Material mat)
+        {
+            mat.SetFloat("_BlendModePreserveSpecular", 1f);
+            mat.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.One);
+            mat.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            mat.EnableKeyword("_ALPHAPREMULTIPLY_ON");
         }
 
         /// <summary>Pasa el material físico de 3ds Max a URP Lit: color base, metal, suavidad = 1 − rugosidad, transparencia.</summary>
