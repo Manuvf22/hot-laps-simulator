@@ -5,7 +5,7 @@ namespace HotLaps.Vehicle
 {
     /// <summary>
     /// Sonido del motor (Fase 9c/9d): pasa rpm, acelerador y corte de la planta motriz al generador de audio.
-    /// Si hay loops grabados en Resources/Engine (on_rpm / off_rpm) usa EngineSampler; si no, EngineSynth.
+    /// Si hay loops grabados en Resources/Engine/&lt;auto&gt; (on_rpm / off_rpm) usa EngineSampler; si no, EngineSynth.
     /// En el corte la carga cae a casi nada, así se escucha el limitador.
     /// </summary>
     [RequireComponent(typeof(AudioSource))]
@@ -14,8 +14,8 @@ namespace HotLaps.Vehicle
         public CarController Car;
         [Range(0f, 1f)] public float Volume = 0.5f;
 
-        public const string LoopFolder = "Engine";   // Resources/Engine
-        public float RecordingGain = 2.5f;           // los loops están normalizados más bajo que el sintetizador
+        public const string LoopFolder = "Engine";   // Resources/Engine/<id del auto>
+        public float RecordingGain = 2.0f;           // los loops están normalizados más bajo que el sintetizador
 
         private readonly EngineSynth synth = new EngineSynth();
         private readonly EngineSampler sampler = new EngineSampler();
@@ -61,7 +61,7 @@ namespace HotLaps.Vehicle
         /// <summary>Carga los loops (tienen que importarse como "Decompress On Load" para poder leer las muestras).</summary>
         private void LoadLoops()
         {
-            foreach (AudioClip clip in Resources.LoadAll<AudioClip>(LoopFolder))
+            foreach (AudioClip clip in Resources.LoadAll<AudioClip>(LoopFolder + "/" + CarSpecs.Current.Id))
             {
                 if (!EngineSampler.TryParseName(clip.name, out bool onLoad, out float rpm)) continue;
                 if (clip.loadType != AudioClipLoadType.DecompressOnLoad) clip.LoadAudioData();

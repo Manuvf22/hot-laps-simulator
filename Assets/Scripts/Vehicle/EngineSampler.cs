@@ -73,7 +73,8 @@ namespace HotLaps.Vehicle
                 gain += (TargetGain - gain) * kLoad;
 
                 float vOn = Blend(onSet, rpm, outputRate);
-                float vOff = Blend(offSet, rpm, outputRate);
+                // Con un solo grupo no se lee dos veces: cada lectura avanza el loop y duplicaría el tono
+                float vOff = offSet == onSet ? vOn : Blend(offSet, rpm, outputRate);
                 float u = load * (float)Math.PI * 0.5f;
                 float v = (vOff * (float)Math.Cos(u) + vOn * (float)Math.Sin(u)) * gain;
                 for (int c = 0; c < channels; c++) data[i + c] = v;

@@ -29,6 +29,28 @@ namespace HotLaps.Tests
         }
 
         [Test]
+        public void Mx5HasRecordedLoopsFromIdleToRedline()
+        {
+            var on = new System.Collections.Generic.List<float>();
+            foreach (AudioClip clip in Resources.LoadAll<AudioClip>(EngineAudio.LoopFolder + "/mx5"))
+                if (EngineSampler.TryParseName(clip.name, out bool onLoad, out float rpm) && onLoad) on.Add(rpm);
+            Assert.LessOrEqual(on.Min(), 1400f);
+            Assert.GreaterOrEqual(on.Max(), 7000f);
+        }
+
+        [Test]
+        public void SamplerWithOnlyOnLoopsKeepsTheRecordedPitch()
+        {
+            // Rampa de 0 a 1 en 1000 muestras: a las rpm de la grabación, cada muestra de salida avanza una
+            var ramp = Enumerable.Range(0, 1000).Select(i => i / 1000f).ToArray();
+            var sampler = new EngineSampler { TargetRpm = 850f, TargetLoad = 1f, TargetGain = 1f };
+            var loop = new EngineSampler.Loop { Rpm = 850f, OnLoad = true, Samples = ramp, SampleRate = 48000 };
+            sampler.Add(loop);
+            sampler.Fill(new float[500], 1, 48000);
+            Assert.AreEqual(500.0, loop.Position, 1.0);
+        }
+
+        [Test]
         public void CurbShakeGrowsWithSpeed()
         {
             Assert.AreEqual(0f, CameraRig.CurbShake(0f), 1e-6f);

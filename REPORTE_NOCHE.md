@@ -13,3 +13,6 @@ E: texturas CC0, asfalto con goma y frenadas, pianos (azul/blanco en T2, Corkscr
    Calidad Baja/Media/Alta. FPS en el editor a 1080p en Laguna (RX 5500 XT): Alta 68-74, Media 86-92, Baja 104. Tests 102 + 28 verdes.
 F: tierra en las gomas (HUD), vibración en pianos, chillido/grava/pasto/viento/tope generados por código, y en Opciones movimiento de cabeza (0 = apagado),
    campo de visión y asiento por auto (26 y 27 en un mismo commit). Tests 106 + 28 verdes. El sonido no lo escuché: probarlo.
+G: EngineSampler reproduce loops a rpm fijas: toma los dos vecinos, cambia el tono (rpm/rpm_loop) y mezcla con potencia constante, con y sin carga; si no hay loops suena el sintetizador.
+   (Corregido: con solo loops "con carga" los leía dos veces y duplicaba el tono.) MX-5: grabaciones reales de 1325 a 7000 rpm (Tools/audio). E30: queda el sintetizador,
+   falta un barrido a bordo del S14 (1000-7250 rpm, sin voces). Tests 108 + 28 verdes. No escuché el resultado: probarlo.
