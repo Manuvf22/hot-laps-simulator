@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using HotLaps.Physics;
 using UnityEngine;
 
@@ -77,6 +78,21 @@ namespace HotLaps.Vehicle
         public static EngineSampler LoadSampler(string carId)
         {
             var result = new EngineSampler();
+            foreach (EngineSampler.Loop loop in Samples(carId))
+                result.Add(new EngineSampler.Loop { Rpm = loop.Rpm, OnLoad = loop.OnLoad, Samples = loop.Samples, SampleRate = loop.SampleRate });
+            return result.HasLoops ? result : null;
+        }
+
+        private static readonly Dictionary<string, List<EngineSampler.Loop>> cache = new Dictionary<string, List<EngineSampler.Loop>>();
+
+        /// <summary>
+        /// Las muestras de cada carpeta se leen una sola vez y quedan en memoria (unos pocos MB); el clip se descarga
+        /// enseguida. Así entrar y salir de una pista no vuelve a leer ni a soltar audio en el hilo principal.
+        /// </summary>
+        private static List<EngineSampler.Loop> Samples(string carId)
+        {
+            if (cache.TryGetValue(carId, out List<EngineSampler.Loop> list)) return list;
+            list = new List<EngineSampler.Loop>();
             foreach (AudioClip clip in Resources.LoadAll<AudioClip>(LoopFolder + "/" + carId))
             {
                 if (!EngineSampler.TryParseName(clip.name, out bool onLoad, out float rpm)) continue;
@@ -90,9 +106,11 @@ namespace HotLaps.Vehicle
                     for (int c = 0; c < clip.channels; c++) sum += raw[i * clip.channels + c];
                     mono[i] = sum / clip.channels;
                 }
-                result.Add(new EngineSampler.Loop { Rpm = rpm, OnLoad = onLoad, Samples = mono, SampleRate = clip.frequency });
+                list.Add(new EngineSampler.Loop { Rpm = rpm, OnLoad = onLoad, Samples = mono, SampleRate = clip.frequency });
+                clip.UnloadAudioData();
             }
-            return result.HasLoops ? result : null;
+            cache[carId] = list;
+            return list;
         }
     }
 }
