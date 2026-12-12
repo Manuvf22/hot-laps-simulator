@@ -207,30 +207,6 @@ namespace HotLaps.EditorTools
             EditorUtility.SetDirty(grass);
         }
 
-        public static void SetSky()
-        {
-            var hdr = AssetDatabase.LoadAssetAtPath<Texture>($"{Textures}/je_gray_park_1k.hdr");
-            Shader shader = Shader.Find("Skybox/Panoramic");
-            if (hdr == null || shader == null) return;
-            string path = "Assets/Materials/Sky.mat";
-            var sky = AssetDatabase.LoadAssetAtPath<Material>(path);
-            if (sky == null)
-            {
-                sky = new Material(shader);
-                AssetDatabase.CreateAsset(sky, path);
-            }
-            sky.shader = shader;
-            sky.SetTexture("_MainTex", hdr);
-            sky.SetFloat("_Exposure", 1f);
-            EditorUtility.SetDirty(sky);
-            RenderSettings.skybox = sky;
-            // Niebla exponencial casi nula en la escena: así el build conserva las variantes de shader con niebla
-            // que usa el clima nublado o con lluvia (WeatherEffects la apaga con sol).
-            RenderSettings.fog = true;
-            RenderSettings.fogMode = FogMode.Exponential;
-            RenderSettings.fogDensity = 0.0001f;
-        }
-
         /// <summary>Gradas, boxes, carpas, pórtico, carteles, postes y árboles alrededor del circuito.</summary>
         public static void Place(TrackPath path)
         {

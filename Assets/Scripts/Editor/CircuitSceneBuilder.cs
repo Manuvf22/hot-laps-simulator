@@ -46,7 +46,6 @@ namespace HotLaps.EditorTools
             light.type = LightType.Directional;
             light.intensity = 1.2f;
             light.shadows = LightShadows.Soft;
-            lightGo.transform.rotation = Quaternion.Euler(50f, -30f, 0f);
             RenderSettings.ambientMode = AmbientMode.Trilight;
 
             TrackPath path = def.Path;
@@ -60,7 +59,7 @@ namespace HotLaps.EditorTools
 
             CircuitDecoration.ConfigureImports();
             TrackSurfaces.ConfigureImports();
-            CircuitDecoration.SetSky();
+            TrackSurfaces.Sky(own, lightGo.transform);
             Material grass = own ? TrackSurfaces.OwnGround(false) : LagunaEnvironment.GroundMaterial();
             var materials = new TrackMaterials
             {
@@ -96,7 +95,6 @@ namespace HotLaps.EditorTools
                 meshes.AddRange(CircuitSigns.Build(def, path, branding.transform, branding.Real));
                 branding.Apply();
                 SaveMeshes(meshes, meshFolder);
-                LagunaEnvironment.SetSky(lightGo.transform.forward);
             }
 
             (Vector3 spawn, Quaternion rotation) = TrackSession.StartPose(path, def.FinishDistance, 60f);
@@ -134,8 +132,8 @@ namespace HotLaps.EditorTools
             look.Saturation = own ? 6f : 4f;
             look.Temperature = own ? 0f : 6f;   // Laguna: luz cálida de la tarde de California
             look.PostExposure = own ? 0.1f : 0.2f;
-            look.BloomThreshold = own ? 1.4f : 1.0f;   // el HDRI del circuito propio trae el sol muy brillante
-            look.BloomIntensity = own ? 0.15f : 0.3f;
+            look.BloomThreshold = 1.4f;   // los HDRI traen el sol muy brillante
+            look.BloomIntensity = own ? 0.15f : 0.2f;
 
             var camGo = new GameObject("Main Camera") { tag = "MainCamera" };
             var cam = camGo.AddComponent<Camera>();

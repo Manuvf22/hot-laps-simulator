@@ -145,6 +145,32 @@ namespace HotLaps.EditorTools
             return m;
         }
 
+        /// <summary>
+        /// Cielo HDRI de Poly Haven (despejado en Laguna, con nubes en el propio) y sol puesto donde está en la foto.
+        /// En Skybox/Panoramic la columna u de la imagen mira a atan2(z, x) = (0,5 − u)·360°.
+        /// </summary>
+        public static void Sky(bool own, Transform sun)
+        {
+            string hdri = own ? "kloofendal_48d_partly_cloudy_puresky" : "kloofendal_43d_clear_puresky";
+            (float u, float elevation) = own ? (0.595f, 47.9f) : (0.600f, 43f);   // del sol en la imagen
+            Material sky = Get(own ? "Sky" : "LagunaSky", "Skybox/Panoramic");
+            sky.SetTexture("_MainTex", AssetDatabase.LoadAssetAtPath<Texture>($"{Root}/HDRI/{hdri}.hdr"));
+            sky.SetFloat("_Mapping", 1f);        // latitud-longitud
+            sky.SetFloat("_ImageType", 0f);      // 360°
+            sky.SetFloat("_Exposure", own ? 0.9f : 1f);
+            sky.SetColor("_Tint", new Color(0.5f, 0.5f, 0.5f));
+            sky.SetFloat("_Rotation", 0f);
+            RenderSettings.skybox = sky;
+            float azimuth = (0.5f - u) * 2f * Mathf.PI, high = elevation * Mathf.Deg2Rad;
+            var toSun = new Vector3(Mathf.Cos(azimuth) * Mathf.Cos(high), Mathf.Sin(high), Mathf.Sin(azimuth) * Mathf.Cos(high));
+            sun.rotation = Quaternion.LookRotation(-toSun);
+            // Niebla exponencial casi nula en la escena: así el build conserva las variantes de shader con niebla
+            // que usa el clima nublado o con lluvia (WeatherEffects la apaga con sol).
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.Exponential;
+            RenderSettings.fogDensity = 0.0001f;
+        }
+
         // ---------------------------------------------------------------- mallas
 
         /// <summary>Guarda en la UV2 del asfalto la distancia a la trazada y la intensidad de las frenadas.</summary>
