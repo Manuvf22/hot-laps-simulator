@@ -12,13 +12,15 @@ namespace HotLaps.Vehicle
     public sealed class EngineAudio : MonoBehaviour
     {
         public CarController Car;
-        [Range(0f, 1f)] public float Volume = 0.5f;
+        [Range(0f, 1f)] public float Volume = DefaultVolume;
 
         public const string LoopFolder = "Engine";   // Resources/Engine/<id del auto>
-        public float RecordingGain = 2.0f;           // los loops están normalizados más bajo que el sintetizador
+        public const float DefaultVolume = 0.5f;          // ganancia con la opción de volumen en 50 %
+        public const float DefaultRecordingGain = 2.0f;   // los loops están normalizados más bajo que el sintetizador
+        public float RecordingGain = DefaultRecordingGain;
 
         private readonly EngineSynth synth = new EngineSynth();
-        private readonly EngineSampler sampler = new EngineSampler();
+        private EngineSampler sampler = new EngineSampler();
         private bool useSampler;
 
         /// <summary>true si suenan las grabaciones, false si suena el sintetizador.</summary>
@@ -30,7 +32,9 @@ namespace HotLaps.Vehicle
             if (Car == null) Car = GetComponent<CarController>();
             sampleRate = AudioSettings.outputSampleRate;
             synth.Sound = EngineSynth.ForCar(CarSpecs.Current.Id);
-            LoadLoops();
+            EngineSampler loaded = LoadSampler(CarSpecs.Current.Id);
+            useSampler = loaded != null;
+            if (useSampler) sampler = loaded;
             AudioSource source = GetComponent<AudioSource>();
             source.playOnAwake = false;
             source.loop = true;
@@ -58,10 +62,14 @@ namespace HotLaps.Vehicle
             else synth.Fill(data, channels, sampleRate);
         }
 
-        /// <summary>Carga los loops (tienen que importarse como "Decompress On Load" para poder leer las muestras).</summary>
-        private void LoadLoops()
+        /// <summary>
+        /// Muestreador con los loops del auto, o null si no hay grabaciones. Los clips tienen que importarse como
+        /// "Decompress On Load" para poder leer las muestras. Lo usan el juego y las demos de audio.
+        /// </summary>
+        public static EngineSampler LoadSampler(string carId)
         {
-            foreach (AudioClip clip in Resources.LoadAll<AudioClip>(LoopFolder + "/" + CarSpecs.Current.Id))
+            var result = new EngineSampler();
+            foreach (AudioClip clip in Resources.LoadAll<AudioClip>(LoopFolder + "/" + carId))
             {
                 if (!EngineSampler.TryParseName(clip.name, out bool onLoad, out float rpm)) continue;
                 if (clip.loadType != AudioClipLoadType.DecompressOnLoad) clip.LoadAudioData();
@@ -74,9 +82,9 @@ namespace HotLaps.Vehicle
                     for (int c = 0; c < clip.channels; c++) sum += raw[i * clip.channels + c];
                     mono[i] = sum / clip.channels;
                 }
-                sampler.Add(new EngineSampler.Loop { Rpm = rpm, OnLoad = onLoad, Samples = mono, SampleRate = clip.frequency });
+                result.Add(new EngineSampler.Loop { Rpm = rpm, OnLoad = onLoad, Samples = mono, SampleRate = clip.frequency });
             }
-            useSampler = sampler.HasLoops;
+            return result.HasLoops ? result : null;
         }
     }
 }
