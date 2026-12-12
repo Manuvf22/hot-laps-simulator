@@ -51,11 +51,16 @@ Unity 6.3 LTS, URP, física propia (sin WheelCollider). La explicación de la f�
   rueda trasera, suspensión delantera y libre. En la repetición, C cambia la vista y Esc sale.
 - **Modo foto:** arrastrar orbita, la rueda acerca, Q/E cambian la focal, Z/X el diafragma, H oculta la ayuda,
   Enter guarda y P o Esc salen.
-- **Opciones:** volumen, sensibilidad, km/h o mph, calidad (Baja, Media, Alta), movimiento de cabeza (0 = apagado),
+- **Opciones:** volumen, motor grabado o sintetizado, sensibilidad, km/h o mph, calidad (Baja, Media, Alta), movimiento de cabeza (0 = apagado),
   campo de visión y posición del asiento (por auto) y trazada recomendada.
 - **Piloto:** hombre o mujer, cinco cascos (tres pintables y dos réplicas), visera clara o espejada y colores del
   casco, el buzo, los guantes y las botas (paleta de 16 o selector libre), con vista previa girando. Vale para los dos autos.
 - El volante es opcional (Fase 8 del plan): el juego anda completo con teclado o joystick.
+
+**Prueba del build:** `HotLapsMX5.exe -smoketest` (agregar `-smokequality 0` para Baja) da una vuelta con cada auto en
+cada circuito y escribe fps y errores en `smoketest.log`, sin tocar los datos guardados.
+
+Con una RX 5500 XT a 1920×1080: Alta 133–193 fps (1 % peor 108–160) y Baja 273–347 fps (1 % peor 187–245).
 
 ## Validación (F2)
 
@@ -120,7 +125,9 @@ PlayMode (autos completos, circuitos, piloto automático, setup, validación y s
 **Sonidos** (detalle en [Tools/audio/fuentes.json](Tools/audio/fuentes.json))
 - "Eunos Roadster revving" de Walter_Odington (https://freesound.org/s/18620/), CC0.
 - "Mazda MX-5 start and stop, interior" de TurboTheSergal (https://freesound.org/s/523351/), CC BY 4.0
-  (http://creativecommons.org/licenses/by/4.0/). Recortado y convertido en loop.
+  (http://creativecommons.org/licenses/by/4.0/). Recortado y convertido en loop (ralentí).
+- "auto5.wav" (Ford Escort Mk3 1985, 1.6, a fondo) de escortmarius (https://freesound.org/s/141459/), CC0: es el
+  motor "Grabado" del MX-5. Los loops del Eunos quedan en el proyecto como alternativa.
 - El motor del M3, las cubiertas, la grava, el pasto, el viento y los golpes se generan por código.
 
 **Laguna Seca**

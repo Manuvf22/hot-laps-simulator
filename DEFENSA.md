@@ -8,7 +8,7 @@ diferencial), `BrakeModel` (freno, ABS, TC), `AeroModel`, `TireThermal`, `BrakeT
 `RacingLine` (perfil de velocidad), `SteeringFeel`, `DrivingIndicators`.
 
 **Unity (solo conectan):** `CarController` (rayos y fuerzas al Rigidbody), `CarInput`, `CarVisual`, cámaras, piloto
-(`DriverBody`), sonido (`EngineAudio`, `CarAudio`); circuito por código (`TrackBuilder`, `TrackPath`, `Surface`),
+(`DriverBody`, `PilotModel`), sonido (`EngineAudio`, `CarAudio`); circuito por código (`TrackBuilder`, `TrackPath`, `Surface`),
 cronometraje y boxes, fantasma y repetición; interfaz (menú, setup, HUD, resultados) y registro en CSV/JSON.
 
 ## Las fórmulas en palabras
@@ -60,6 +60,14 @@ Tolerancia: ±0,4 s y ±5 km/h, comprobada con tests. **Calibración del MX-5:**
 0,013 → 0,010). El M3 se validó sin tocar datos reales. Un error encontrado al validar: la suspensión empujaba según el
 chasis y, con el auto cabeceado, parte frenaba (≈90 N); ahora Fz va según la normal del suelo.
 
+## Piloto
+El cuerpo es un modelo importado con huesos; no tiene colliders ni masa (la masa del piloto ya está en `CarData`).
+**IK de dos huesos** (brazos y piernas): con el hombro, la mano buscada y los largos `a` y `b`, el codo sale del
+teorema del coseno, `cos θ = (a² + d² − b²) / (2·a·d)`, donde `d` es la distancia hombro–mano (limitada a `a + b`); un
+"polo" dice hacia qué lado dobla. Las manos van a las 9 y 3 del aro y giran con `ángulo de rueda × relación de
+dirección`; la derecha va a la palanca al cambiar y los pies al pedal que se está usando. La cabeza cede con las G y
+mira al vértice. En cabina se sacan de la malla los triángulos de torso y cuello.
+
 ## Laguna Seca
 - **Datos:** trazado de OpenStreetMap, altura de USGS 3DEP (360 puntos), foto aérea NAIP para pintar el suelo. Scripts en
   `TrackData/LagunaSeca/`.
@@ -108,8 +116,9 @@ sectores; los récords se guardan por auto y circuito junto con el setup de esa 
     piano 0,95, tierra 0,65, pasto 0,55; y la tierra pegada en la goma resta hasta 15 % más.
 14. **¿El fantasma vuelve a simular la vuelta?** No: reproduce posiciones grabadas. Volver a simular con las entradas
     exigiría física determinista.
-15. **¿Cómo suena el motor?** Cuatro cilindros: f = rpm/30. El MX-5 usa grabaciones reales en loops cada 500 rpm,
-    mezclando los dos vecinos y cambiando el tono; el M3 usa un sintetizador porque no hay grabación libre del S14.
+15. **¿Cómo suena el motor?** Cuatro cilindros: f = rpm/30. El MX-5 usa loops cada 500 rpm cortados de una
+    grabación real de otro 1.6 (Ford Escort, CC0; no encontré un MX-5 a fondo libre), mezclando los dos vecinos y
+    cambiando el tono; el M3 usa un sintetizador porque no hay grabación libre del S14.
 
 ## Guion de demostración (10 minutos)
 | Min | Qué hacer | Qué decir |
@@ -121,7 +130,7 @@ sectores; los récords se guardan por auto y circuito junto con el setup de esa 
 | 4:00 | Salir a pista y dar media vuelta; F3 para ver Fz y ρ por rueda. | Transferencia de carga y deslizamiento en vivo. |
 | 5:00 | Frenar fuerte y morder el pasto. Señalar el HUD. | Discos que calientan, gomas, tierra que se limpia. |
 | 6:00 | Menú → Laguna Seca. Pausa → Retroceso para lanzar la vuelta; llegar al Corkscrew. | Datos reales: OSM, USGS, NAIP; desnivel y peralte. |
-| 7:30 | C: cabina, casco, suspensión, exterior. | Piloto con brazos por IK, espejos en vivo, suspensión visible. |
+| 7:30 | C: cabina, casco, suspensión, exterior. | Piloto con IK (se personaliza en Menú → Piloto), espejos en vivo, suspensión visible. |
 | 8:30 | F9 (piloto automático) hasta cerrar una vuelta; resultados y repetición. | Sectores, vuelta ideal, fantasma, CSV de telemetría. |
 | 9:30 | Modo foto (Esc, P) y cierre. | Límites del modelo y qué se haría después. |
 
