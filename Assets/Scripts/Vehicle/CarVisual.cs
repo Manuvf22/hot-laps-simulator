@@ -34,8 +34,7 @@ namespace HotLaps.Vehicle
             if (Car == null) Car = GetComponent<CarController>();
             if (WheelFL == null) AutoAssign();
             lights = GetComponent<CarLights>();
-            if (Application.isPlaying && Car != null && GetComponent<BrakeGlow>() == null)
-                gameObject.AddComponent<BrakeGlow>();
+            if (Application.isPlaying && Car != null) AddExtras();
             if (PopUpLeft != null) popUpLeftRest = PopUpLeft.localRotation;
             if (PopUpRight != null) popUpRightRest = PopUpRight.localRotation;
 
@@ -50,6 +49,13 @@ namespace HotLaps.Vehicle
                 steeringWheelRest = SteeringWheel.localRotation;
                 steeringAxis = ColumnAxis(SteeringWheel.InverseTransformDirection(transform.forward));
             }
+        }
+
+        /// <summary>Lo que se arma por código sobre el modelo al jugar (no queda guardado en la escena).</summary>
+        private void AddExtras()
+        {
+            if (GetComponent<BrakeGlow>() == null) gameObject.AddComponent<BrakeGlow>();
+            if (GetComponent<CarMirrors>() == null) gameObject.AddComponent<CarMirrors>();
         }
 
         /// <summary>Eje local del volante más alineado con el frente del auto (la columna), con su signo.</summary>

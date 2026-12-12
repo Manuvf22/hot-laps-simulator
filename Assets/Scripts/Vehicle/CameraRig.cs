@@ -12,6 +12,8 @@ namespace HotLaps.Vehicle
 
         public CarController Target;
         public Mode Current = Mode.Chase;
+        /// <summary>La cámara está dentro del habitáculo.</summary>
+        public bool IsInside => Current == Mode.Cockpit;
         public Vector3 CockpitOffset = new Vector3(-0.40f, 1.00f, -0.42f);   // ojo del piloto (m), medido sobre el modelo de R8
         public Vector3 HoodOffset = new Vector3(0f, 1.00f, 0.70f);
         public float ChaseDistance = 5.5f;

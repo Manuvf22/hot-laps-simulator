@@ -60,6 +60,8 @@ namespace HotLaps.UI
         private VisualElement lapPanel;
         private Label lapNumberLabel, lapTimeLabel, deltaLabel, bestLabel, lastLabel, invalidLabel, idealLabel;
         private float[] storedSectors;   // mejores sectores guardados de este auto y circuito
+        private VisualElement virtualMirror;
+        private CarMirrors mirrors;
         private readonly Label[] sectorLabels = new Label[3];
         private readonly VisualElement[] sectorBars = new VisualElement[3];
         private TrackMap trackMap;
@@ -237,10 +239,20 @@ namespace HotLaps.UI
             }
 
             UpdateLap();
+            UpdateVirtualMirror();
 
             balanceLabel.text = balance.Current == Balance.Understeer ? "Subviraje"
                 : balance.Current == Balance.Oversteer ? "Sobreviraje" : "";
             balanceLabel.style.color = balance.Current == Balance.Oversteer ? Red : Yellow;
+        }
+
+        /// <summary>Espejo virtual (V): la imagen de CarMirrors arriba al centro, dada vuelta como en un espejo.</summary>
+        private void UpdateVirtualMirror()
+        {
+            if (mirrors == null) mirrors = Car.GetComponent<CarMirrors>();
+            RenderTexture texture = mirrors != null ? mirrors.VirtualTexture : null;
+            virtualMirror.style.display = texture != null ? DisplayStyle.Flex : DisplayStyle.None;
+            if (texture != null) virtualMirror.style.backgroundImage = Background.FromRenderTexture(texture);
         }
 
         private void UpdateLap()
@@ -417,10 +429,27 @@ namespace HotLaps.UI
             // Aviso de balance arriba al centro, solo texto en color
             balanceLabel = HudStyle.Shadow(HudStyle.Label("", 30, Yellow, true));
             balanceLabel.style.position = Position.Absolute;
-            balanceLabel.style.top = 110;
+            balanceLabel.style.top = 140;
             balanceLabel.style.left = Length.Percent(50);
             balanceLabel.style.translate = new Translate(Length.Percent(-50), 0);
             r.Add(balanceLabel);
+
+            // Espejo virtual: 480 × 120, dado vuelta en x (es un espejo)
+            virtualMirror = new VisualElement { name = "virtual-mirror", pickingMode = PickingMode.Ignore };
+            virtualMirror.style.position = Position.Absolute;
+            virtualMirror.style.top = 14;
+            virtualMirror.style.left = Length.Percent(50);
+            virtualMirror.style.width = 480;
+            virtualMirror.style.height = 120;
+            virtualMirror.style.translate = new Translate(Length.Percent(-50), 0);
+            virtualMirror.style.scale = new Scale(new Vector2(-1f, 1f));
+            virtualMirror.style.borderTopWidth = virtualMirror.style.borderBottomWidth =
+                virtualMirror.style.borderLeftWidth = virtualMirror.style.borderRightWidth = 3;
+            virtualMirror.style.borderTopColor = virtualMirror.style.borderBottomColor =
+                virtualMirror.style.borderLeftColor = virtualMirror.style.borderRightColor = new Color(0.05f, 0.05f, 0.06f, 1f);
+            HudStyle.Radius(virtualMirror, 14f);
+            virtualMirror.style.display = DisplayStyle.None;
+            r.Add(virtualMirror);
 
             BuildBanner(r);
             BuildTiming(r);
