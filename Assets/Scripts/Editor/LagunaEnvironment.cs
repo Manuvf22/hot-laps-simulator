@@ -455,7 +455,7 @@ namespace HotLaps.EditorTools
             return new List<Mesh> { lod0, lod1, billboard };
         }
 
-        private static Material Instanced(Material m)
+        internal static Material Instanced(Material m)
         {
             m.enableInstancing = true;
             EditorUtility.SetDirty(m);
@@ -576,7 +576,7 @@ namespace HotLaps.EditorTools
         }
 
         /// <summary>Esfera de latitud y longitud aplastada (alto 0,7 del ancho) con el radio de cada vértice ±24 %.</summary>
-        private static void Blob(MeshKit k, Vector3 c, float r, int seg, int rings, System.Random rng)
+        internal static void Blob(MeshKit k, Vector3 c, float r, int seg, int rings, System.Random rng)
         {
             int k0 = k.Count;
             for (int i = 0; i <= rings; i++)

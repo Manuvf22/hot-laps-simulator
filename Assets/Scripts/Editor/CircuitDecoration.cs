@@ -235,20 +235,87 @@ namespace HotLaps.EditorTools
             for (float s = 300f; s < path.Length - 100f; s += 400f)
                 PlaceAt(root, "billboard", path, s, -(TrackBuilder.BarrierOffset + 2f), false, Axis.Width, 9f, 18f);
 
-            // Árboles en el pasto, a más de 45 m de cualquier punto de la pista.
+            Poplars(root, path, rng);
+        }
+
+        /// <summary>
+        /// Vegetación propia del circuito: cortinas de álamos (hileras de 4 a 7, como las del campo argentino), a más
+        /// de 45 m de la pista y dibujados con instancing.
+        /// </summary>
+        private static void Poplars(Transform root, TrackPath path, System.Random rng)
+        {
             Bounds area = PathBounds(path);
             area.Expand(new Vector3(220f, 0f, 220f));
-            int placed = 0;
-            for (int tries = 0; tries < 4000 && placed < 260; tries++)
+            float Rand(float min, float max) => min + (max - min) * (float)rng.NextDouble();
+            var list = new List<Vector4>();
+            for (int tries = 0; tries < 600 && list.Count < 320; tries++)
             {
-                var p = new Vector3(Mathf.Lerp(area.min.x, area.max.x, (float)rng.NextDouble()), 0f,
-                    Mathf.Lerp(area.min.z, area.max.z, (float)rng.NextDouble()));
-                if (MinDistance(path, p) < 45f) continue;
-                string model = rng.NextDouble() < 0.55 ? "treeLarge" : "treeSmall";
-                float height = 7f + 6f * (float)rng.NextDouble();
-                Spawn(root, model, p, Quaternion.Euler(0f, (float)rng.NextDouble() * 360f, 0f), Axis.Height, height);
-                placed++;
+                var start = new Vector3(Rand(area.min.x, area.max.x), TrackBuilder.GrassVisualY, Rand(area.min.z, area.max.z));
+                Vector3 along = rng.NextDouble() < 0.5 ? Vector3.right : Vector3.forward;
+                int count = 4 + rng.Next(4);
+                for (int k = 0; k < count; k++)
+                {
+                    Vector3 p = start + along * (k * 4.5f);
+                    if (MinDistance(path, p) < 45f) continue;
+                    list.Add(new Vector4(p.x, p.y, p.z, Rand(1.5f, 2.2f)));   // w = escala (m por unidad de malla)
+                }
             }
+
+            var go = new GameObject("Poplars");
+            go.transform.SetParent(root, false);
+            var inst = go.AddComponent<TreeInstancer>();
+            inst.Lod0 = PoplarMesh("PoplarLod0", 7, 8, 5);
+            inst.Lod1 = PoplarMesh("PoplarLod1", 3, 6, 4);
+            inst.Trunk = LagunaEnvironment.Instanced(TestSceneBuilder.GetMaterial("PoplarTrunk", new Color(0.42f, 0.38f, 0.32f)));
+            inst.Crown = LagunaEnvironment.Instanced(TestSceneBuilder.GetMaterial("PoplarCrown", new Color(0.24f, 0.36f, 0.12f)));
+            inst.CrownAlt = LagunaEnvironment.Instanced(TestSceneBuilder.GetMaterial("PoplarCrownAlt", new Color(0.36f, 0.44f, 0.14f)));
+            inst.TrunkDistance = 500f;
+            inst.Trees = list.ToArray();
+        }
+
+        /// <summary>Álamo de escala 1: tronco (submalla 0) y copa alta y angosta de masas apiladas (submalla 1).</summary>
+        private static Mesh PoplarMesh(string name, int blobs, int segments, int rings)
+        {
+            string assetPath = $"Assets/Track/{name}.asset";
+            var trunk = new MeshKit();
+            trunk.Cylinder(Vector3.zero, 0.12f, 1.2f, segments);
+            var crown = new MeshKit();
+            var rng = new System.Random(11);
+            for (int b = 0; b < blobs; b++)
+            {
+                float u = (b + 0.5f) / blobs;                                 // 0 abajo, 1 arriba
+                float r = Mathf.Sin(Mathf.PI * (0.15f + 0.8f * u)) * 0.75f;   // más ancho al medio, punta fina
+                var c = new Vector3(0.12f * (float)(rng.NextDouble() - 0.5), 1f + 4.4f * u, 0.12f * (float)(rng.NextDouble() - 0.5));
+                // Las masas se estiran en vertical: Blob aplasta a 0,7, así que se arma con radio chico y se escala
+                int from = crown.V.Count;
+                LagunaEnvironment.Blob(crown, c, r, segments, rings, rng);
+                for (int i = from; i < crown.V.Count; i++)
+                {
+                    Vector3 v = crown.V[i];
+                    v.y = c.y + (v.y - c.y) * (blobs > 3 ? 1.7f : 3f);
+                    crown.V[i] = v;
+                }
+            }
+            var mesh = AssetDatabase.LoadAssetAtPath<Mesh>(assetPath);
+            if (mesh == null)
+            {
+                mesh = new Mesh();
+                AssetDatabase.CreateAsset(mesh, assetPath);
+            }
+            mesh.Clear();
+            mesh.name = name;
+            var all = new List<Vector3>(trunk.V);
+            all.AddRange(crown.V);
+            mesh.SetVertices(all);
+            mesh.subMeshCount = 2;
+            mesh.SetTriangles(trunk.T, 0);
+            var tris = new List<int>();
+            foreach (int i in crown.T) tris.Add(i + trunk.Count);
+            mesh.SetTriangles(tris, 1);
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            EditorUtility.SetDirty(mesh);
+            return mesh;
         }
 
         /// <summary>
