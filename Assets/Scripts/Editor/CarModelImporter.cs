@@ -77,6 +77,7 @@ namespace HotLaps.EditorTools
             }
 
             ApplyLightOverrides(materialFolder);
+            ApplyLooks(materialFolder);
             if (changed) importer.SaveAndReimport();
             return AssetDatabase.LoadAssetAtPath<GameObject>(modelPath);
         }
@@ -99,6 +100,32 @@ namespace HotLaps.EditorTools
                 mat.EnableKeyword("_EMISSION");
                 mat.SetColor("_EmissionColor", Color.black);
                 mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+                EditorUtility.SetDirty(mat);
+            }
+            AssetDatabase.SaveAssets();
+        }
+
+        /// <summary>Aspecto de cada material (bloque E); idempotente, también sobre los .mat ya creados.</summary>
+        private static void ApplyLooks(string materialFolder)
+        {
+            foreach (string guid in AssetDatabase.FindAssets("t:Material", new[] { materialFolder }))
+            {
+                var mat = AssetDatabase.LoadAssetAtPath<Material>(AssetDatabase.GUIDToAssetPath(guid));
+                if (mat == null) continue;
+                string name = mat.name;
+
+                // E30: la tela y el plástico vienen casi negros (albedo ≈ 0,04 lineal) y el "Base" en negro puro
+                if (name.Contains("InteriorA_Material"))
+                {
+                    mat.SetColor("_BaseColor", new Color(1.55f, 1.55f, 1.55f));
+                    mat.SetTexture("_EmissionMap",
+                        AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/Models/E30/Textures/E30_Dash_Emission.png"));
+                    mat.EnableKeyword("_EMISSION");
+                    mat.SetColor("_EmissionColor", Color.black);
+                    mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+                }
+                else if (name.Contains("Base_Material")) mat.SetColor("_BaseColor", new Color(0.13f, 0.13f, 0.135f));
+                else if (name == "MX5_InteriorDark") mat.SetColor("_BaseColor", new Color(0.16f, 0.15f, 0.14f));
                 EditorUtility.SetDirty(mat);
             }
             AssetDatabase.SaveAssets();

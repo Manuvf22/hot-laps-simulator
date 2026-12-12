@@ -15,7 +15,8 @@ namespace HotLaps.UI
     /// Prueba del build sin intervención. Con el argumento -smoketest recorre el menú y, para cada auto y circuito,
     /// abre el setup, da una vuelta con el piloto automático y abre la pausa y el modo foto. Escribe un log con las
     /// excepciones, los errores de consola, los fps y los tiempos de carga, y sale (código 0 si no hubo errores).
-    /// Con -menushots &lt;carpeta&gt; en cambio guarda una captura de cada pantalla (bloque D) y sale.
+    /// Con -menushots &lt;carpeta&gt; en cambio guarda una captura de cada pantalla (bloque D) y sale; con
+    /// -carshots &lt;carpeta&gt; -shotprefix &lt;nombre&gt;, capturas de los dos autos (bloque E).
     /// Argumentos: -smokelog &lt;archivo&gt;, -smokequality 0..2. No toca los datos guardados del jugador.
     /// </summary>
     public sealed class SmokeTest : MonoBehaviour
@@ -42,7 +43,8 @@ namespace HotLaps.UI
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void Create()
         {
-            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-smoketest") < 0 && Argument("-menushots") == null) return;
+            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-smoketest") < 0 && Argument("-menushots") == null
+                && Argument("-carshots") == null) return;
             UserData.Isolate(Path.Combine(Application.temporaryCachePath, "smoketest-" + DateTime.Now.Ticks));
             var go = new GameObject("SmokeTest");
             DontDestroyOnLoad(go);
@@ -89,6 +91,13 @@ namespace HotLaps.UI
             if (Argument("-menushots") is string folder)
             {
                 yield return MenuShots(folder);
+                Finish();
+                yield break;
+            }
+
+            if (Argument("-carshots") is string cars)
+            {
+                yield return CarShots(cars, Argument("-shotprefix") ?? "auto");
                 Finish();
                 yield break;
             }
@@ -229,6 +238,55 @@ namespace HotLaps.UI
             pause.Resume();
             yield return Load(SceneSwitcher.ValidationScene);
             yield return Shot(folder, "12-validacion");
+        }
+
+        // Vistas de afuera: posición de la cámara en el espacio del auto (m), mirando a 0,55 m sobre su centro
+        private static readonly (string name, Vector3 eye)[] CarViews =
+        {
+            ("frente", new Vector3(-2.7f, 1.35f, 3.3f)), ("lado", new Vector3(-4.6f, 1.0f, 0.1f)), ("atras", new Vector3(2.7f, 1.6f, -3.4f)),
+        };
+
+        /// <summary>Cada auto quieto en el circuito propio: afuera desde 3 ángulos y la cabina con y sin luces.</summary>
+        private IEnumerator CarShots(string folder, string prefix)
+        {
+            Directory.CreateDirectory(folder);
+            foreach (string id in new[] { "mx5", "e30" })
+            {
+                yield return Load(SceneSwitcher.MenuScene);
+                GameSettings.CarId = id;
+                yield return Load(TrackCatalog.SceneName(TrackCatalog.OwnId));
+                var car = FindFirstObjectByType<CarController>();
+                FindFirstObjectByType<Pits>().Exit();
+                car.UseExternalControls = true;
+                car.ExternalControls = new CarControls { Handbrake = 1f };
+                foreach (var document in FindObjectsByType<UnityEngine.UIElements.UIDocument>(FindObjectsSortMode.None))
+                    document.rootVisualElement.style.display = UnityEngine.UIElements.DisplayStyle.None;
+                var rig = FindFirstObjectByType<CameraRig>();
+                var lights = car.GetComponent<CarLights>();
+                yield return new WaitForSecondsRealtime(1f);
+                foreach (bool on in new[] { false, true })
+                {
+                    lights.HeadlightsOn = on;
+                    yield return new WaitForSecondsRealtime(1f);
+                    rig.enabled = true;
+                    rig.Current = CameraRig.Mode.Cockpit;
+                    yield return Shot(folder, $"{prefix}_{id}_cabina{(on ? "_luces" : "")}");
+                }
+                lights.HeadlightsOn = false;
+                rig.Current = CameraRig.Mode.Helmet;
+                yield return Shot(folder, $"{prefix}_{id}_casco");
+                rig.enabled = false;
+                Camera camera = rig.GetComponent<Camera>();
+                camera.fieldOfView = 40f;
+                camera.nearClipPlane = 0.1f;
+                yield return new WaitForSecondsRealtime(1f);
+                foreach ((string view, Vector3 eye) in CarViews)
+                {
+                    camera.transform.position = car.transform.TransformPoint(eye);
+                    camera.transform.LookAt(car.transform.TransformPoint(new Vector3(0f, 0.55f, 0f)));
+                    yield return Shot(folder, $"{prefix}_{id}_{view}");
+                }
+            }
         }
 
         private IEnumerator Shot(string folder, string name)
