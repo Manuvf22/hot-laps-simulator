@@ -68,10 +68,13 @@ namespace HotLaps.EditorTools
             if (tex == null)
             {
                 tex = new Texture2D(2, 1, TextureFormat.RGBA32, false) { name = "BarrierStripes" };
-                tex.SetPixels(new[] { new Color(0.78f, 0.06f, 0.05f), new Color(0.93f, 0.93f, 0.92f) });
+                tex.SetPixels(new[] { Color.white, Color.white });
                 tex.Apply();
                 AssetDatabase.CreateAsset(tex, texPath);
             }
+            // Muros del circuito propio: franjas azul y blanco (se reescriben siempre, para poder cambiarlas)
+            tex.SetPixels(new[] { new Color(0.04f, 0.12f, 0.40f), new Color(0.90f, 0.91f, 0.93f) });
+            tex.Apply();
             tex.filterMode = FilterMode.Point;
             tex.wrapMode = TextureWrapMode.Repeat;
             EditorUtility.SetDirty(tex);

@@ -59,14 +59,16 @@ namespace HotLaps.EditorTools
             }
 
             CircuitDecoration.ConfigureImports();
+            TrackSurfaces.ConfigureImports();
             CircuitDecoration.SetSky();
-            Material grass = own ? CircuitDecoration.GrassMaterial() : LagunaEnvironment.GroundMaterial();
+            Material grass = own ? TrackSurfaces.OwnGround(false) : LagunaEnvironment.GroundMaterial();
             var materials = new TrackMaterials
             {
-                Asphalt = CircuitDecoration.AsphaltMaterial(def.Width),
+                Asphalt = TrackSurfaces.Asphalt(own),
                 CurbRed = TestSceneBuilder.GetMaterial("CurbRed", new Color(0.8f, 0.05f, 0.05f)),
                 CurbWhite = TestSceneBuilder.GetMaterial("CurbWhite", new Color(0.95f, 0.95f, 0.95f)),
-                Dirt = CircuitDecoration.DirtMaterial(),
+                Dirt = TrackSurfaces.Lit("TrackGravel", "Gravel", own ? new Color(0.70f, 0.63f, 0.54f) : new Color(0.90f, 0.80f, 0.62f),
+                    new Vector2(TrackBuilder.DirtWidth / 3f, 4f / 3f), 0.05f),
                 Grass = grass,
                 Barrier = own ? CircuitDecoration.BarrierMaterial() : LagunaEnvironment.Concrete(),
                 Line = TestSceneBuilder.GetMaterial("Line", Color.white),
@@ -75,12 +77,15 @@ namespace HotLaps.EditorTools
             var trackRoot = new GameObject("Track").transform;
             // Laguna Seca trae su propio relieve (USGS 3DEP): sin el terreno base aproximado de TrackBuilder.
             List<Mesh> meshes = TrackBuilder.Build(trackRoot, def, path, materials, baseTerrain: own);
+            TrackSurfaces.MarkRacingLine(trackRoot, path, def.Width);
+            meshes.Add(TrackSurfaces.Verge(trackRoot, path, def.Width,
+                own ? TrackSurfaces.OwnGround(true) : LagunaEnvironment.VergeMaterial()));
+            meshes.AddRange(TrackSurfaces.Curbs(trackRoot, path, def.Width, i => CurbColors(own, i * path.Step)));
             if (own)
             {
-                meshes.Add(CircuitDecoration.FarGround(trackRoot, path, CircuitDecoration.GrassWorldMaterial()));
+                meshes.Add(CircuitDecoration.FarGround(trackRoot, path, grass));
                 meshes.AddRange(CircuitSigns.Build(def, path, null, null));
                 SaveMeshes(meshes, meshFolder);
-                CircuitDecoration.TileGrass(trackRoot, grass);
                 CircuitDecoration.Place(path);
             }
             else
@@ -165,6 +170,18 @@ namespace HotLaps.EditorTools
             Debug.Log($"{def.Name} guardado en {scenePath}: {path.Length:F0} m");
         }
 
+        /// <summary>
+        /// Colores de los pianos por curva. Laguna según las fotos (TrackData/LagunaSeca/visual.md): azul y blanco en
+        /// T2, Corkscrew, Rainey (T9) y T11; rojo y blanco en el resto. El circuito propio usa amarillo y azul.
+        /// </summary>
+        public static (Color, Color) CurbColors(bool own, float s)
+        {
+            Color white = new Color(0.93f, 0.93f, 0.92f);
+            if (own) return (new Color(0.95f, 0.72f, 0.05f), new Color(0.04f, 0.10f, 0.32f));
+            bool blue = s > 500f && s < 740f || s > 2500f && s < 2950f || s > 3300f && s < 3460f;
+            return (blue ? new Color(0.20f, 0.55f, 0.88f) : new Color(0.75f, 0.06f, 0.05f), white);
+        }
+
         /// <summary>Guarda las mallas como assets (las reemplaza si ya estaban) para que la escena no las lleve adentro.</summary>
         private static void SaveMeshes(List<Mesh> meshes, string meshFolder)
         {
@@ -173,6 +190,8 @@ namespace HotLaps.EditorTools
                 AssetDatabase.CreateFolder(System.IO.Path.GetDirectoryName(meshFolder).Replace('\\', '/'), System.IO.Path.GetFileName(meshFolder));
             foreach (Mesh mesh in meshes)
             {
+                // Las texturas con relieve necesitan tangentes
+                if (mesh.uv != null && mesh.uv.Length == mesh.vertexCount) mesh.RecalculateTangents();
                 string meshPath = $"{meshFolder}/{mesh.name}.asset";
                 AssetDatabase.DeleteAsset(meshPath);
                 AssetDatabase.CreateAsset(mesh, meshPath);

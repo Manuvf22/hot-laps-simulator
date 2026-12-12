@@ -57,9 +57,22 @@ namespace HotLaps.EditorTools
         private static Dictionary<Vector2Int, List<int>> buckets;
         private const float BucketSize = 50f;
 
-        public static Material GroundMaterial()
+        public static Material GroundMaterial() => TrackSurfaces.LagunaGround("LagunaGround", Photo(), PhotoRect(), false);
+
+        public static Material VergeMaterial() => TrackSurfaces.LagunaGround("LagunaVerge", Photo(), PhotoRect(), true);
+
+        /// <summary>Suelo lejano, fuera de la foto aérea: pasto seco.</summary>
+        public static Material FarMaterial() => TrackSurfaces.LagunaGround("LagunaFarGround", null, new Vector4(0f, 0f, 1f, 1f), false);
+
+        /// <summary>La foto cubre [texX0, texX1] × [texZ0, texZ1] del mundo (m).</summary>
+        private static Vector4 PhotoRect()
         {
             Data d = Load();
+            return new Vector4(d.texX0, d.texZ0, d.texX1 - d.texX0, d.texZ1 - d.texZ0);
+        }
+
+        private static Texture2D Photo()
+        {
             var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(NaipPath);
             if (AssetImporter.GetAtPath(NaipPath) is TextureImporter imp &&
                 (imp.wrapMode != TextureWrapMode.Clamp || imp.anisoLevel != 8 || imp.maxTextureSize != 2048))
@@ -70,37 +83,11 @@ namespace HotLaps.EditorTools
                 imp.SaveAndReimport();
                 tex = AssetDatabase.LoadAssetAtPath<Texture2D>(NaipPath);
             }
-            Material m = TestSceneBuilder.GetMaterial("LagunaGround", new Color(1.16f, 1.05f, 0.84f));
-            m.SetTexture("_BaseMap", tex);
-            // Las mallas del suelo tienen UV = (x, z) / 10 m; la foto cubre [texX0, texX1] × [texZ0, texZ1]:
-            // u_foto = (10·u − X0) / ancho = u · (10 / ancho) − X0 / ancho.
-            float w = d.texX1 - d.texX0, h = d.texZ1 - d.texZ0;
-            m.SetTextureScale("_BaseMap", new Vector2(10f / w, 10f / h));
-            m.SetTextureOffset("_BaseMap", new Vector2(-d.texX0 / w, -d.texZ0 / h));
-            m.SetTexture("_DetailAlbedoMap", DetailTexture());
-            m.SetTextureScale("_DetailAlbedoMap", Vector2.one * 2.5f);   // 10 m / 4 m
-            m.SetFloat("_DetailAlbedoMapScale", 1f);
-            m.EnableKeyword("_DETAIL_MULX2");
-            m.SetFloat("_Smoothness", 0.04f);
-            EditorUtility.SetDirty(m);
-            return m;
+            return tex;
         }
 
-        /// <summary>Suelo lejano: el dorado medio del pasto seco de la foto aérea, con el mismo detalle.</summary>
-        public static Material FarMaterial()
-        {
-            Material m = Lit("LagunaFarGround", new Color(0.62f, 0.55f, 0.40f), 0.03f);
-            m.SetTexture("_BaseMap", null);
-            m.SetTexture("_DetailAlbedoMap", DetailTexture());
-            m.SetTextureScale("_DetailAlbedoMap", Vector2.one * 2.5f);
-            m.EnableKeyword("_DETAIL_MULX2");
-            EditorUtility.SetDirty(m);
-            return m;
-        }
+        public static Material Concrete() => TrackSurfaces.Lit("LagunaConcrete", "Concrete", new Color(1.05f, 1.04f, 1.0f), Vector2.one, 0.12f);
 
-        public static Material Concrete() => Lit("LagunaConcrete", new Color(0.74f, 0.74f, 0.71f), 0.1f);
-
-        /// <summary>Altura más baja del relieve (m), para el suelo lejano.</summary>
         public static float LowestGround()
         {
             Data d = Load();
@@ -717,7 +704,7 @@ namespace HotLaps.EditorTools
             meshes.Add(Emit(parent, wall, "LagunaWalls", Concrete(), collider: true));
             meshes.Add(Emit(parent, fence, "LagunaFence", FenceMaterial(), shadows: false));
             meshes.Add(Emit(parent, posts, "LagunaFencePosts", Lit("FenceSteel", new Color(0.55f, 0.57f, 0.58f), 0.4f), shadows: false));
-            meshes.Add(Emit(parent, tires, "LagunaTires", Lit("Tires", new Color(0.05f, 0.05f, 0.05f), 0.15f)));
+            meshes.Add(Emit(parent, tires, "LagunaTires", TrackSurfaces.Lit("Tires", "Rubber", new Color(0.55f, 0.55f, 0.55f), new Vector2(2f, 2f), 0.2f)));
             return meshes;
         }
 
@@ -1056,49 +1043,5 @@ namespace HotLaps.EditorTools
             return m;
         }
 
-        /// <summary>Detalle gris (media 0,5 en sRGB, neutro con ×2) de 512 px = 4 m con hebras de pasto seco, para que la foto aérea no se vea borrosa de cerca.</summary>
-        private static Texture2D DetailTexture()
-        {
-            string texPath = ArtFolder + "/GroundDetail3.asset";
-            var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(texPath);
-            if (tex != null) return tex;
-            AssetDatabase.DeleteAsset(ArtFolder + "/GroundDetail.asset");
-            AssetDatabase.DeleteAsset(ArtFolder + "/GroundDetail2.asset");
-            const int size = 512;
-            tex = new Texture2D(size, size, TextureFormat.RGBA32, true) { name = "GroundDetail" };
-            var rng = new System.Random(11);
-            var g = new float[size * size];
-            for (int y = 0; y < size; y++)
-            for (int x = 0; x < size; x++)
-            {
-                float u = (float)x / size, v = (float)y / size;
-                // Manchas de 2 m, grumos de 25 cm y grano fino: amplitudes ±0,11, ±0,10 y ±0,04 alrededor de 0,5
-                float n1 = CircuitDecoration.Tileable(u, v, 2f) - 0.5f;
-                float n2 = CircuitDecoration.Tileable(u, v, 16f) - 0.5f;
-                g[y * size + x] = 0.5f + 0.22f * n1 + 0.2f * n2 + 0.04f * ((float)rng.NextDouble() - 0.5f);
-            }
-            // Pasto seco: 9000 hebras de 5 a 14 px (4 a 11 cm) en direcciones al azar, más claras u oscuras
-            for (int b = 0; b < 9000; b++)
-            {
-                float x0 = (float)rng.NextDouble() * size, y0 = (float)rng.NextDouble() * size;
-                float ang = (float)rng.NextDouble() * Mathf.PI, len = 5f + 9f * (float)rng.NextDouble();
-                float delta = rng.NextDouble() < 0.6 ? 0.13f : -0.15f;
-                float dx = Mathf.Cos(ang), dy = Mathf.Sin(ang);
-                for (float t = 0f; t < len; t += 0.7f)
-                {
-                    int px = ((int)(x0 + dx * t) % size + size) % size, py = ((int)(y0 + dy * t) % size + size) % size;
-                    g[py * size + px] += delta * (1f - t / len * 0.5f);
-                }
-            }
-            var pixels = new Color[size * size];
-            for (int i = 0; i < pixels.Length; i++) { float c = Mathf.Clamp01(g[i]); pixels[i] = new Color(c, c, c, 1f); }
-            tex.SetPixels(pixels);
-            tex.Apply();
-            tex.wrapMode = TextureWrapMode.Repeat;
-            tex.filterMode = FilterMode.Trilinear;
-            tex.anisoLevel = 8;
-            AssetDatabase.CreateAsset(tex, texPath);
-            return tex;
-        }
     }
 }

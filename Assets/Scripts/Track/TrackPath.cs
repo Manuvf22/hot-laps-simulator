@@ -96,6 +96,9 @@ namespace HotLaps.Track
         public Vector3 Right(int i) => Vector3.Cross(Vector3.up, forwards[Wrap(i)]).normalized;
         public float Curvature(int i) => curvature[Wrap(i)];
 
+        /// <summary>Punto a un desplazamiento lateral de la línea central (positivo a la derecha).</summary>
+        public Vector3 At(int i, float offset) => Point(i) + Right(i) * offset;
+
         public Vector3 PositionAt(float s)
         {
             float f = WrapDistance(s) / Step;
