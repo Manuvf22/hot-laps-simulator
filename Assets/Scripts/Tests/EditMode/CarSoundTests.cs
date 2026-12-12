@@ -28,6 +28,20 @@ namespace HotLaps.Tests
             Assert.Greater(Peak(s => s.Bump(1f)), 0.05f);
         }
 
+        /// <summary>El derrape es ruido de goma, no un silbido: sin un tono puro que se sostenga.</summary>
+        [TestCase(0.25f)]
+        [TestCase(1f)]
+        public void SkidIsNoiseNotAWhistle(float level)
+        {
+            var synth = new CarSoundSynth { Volume = 0.5f, Squeal = level };
+            var data = new float[44100 * 3];
+            synth.Fill(data, 1, 44100);
+            HotLaps.EditorTools.AudioAnalysis.Result r = HotLaps.EditorTools.AudioAnalysis.Analyze(data, 44100);
+            Assert.Less(r.TonePercent, 10f, $"tono en {r.ToneHz:0} Hz");
+            Assert.Greater(r.Flatness, 0.05f);
+            Assert.AreEqual(0, r.Clicks);
+        }
+
         [Test]
         public void Mx5HasRecordedLoopsFromIdleToRedline()
         {

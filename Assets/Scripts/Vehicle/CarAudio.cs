@@ -28,7 +28,7 @@ namespace HotLaps.Vehicle
         {
             if (Car == null) return;
             TireModel tire = TireModel.Default;
-            float squeal = 0f, gravel = 0f, grass = 0f;
+            float squeal = 0f, curb = 0f, gravel = 0f, grass = 0f;
             for (int i = 0; i < Car.Wheels.Length; i++)
             {
                 WheelData w = Car.Wheels[i];
@@ -43,10 +43,14 @@ namespace HotLaps.Vehicle
                 {
                     // ρ = 1 es el pico de agarre: de 1 en adelante la goma chilla. Casi quieto no suena.
                     float rho = tire.CombinedSlip(w.Tire.SlipRatio, w.Tire.TanSlipAngle);
-                    squeal = Mathf.Max(squeal, Mathf.Clamp01((rho - 0.95f) / 0.8f) * Mathf.Clamp01((speed - 2f) / 6f));
+                    float level = Mathf.Clamp01((rho - 0.95f) / 0.8f) * Mathf.Clamp01((speed - 2f) / 6f);
+                    if (level <= squeal) continue;
+                    squeal = level;   // manda la rueda que más desliza
+                    curb = w.Surface == SurfaceType.Curb ? 1f : 0f;
                 }
             }
             synth.Squeal = squeal;
+            synth.Curb = curb;
             synth.Gravel = gravel;
             synth.Grass = grass;
             synth.Wind = Mathf.Clamp01(Car.Speed * Car.Speed / (55f * 55f));   // presión dinámica: crece con v²

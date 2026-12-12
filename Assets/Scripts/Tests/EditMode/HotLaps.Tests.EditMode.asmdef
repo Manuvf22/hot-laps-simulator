@@ -5,7 +5,8 @@
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner",
         "HotLaps.Physics",
-        "HotLaps.Game"
+        "HotLaps.Game",
+        "HotLaps.Editor"
     ],
     "includePlatforms": [
         "Editor"
