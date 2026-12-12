@@ -17,3 +17,9 @@ Piso de Laguna rehecho como malla continua (sin voladas, 0,00 s en el aire), hue
 
 Navegación única (mouse y mando) en menú, setup, pausa, resultados, validación y modo foto; capturas a 1366×768 en Capturas/menu; EditMode 112/112, PlayMode 39/44 (las 5 del bloque C), smoketest 4/4.
 **Para probar con un mando real:** repetición y aceleración al mantener, sonidos, íconos de PlayStation y que Start pause desde boxes (no tengo mando conectado).
+
+## Bloque E
+- E30: la cabina se ve (interior más claro, luz y sonda de reflexión en el auto, más exposición adentro, menos SSAO) y el tablero tiene agujas que se mueven y se ilumina con los faros.
+- Mazda: pintura con barniz, cromados, gomas y vidrios que reflejan, juntas sombreadas, llantas con fondo oscuro y tuercas; antes y después en `Capturas/autos/`. Smoketest 4/4, 195/136/167/134 fps (antes 200/138/195/135).
+
+La sonda se captura una sola vez al cargar (actualizarla en carrera bajaba el 1 % peor de 178 a 26 fps): los reflejos muestran el entorno de la largada.

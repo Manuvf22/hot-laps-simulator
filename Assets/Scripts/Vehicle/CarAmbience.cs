@@ -7,20 +7,17 @@ namespace HotLaps.Vehicle
 {
     /// <summary>
     /// Iluminación que viaja con el auto (bloque E): una luz suave en el habitáculo, una sonda de reflexión
-    /// (solo en calidad Alta) y más exposición cuando la cámara está adentro.
+    /// (solo en calidad Alta, se captura una vez al cargar: actualizarla en carrera costaba tirones) y más exposición cuando la cámara está adentro.
     /// </summary>
     public sealed class CarAmbience : MonoBehaviour
     {
         public float CabinIntensity = 0.12f;       // luz puntual sin sombras
         public float InteriorExposure = 0.15f;     // EV extra en las cámaras interiores
-        public float ProbeInterval = 0.5f;         // s entre actualizaciones de la sonda
 
         private Light cabin;
-        private ReflectionProbe probe;
         private Volume volume;
         private VolumeProfile profile;
         private CameraRig rig;
-        private float nextProbe;
 
         private void Start()
         {
@@ -38,12 +35,11 @@ namespace HotLaps.Vehicle
             if (GameSettings.Quality >= 2)
             {
                 QualitySettings.realtimeReflectionProbes = true;
-                probe = new GameObject("CarProbe").AddComponent<ReflectionProbe>();
+                ReflectionProbe probe = new GameObject("CarProbe").AddComponent<ReflectionProbe>();
                 probe.transform.SetParent(transform, false);
                 probe.transform.localPosition = new Vector3(0f, 1.6f, 0f);
                 probe.mode = ReflectionProbeMode.Realtime;
                 probe.refreshMode = ReflectionProbeRefreshMode.ViaScripting;
-                probe.timeSlicingMode = ReflectionProbeTimeSlicingMode.IndividualFaces;
                 probe.resolution = 128;
                 probe.size = new Vector3(5f, 4f, 7f);     // m: solo alcanza al auto
                 probe.nearClipPlane = 1.4f;               // así no se ve a sí mismo
@@ -73,11 +69,6 @@ namespace HotLaps.Vehicle
             cabin.intensity = CabinIntensity;
             if (rig == null && Camera.main != null) rig = Camera.main.GetComponent<CameraRig>();
             if (volume != null) volume.weight = rig != null && rig.enabled && rig.IsInside ? 1f : 0f;
-            if (probe != null && Time.unscaledTime >= nextProbe)
-            {
-                nextProbe = Time.unscaledTime + ProbeInterval;
-                probe.RenderProbe();
-            }
         }
 
         private void OnDestroy()
