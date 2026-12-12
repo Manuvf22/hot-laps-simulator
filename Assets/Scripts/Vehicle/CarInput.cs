@@ -89,7 +89,7 @@ namespace HotLaps.Vehicle
                 orbitDelta += gp.rightStick.ReadValue() * StickOrbitRate * dt;
             }
 
-            LookBack = (kb != null && kb.vKey.isPressed) || (gp != null && gp.leftShoulder.isPressed);
+            LookBack = (kb != null && kb.bKey.isPressed) || (gp != null && gp.leftShoulder.isPressed);
         }
 
         /// <summary>Devuelve los controles actuales y limpia los botones ya leídos.</summary>

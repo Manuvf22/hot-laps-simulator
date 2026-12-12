@@ -274,7 +274,7 @@ namespace HotLaps.UI
             tracksPanel.style.display = DisplayStyle.Flex;
         }
 
-        // Acción → tecla. Tienen que coincidir con CarInput, Pits, CameraRig, CarHud, GhostCar y PauseMenu.
+        // Acción → tecla. Tienen que coincidir con CarInput, Pits, CameraRig, CarHud, GhostCar, PauseMenu y PhotoMode.
         private static readonly (string group, string action, string key)[] KeyboardControls =
         {
             ("Manejo", "Acelerar", "W"),
@@ -286,9 +286,12 @@ namespace HotLaps.UI
             ("Manejo", "Volver a la pista", "R"),
             ("Manejo", "Faros", "L"),
             ("Cámara", "Cambiar cámara", "C"),
-            ("Cámara", "Mirar atrás (mantener)", "V"),
+            ("Cámara", "Mirar atrás (mantener)", "B"),
+            ("Cámara", "Espejo virtual", "V"),
             ("Cámara", "Cámara libre: girar / acercar", "Mouse / Rueda"),
             ("Sesión", "Ir a boxes", "Tab"),
+            ("Sesión", "Reiniciar la vuelta (lanzada)", "Retroceso"),
+            ("Sesión", "Modo foto (en pausa)", "P"),
             ("Sesión", "Pausa", "Esc"),
             ("Sesión", "Fantasma", "G"),
             ("Sesión", "Ocultar HUD", "H"),
@@ -308,7 +311,9 @@ namespace HotLaps.UI
             ("Cámara", "Cambiar cámara", "Y"),
             ("Cámara", "Mirar atrás (mantener)", "LB"),
             ("Cámara", "Cámara libre: girar", "Stick der."),
-            ("Sesión", "Ir a boxes", "Menu"),
+            ("Sesión", "Ir a boxes", "Cruz abajo"),
+            ("Sesión", "Reiniciar la vuelta (lanzada)", "Cruz arriba"),
+            ("Sesión", "Pausa", "Menu"),
         };
 
         private VisualElement controlsPanel, controlsList;
