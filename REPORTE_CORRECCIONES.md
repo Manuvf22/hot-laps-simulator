@@ -7,3 +7,8 @@
 ## B. Audio
 - Derrape rehecho como ruido de goma (antes del bloque F no había ningún derrape en git; el que sonaba a chiflido era un tono de ~900 Hz). Motor MX-5: demos `motor_mx5_a/b/c`, quedó "grabado" = c (Escort 1.6, CC0); opción Grabado/Sintetizado. **Elegís vos escuchando.** Ideal a grabar: MX-5 NA a fondo en 4ª, 1500-7000 rpm, y soltando.
 - Salir al menú: cuadro más largo 0,02 s (carga 0,35 s con el fundido); entrar a pista 0,7-1,1 s con peor cuadro 0,5 s (antes 1,9 s). No escuché nada: eso lo pruebas vos.
+
+## Bloque C
+
+Piso de Laguna rehecho como malla continua (sin voladas, 0,00 s en el aire), huellas y lluvia arregladas en el build y en el modo foto, Validación usa el auto elegido; smoketest 4/4 vueltas sin excepciones; EditMode 112/112, PlayMode 37/42.
+**Falta:** 5 paralelas del Corkscrew superan 3× la carga estática (−15: 3,5×, −8: 4,2×, +4: 6,2×, +8: 7,0×, +15: 5,1×); probé suavizar el peralte, subdividir el asfalto, alisar el piso y cambiar el peso de la mezcla. La prueba frena antes de las curvas (no siempre va a 60 km/h).
