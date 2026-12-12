@@ -539,32 +539,46 @@ namespace HotLaps.UI
         {
             HideAll();
             timesList.Clear();
-            LapHistory history = LapHistory.Load(LapHistory.DefaultPath);
-            if (history.Laps.Count == 0)
+            // Récords del auto elegido, un bloque por circuito (Fase C9).
+            foreach (string id in Track.TrackCatalog.Ids)
             {
-                timesList.Add(HudStyle.Label("Todavía no hay vueltas válidas guardadas. Completá una vuelta en el circuito.", 18, HudStyle.Dim));
-            }
-            for (int i = 0; i < Mathf.Min(10, history.Laps.Count); i++)
-            {
-                LapHistoryEntry e = history.Laps[i];
-                var row = new VisualElement();
-                row.style.paddingTop = row.style.paddingBottom = 6;
-                row.style.borderBottomWidth = 1;
-                row.style.borderBottomColor = new Color(1f, 1f, 1f, 0.08f);
-                VisualElement top = HudStyle.Row(Justify.FlexStart);
-                row.Add(top);
-                top.Add(Cell($"{i + 1}", 40, 22, i == 0 ? HudStyle.Accent : HudStyle.Text, true));
-                top.Add(Cell(FormatLap(e.Time), 150, 22, HudStyle.Text, true));
-                top.Add(Cell($"{e.S1:0.000}  {e.S2:0.000}  {e.S3:0.000}".Replace(',', '.'), 260, 16, HudStyle.Dim, false));
-                top.Add(Cell(e.Weather, 120, 16, HudStyle.Text, false));
-                top.Add(Cell(e.Date, 200, 16, HudStyle.Dim, false));
-                Label setup = HudStyle.Label("Setup: " + e.Setup, 13, HudStyle.Dim);
-                setup.style.whiteSpace = WhiteSpace.Normal;
-                setup.style.marginLeft = 40;
-                row.Add(setup);
-                timesList.Add(row);
+                if (!Track.TrackCatalog.Exists(id)) continue;
+                LapHistory history = LapHistory.Load(LapHistory.PathFor(id));
+                float ideal = LapHistory.IdealLap(history.BestSectorTimes());
+                string title = $"{Track.TrackCatalog.Get(id).Name} · {Physics.CarSpecs.Current.DisplayName}";
+                Label header = HudStyle.Label(title, 20, HudStyle.Accent, true);
+                header.style.marginTop = 10;
+                timesList.Add(header);
+                if (history.Laps.Count == 0)
+                {
+                    timesList.Add(HudStyle.Label("Todavía no hay vueltas válidas guardadas.", 16, HudStyle.Dim));
+                    continue;
+                }
+                timesList.Add(HudStyle.Label($"Récord {FormatLap(history.Laps[0].Time)}"
+                    + (float.IsNaN(ideal) ? "" : $"   ·   Vuelta ideal {FormatLap(ideal)}"), 16, HudStyle.Text));
+                for (int i = 0; i < Mathf.Min(4, history.Laps.Count); i++) timesList.Add(TimesRow(i, history.Laps[i]));
             }
             timesPanel.style.display = DisplayStyle.Flex;
+        }
+
+        private static VisualElement TimesRow(int i, LapHistoryEntry e)
+        {
+            var row = new VisualElement();
+            row.style.paddingTop = row.style.paddingBottom = 3;
+            row.style.borderBottomWidth = 1;
+            row.style.borderBottomColor = new Color(1f, 1f, 1f, 0.08f);
+            VisualElement top = HudStyle.Row(Justify.FlexStart);
+            row.Add(top);
+            top.Add(Cell($"{i + 1}", 40, 18, i == 0 ? HudStyle.Accent : HudStyle.Text, true));
+            top.Add(Cell(FormatLap(e.Time), 130, 18, HudStyle.Text, true));
+            top.Add(Cell($"{e.S1:0.000}  {e.S2:0.000}  {e.S3:0.000}".Replace(',', '.'), 260, 15, HudStyle.Dim, false));
+            top.Add(Cell(e.Weather, 110, 15, HudStyle.Text, false));
+            top.Add(Cell(e.Date, 170, 15, HudStyle.Dim, false));
+            Label setup = HudStyle.Label("Setup: " + e.Setup, 13, HudStyle.Dim);
+            setup.style.whiteSpace = WhiteSpace.Normal;
+            setup.style.marginLeft = 40;
+            row.Add(setup);
+            return row;
         }
 
         private void HideTimes()

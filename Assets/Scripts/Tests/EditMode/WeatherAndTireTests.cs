@@ -64,5 +64,19 @@ namespace HotLaps.Tests
             setup.Set(ParamId.Abs, 1f);
             Assert.AreEqual("ABS SÍ · Clima Lluvia", LapHistory.SetupSummary(setup));
         }
+
+        [Test]
+        public void IdealLapAddsTheBestSectorsEvenFromDroppedLaps()
+        {
+            var h = new LapHistory();
+            Assert.IsTrue(float.IsNaN(LapHistory.IdealLap(h.BestSectorTimes())));
+            h.Add(new LapHistoryEntry { Time = 90f, S1 = 30f, S2 = 31f, S3 = 29f });
+            for (int i = 0; i < LapHistory.MaxEntries; i++)
+                h.Add(new LapHistoryEntry { Time = 89f, S1 = 29.5f, S2 = 30.5f, S3 = 29f });
+            h.Add(new LapHistoryEntry { Time = 95f, S1 = 28f, S2 = 36f, S3 = 31f });   // lenta: no queda entre las 200
+            Assert.AreEqual(28f + 30.5f + 29f, LapHistory.IdealLap(h.BestSectorTimes()), 1e-4f);
+            float[] session = { float.NaN, 30f, float.NaN };
+            Assert.AreEqual(28f + 30f + 29f, LapHistory.IdealLap(h.BestSectorTimes(), session), 1e-4f);
+        }
     }
 }

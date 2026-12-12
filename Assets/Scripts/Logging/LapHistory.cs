@@ -30,6 +30,9 @@ namespace HotLaps.Logging
         public const string FileName = "lap_history.json";
 
         public List<LapHistoryEntry> Laps = new List<LapHistoryEntry>();
+        // Mejor tiempo de cada sector (s), 0 = todavía ninguno. Se guardan aparte porque la vuelta
+        // que tiene un mejor sector puede quedar afuera de las 200 más rápidas.
+        public float BestS1, BestS2, BestS3;
 
         public static string DefaultPath => System.IO.Path.Combine(Application.persistentDataPath, FileName);
 
@@ -73,7 +76,40 @@ namespace HotLaps.Logging
             int i = 0;
             while (i < Laps.Count && Laps[i].Time <= entry.Time) i++;
             Laps.Insert(i, entry);
+            BestS1 = MinSector(BestS1, entry.S1);
+            BestS2 = MinSector(BestS2, entry.S2);
+            BestS3 = MinSector(BestS3, entry.S3);
             if (Laps.Count > MaxEntries) Laps.RemoveRange(MaxEntries, Laps.Count - MaxEntries);
+        }
+
+        private static float MinSector(float best, float time) => time > 0f && (best <= 0f || time < best) ? time : best;
+
+        /// <summary>Mejores sectores (s) contando las vueltas guardadas; 0 donde no hay dato.</summary>
+        public float[] BestSectorTimes()
+        {
+            var best = new[] { BestS1, BestS2, BestS3 };
+            foreach (LapHistoryEntry e in Laps)
+            {
+                best[0] = MinSector(best[0], e.S1);
+                best[1] = MinSector(best[1], e.S2);
+                best[2] = MinSector(best[2], e.S3);
+            }
+            return best;
+        }
+
+        /// <summary>Vuelta ideal: suma de los mejores sectores (s), combinando lo guardado con los de la sesión
+        /// (NaN donde no hay). NaN si falta algún sector.</summary>
+        public static float IdealLap(float[] stored, float[] session = null)
+        {
+            float total = 0f;
+            for (int i = 0; i < 3; i++)
+            {
+                float best = stored != null ? stored[i] : 0f;
+                if (session != null && !float.IsNaN(session[i])) best = MinSector(best, session[i]);
+                if (best <= 0f) return float.NaN;
+                total += best;
+            }
+            return total;
         }
 
         /// <summary>"Clima Lluvia · ABS SÍ · Agarre pico μ 1.2": solo lo que difiere de fábrica.</summary>

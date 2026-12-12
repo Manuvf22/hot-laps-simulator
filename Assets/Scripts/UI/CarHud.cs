@@ -58,7 +58,8 @@ namespace HotLaps.UI
         private TrackSession session;
         private Pits pits;
         private VisualElement lapPanel;
-        private Label lapNumberLabel, lapTimeLabel, deltaLabel, bestLabel, lastLabel, invalidLabel;
+        private Label lapNumberLabel, lapTimeLabel, deltaLabel, bestLabel, lastLabel, invalidLabel, idealLabel;
+        private float[] storedSectors;   // mejores sectores guardados de este auto y circuito
         private readonly Label[] sectorLabels = new Label[3];
         private readonly VisualElement[] sectorBars = new VisualElement[3];
         private TrackMap trackMap;
@@ -288,6 +289,11 @@ namespace HotLaps.UI
             }
             else lastLabel.text = "";
 
+            if (storedSectors == null)
+                storedSectors = Logging.LapHistory.Load(Logging.LapHistory.PathFor(session.TrackId)).BestSectorTimes();
+            float ideal = Logging.LapHistory.IdealLap(storedSectors, timer.BestSectors);
+            idealLabel.text = float.IsNaN(ideal) ? "" : "Ideal  " + FormatTime(ideal);
+
             for (int i = 0; i < 3; i++)
             {
                 float current = timer.CurrentSectors[i];
@@ -489,6 +495,8 @@ namespace HotLaps.UI
             lastLabel = HudStyle.Shadow(HudStyle.Label("", 17, Dim));
             refs.Add(lastLabel);
 
+            idealLabel = HudStyle.Shadow(HudStyle.Label("", 17, Text));
+            lapPanel.Add(idealLabel);
             invalidLabel = HudStyle.Shadow(HudStyle.Label("", 18, Red, true));
             invalidLabel.style.marginTop = 8;
             invalidLabel.style.whiteSpace = WhiteSpace.Normal;
