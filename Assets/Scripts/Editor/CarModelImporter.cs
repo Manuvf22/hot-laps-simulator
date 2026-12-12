@@ -59,6 +59,7 @@ namespace HotLaps.EditorTools
             if (importer.globalScale != 1f) { importer.globalScale = 1f; changed = true; }
             if (!importer.useFileScale) { importer.useFileScale = true; changed = true; }
             if (importer.addCollider) { importer.addCollider = false; changed = true; }
+            if (!importer.isReadable) { importer.isReadable = true; changed = true; }   // D14: se separa la palanca al jugar
 
             if (!AssetDatabase.IsValidFolder(materialFolder))
                 AssetDatabase.CreateFolder(System.IO.Path.GetDirectoryName(materialFolder).Replace('\\', '/'), "Materials");

@@ -26,5 +26,18 @@ namespace HotLaps.Tests
             Assert.Greater(pitch, 0f);   // mira un poco abajo
             Assert.Greater(roll, 0f);
         }
+
+        [Test]
+        public void GearLeverGoesToADifferentPlaceInEveryGear()
+        {
+            foreach (bool dogleg in new[] { false, true })
+            {
+                var places = new System.Collections.Generic.HashSet<Vector2>();
+                for (int gear = -1; gear <= 5; gear++) places.Add(CarInterior.LeverPosition(gear, dogleg));
+                Assert.AreEqual(7, places.Count);
+            }
+            Assert.AreEqual(new Vector2(-1f, 1f), CarInterior.LeverPosition(1, false));
+            Assert.AreEqual(new Vector2(-1f, -1f), CarInterior.LeverPosition(1, true));   // dogleg
+        }
     }
 }

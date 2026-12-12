@@ -57,6 +57,7 @@ namespace HotLaps.Vehicle
             if (GetComponent<BrakeGlow>() == null) gameObject.AddComponent<BrakeGlow>();
             if (GetComponent<CarMirrors>() == null) gameObject.AddComponent<CarMirrors>();
             if (GetComponent<DriverHead>() == null) gameObject.AddComponent<DriverHead>();
+            if (GetComponent<CarInterior>() == null) gameObject.AddComponent<CarInterior>();
         }
 
         /// <summary>Eje local del volante más alineado con el frente del auto (la columna), con su signo.</summary>
