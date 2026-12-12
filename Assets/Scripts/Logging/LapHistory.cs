@@ -34,7 +34,7 @@ namespace HotLaps.Logging
         // que tiene un mejor sector puede quedar afuera de las 200 más rápidas.
         public float BestS1, BestS2, BestS3;
 
-        public static string DefaultPath => System.IO.Path.Combine(Application.persistentDataPath, FileName);
+        public static string DefaultPath => System.IO.Path.Combine(Vehicle.UserData.Root, FileName);
 
         /// <summary>Un historial por circuito: el propio sigue en lap_history.json; los demás, lap_history_&lt;id&gt;.json.</summary>
         /// Fase 9i: con otro auto que el MX-5 se agrega su id (lap_history_e30.json, lap_history_laguna_seca_e30.json).
@@ -45,7 +45,7 @@ namespace HotLaps.Logging
             bool own = string.IsNullOrEmpty(trackId) || trackId == Track.TrackCatalog.OwnId;
             if (own && suffix == "") return DefaultPath;
             string name = own ? $"lap_history{suffix}.json" : $"lap_history_{trackId}{suffix}.json";
-            return System.IO.Path.Combine(Application.persistentDataPath, name);
+            return System.IO.Path.Combine(Vehicle.UserData.Root, name);
         }
 
         public static LapHistory Load(string path)

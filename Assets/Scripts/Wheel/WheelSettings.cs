@@ -28,7 +28,7 @@ namespace HotLaps.Wheel
         public float force = 0.30f;
         public bool invertForce;
 
-        public static string FilePath => Path.Combine(Application.persistentDataPath, FileName);
+        public static string FilePath => Path.Combine(Vehicle.UserData.Root, FileName);
 
         public static WheelSettings Load()
         {

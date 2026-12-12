@@ -41,8 +41,8 @@ namespace HotLaps.UI
         private CarSetup Setup => Car.Setup;
         // Fase 9i: los setups del MX-5 siguen en Setups; los de otro auto, en Setups/<id>.
         private static string SetupFolder => Physics.CarSpecs.Current == Physics.CarData.Mx5
-            ? Path.Combine(Application.persistentDataPath, "Setups")
-            : Path.Combine(Application.persistentDataPath, "Setups", Physics.CarSpecs.Current.Id);
+            ? Path.Combine(Vehicle.UserData.Root, "Setups")
+            : Path.Combine(Vehicle.UserData.Root, "Setups", Physics.CarSpecs.Current.Id);
 
         private void OnEnable()
         {

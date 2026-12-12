@@ -36,7 +36,7 @@ namespace HotLaps.Logging
             {
                 if (log == null)
                 {
-                    string root = string.IsNullOrEmpty(RootFolder) ? Application.persistentDataPath : RootFolder;
+                    string root = string.IsNullOrEmpty(RootFolder) ? Vehicle.UserData.Root : RootFolder;
                     log = new SessionLog(root, DateTime.Now, Session != null ? Session.TrackId : Track.TrackCatalog.OwnId);
                     committed ??= Car != null ? Car.Setup.Clone() : new CarSetup();
                     Debug.Log("Sesión registrada en " + log.Folder);

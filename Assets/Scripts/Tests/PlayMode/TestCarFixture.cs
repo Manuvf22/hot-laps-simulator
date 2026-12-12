@@ -15,10 +15,16 @@ namespace HotLaps.Tests
         public void UseMx5()
         {
             previous = CarSpecs.Current;
+            // Datos del jugador en una carpeta temporal: los tests no ven ni tocan lo que guardó Manu
+            HotLaps.Vehicle.UserData.Isolate(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "HotLapsTests", "play"));
             CarSpecs.Current = CarData.Mx5;
         }
 
         [OneTimeTearDown]
-        public void Restore() => CarSpecs.Current = previous;
+        public void Restore()
+        {
+            CarSpecs.Current = previous;
+            HotLaps.Vehicle.UserData.Restore();
+        }
     }
 }

@@ -20,16 +20,15 @@ namespace HotLaps.Vehicle
         /// <summary>Cuánto se mueve la cabeza con las G en la cabina: 0 apagado, 1 normal.</summary>
         public static float HeadMotion
         {
-            get => PlayerPrefs.GetFloat("HotLaps.HeadMotion", 1f);
-            set { PlayerPrefs.SetFloat("HotLaps.HeadMotion", Mathf.Clamp01(value)); PlayerPrefs.Save(); }
+            get => UserData.GetFloat("HotLaps.HeadMotion", 1f);
+            set { UserData.SetFloat("HotLaps.HeadMotion", Mathf.Clamp01(value)); }
         }
 
         // Campo de visión y asiento se guardan por auto
-        private static float PerCar(string key, float fallback) => PlayerPrefs.GetFloat($"HotLaps.{key}.{CarId}", fallback);
+        private static float PerCar(string key, float fallback) => UserData.GetFloat($"HotLaps.{key}.{CarId}", fallback);
         private static void SetPerCar(string key, float value)
         {
-            PlayerPrefs.SetFloat($"HotLaps.{key}.{CarId}", value);
-            PlayerPrefs.Save();
+            UserData.SetFloat($"HotLaps.{key}.{CarId}", value);
         }
 
         public static float CockpitFov
@@ -55,21 +54,21 @@ namespace HotLaps.Vehicle
         /// <summary>Volumen del motor, 0..1.</summary>
         public static float EngineVolume
         {
-            get => PlayerPrefs.GetFloat(VolumeKey, 0.5f);
-            set { PlayerPrefs.SetFloat(VolumeKey, Mathf.Clamp01(value)); PlayerPrefs.Save(); }
+            get => UserData.GetFloat(VolumeKey, 0.5f);
+            set { UserData.SetFloat(VolumeKey, Mathf.Clamp01(value)); }
         }
 
         /// <summary>Factor de las rampas del volante con teclado, 0,5..1,5 (1 = como está calibrado).</summary>
         public static float SteerSensitivity
         {
-            get => PlayerPrefs.GetFloat(SteerKey, 1f);
-            set { PlayerPrefs.SetFloat(SteerKey, Mathf.Clamp(value, 0.5f, 1.5f)); PlayerPrefs.Save(); }
+            get => UserData.GetFloat(SteerKey, 1f);
+            set { UserData.SetFloat(SteerKey, Mathf.Clamp(value, 0.5f, 1.5f)); }
         }
 
         public static bool UseMph
         {
-            get => PlayerPrefs.GetInt(MphKey, 0) == 1;
-            set { PlayerPrefs.SetInt(MphKey, value ? 1 : 0); PlayerPrefs.Save(); }
+            get => UserData.GetInt(MphKey, 0) == 1;
+            set { UserData.SetInt(MphKey, value ? 1 : 0); }
         }
 
         public static readonly string[] QualityNames = { "Baja", "Media", "Alta" };
@@ -79,12 +78,11 @@ namespace HotLaps.Vehicle
         /// <summary>Auto elegido en el menú (Fase 9i): id de <see cref="Physics.CarData"/>. Fija CarSpecs.Current.</summary>
         public static string CarId
         {
-            get => Physics.CarData.ById(PlayerPrefs.GetString(CarKey, Physics.CarData.Mx5.Id)).Id;
+            get => Physics.CarData.ById(UserData.GetString(CarKey, Physics.CarData.Mx5.Id)).Id;
             set
             {
                 Physics.CarSpecs.Current = Physics.CarData.ById(value);
-                PlayerPrefs.SetString(CarKey, Physics.CarSpecs.Current.Id);
-                PlayerPrefs.Save();
+                UserData.SetString(CarKey, Physics.CarSpecs.Current.Id);
             }
         }
 
@@ -98,8 +96,8 @@ namespace HotLaps.Vehicle
         /// <summary>Trazada recomendada (Fase 9f): 0 apagada, 1 solo zonas de frenada, 2 completa (por defecto).</summary>
         public static int RacingLineMode
         {
-            get => Mathf.Clamp(PlayerPrefs.GetInt(RacingLineKey, 2), 0, 2);
-            set { PlayerPrefs.SetInt(RacingLineKey, Mathf.Clamp(value, 0, 2)); PlayerPrefs.Save(); }
+            get => Mathf.Clamp(UserData.GetInt(RacingLineKey, 2), 0, 2);
+            set { UserData.SetInt(RacingLineKey, Mathf.Clamp(value, 0, 2)); }
         }
 
         /// <summary>
@@ -109,11 +107,10 @@ namespace HotLaps.Vehicle
         /// </summary>
         public static int Quality
         {
-            get => Mathf.Clamp(PlayerPrefs.GetInt(QualityKey, 2), 0, 2);
+            get => Mathf.Clamp(UserData.GetInt(QualityKey, 2), 0, 2);
             set
             {
-                PlayerPrefs.SetInt(QualityKey, Mathf.Clamp(value, 0, 2));
-                PlayerPrefs.Save();
+                UserData.SetInt(QualityKey, Mathf.Clamp(value, 0, 2));
                 ApplyQuality(Camera.main);
             }
         }
