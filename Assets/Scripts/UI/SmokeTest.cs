@@ -301,6 +301,11 @@ namespace HotLaps.UI
         private IEnumerator PilotShots(string folder)
         {
             Directory.CreateDirectory(folder);
+            yield return Load(SceneSwitcher.MenuScene);
+            var menu = FindFirstObjectByType<MenuScreen>();
+            menu.Open("pilot");
+            yield return new WaitForSecondsRealtime(1f);
+            yield return Shot(folder, "menu_piloto");
             // persona, casco, diseño, visera oscura, casco (3), buzo (3), guantes, botas
             var looks = new (string name, bool female, int helmet, int design, bool dark, int[] helmetColors, int[] suit, int gloves, int boots)[]
             {

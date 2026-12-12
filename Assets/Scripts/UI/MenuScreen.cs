@@ -60,6 +60,7 @@ namespace HotLaps.UI
             buttons.Add(MenuButton("Controles", "Teclado y mando", ShowControls, false));
             buttons.Add(MenuButton("Tiempos", "Mejores vueltas guardadas con su setup", ShowTimes, false));
             buttons.Add(MenuButton("Opciones", "Sonido, dirección, unidades y gráficos", ShowOptions, false));
+            buttons.Add(MenuButton("Piloto", "Casco, buzo y guantes", ShowPilot, false));
             buttons.Add(MenuButton("Salir", "Cerrar el simulador", Application.Quit, false));
 
             Label foot = HudStyle.Caption("En pista: Esc pausa · F1 circuito · F2 validación", 16);
@@ -78,13 +79,15 @@ namespace HotLaps.UI
             BuildTimes(root);
             BuildCars(root);
             BuildTracks(root);
+            pilotPanel = new PilotPanel(root, Showcase, HideAll);
             menuColumn = column;
             navigator = new GamepadNavigator(root);
         }
 
         private GamepadNavigator navigator;
+        private PilotPanel pilotPanel;
 
-        /// <summary>Abre una pantalla por nombre: cars, tracks, controls, options, times o home. La usa la prueba del build.</summary>
+        /// <summary>Abre una pantalla por nombre: cars, tracks, controls, options, times, pilot o home. La usa la prueba del build.</summary>
         public void Open(string screen)
         {
             switch (screen)
@@ -94,6 +97,7 @@ namespace HotLaps.UI
                 case "controls": ShowControls(); break;
                 case "options": ShowOptions(); break;
                 case "times": ShowTimes(); break;
+                case "pilot": ShowPilot(); break;
                 default: HideAll(); break;
             }
         }
@@ -103,6 +107,8 @@ namespace HotLaps.UI
         /// <summary>La pantalla a la vista: de los circuitos B vuelve al auto; de cualquier otro panel, al menú.</summary>
         private NavScreen CurrentScreen()
         {
+            if (pilotPanel != null && pilotPanel.Visible)
+                return new NavScreen { Key = "menu-pilot", Scope = pilotPanel.Root, Back = HideAll };
             if (Visible(tracksPanel)) return new NavScreen { Key = "menu-tracks", Scope = tracksPanel, Back = ShowCars };
             if (Visible(carsPanel)) return new NavScreen { Key = "menu-cars", Scope = carsPanel, Back = HideAll };
             if (Visible(controlsPanel))
@@ -122,8 +128,15 @@ namespace HotLaps.UI
             HideControls();
             HideOptions();
             HideTimes();
+            pilotPanel?.Hide();
             if (carsPanel != null) carsPanel.style.display = DisplayStyle.None;
             if (tracksPanel != null) tracksPanel.style.display = DisplayStyle.None;
+        }
+
+        private void ShowPilot()
+        {
+            HideAll();
+            pilotPanel.Show();
         }
 
         // ---------- Elegir auto y circuito (Fase 9f) ----------
@@ -698,6 +711,7 @@ namespace HotLaps.UI
             var kb = UnityEngine.InputSystem.Keyboard.current;
             if (kb != null && kb.escapeKey.wasPressedThisFrame && controlsPanel != null) HideAll();
             navigator?.Tick(CurrentScreen());
+            pilotPanel?.Update(Time.unscaledDeltaTime);
             if (Showcase != null) Showcase.Rotate(0f, TurnSpeed * Time.deltaTime, 0f, Space.World);
         }
     }
