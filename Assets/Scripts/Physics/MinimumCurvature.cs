@@ -5,7 +5,7 @@ namespace HotLaps.Physics
     /// <summary>
     /// Trazada de mínima curvatura (Fase 9h). La línea es la central corrida n(i) metros hacia la derecha:
     /// Q(i) = P(i) + n(i)·R(i), con |n| ≤ ancho disponible. La segunda diferencia d(i) = Q(i−1) − 2·Q(i) + Q(i+1)
-    /// vale κ·Δs², así que minimizar Σ |d(i)|² es minimizar Σ κ²: la línea que menos dobla en total, la que abre en la
+    /// vale κ·Δs² en su parte lateral, así que minimizar la suma de esas partes al cuadrado es minimizar Σ κ²: la línea que menos dobla en total, la que abre en la
     /// entrada, toca el vértice y sale abierta. En una horquilla de 180° reparte el giro en un tramo largo y por eso
     /// recorre un rato el borde de adentro: la κ máxima puede quedar mayor que la de la central aunque la total baje.
     /// Se resuelve con Gauss-Seidel proyectado (cada n(i) óptimo con los demás fijos y recortado a los bordes), primero
@@ -26,43 +26,40 @@ namespace HotLaps.Physics
             int count = px.Length;
             float limit = Math.Max(0f, halfWidth - CarMargin);
             float[] offset = null;
-            int previousStride = 0;
             foreach (int levelStep in LevelSteps)
             {
-                int stride = Math.Max(1, (int)Math.Round(levelStep / step));
-                if (count / stride < 8) continue;
-                int m = count / stride;
+                // Cantidad de puntos del nivel, repartidos parejo en toda la vuelta (sin tramo corto al cerrar).
+                int m = (int)Math.Round(count * step / levelStep);
+                if (m < 8 || m > count) continue;
                 var lx = new float[m]; var lz = new float[m]; var lrx = new float[m]; var lrz = new float[m];
                 var n = new float[m];
                 for (int j = 0; j < m; j++)
                 {
-                    int i = j * stride;
-                    lx[j] = px[i]; lz[j] = pz[i]; lrx[j] = rx[i]; lrz[j] = rz[i];
-                    n[j] = offset == null ? 0f : Sample(offset, previousStride, i, count);
+                    float i = (float)j * count / m;
+                    lx[j] = At(px, i); lz[j] = At(pz, i); lrx[j] = At(rx, i); lrz[j] = At(rz, i);
+                    n[j] = offset == null ? 0f : At(offset, (float)j * offset.Length / m);
                 }
                 Relax(lx, lz, lrx, lrz, n, limit);
                 offset = n;
-                previousStride = stride;
             }
             var result = new float[count];
-            for (int i = 0; i < count; i++) result[i] = offset == null ? 0f : Sample(offset, previousStride, i, count);
+            for (int i = 0; i < count; i++) result[i] = offset == null ? 0f : At(offset, (float)i * offset.Length / count);
             return result;
         }
 
-        /// <summary>Interpola linealmente un nivel grueso (un valor cada stride puntos) en el punto fino i.</summary>
-        private static float Sample(float[] coarse, int stride, int i, int count)
+        /// <summary>Valor de una lista cerrada en la posición fraccionaria x (interpolación lineal).</summary>
+        private static float At(float[] v, float x)
         {
-            int m = coarse.Length;
-            float x = (float)i / stride;
-            int a = (int)Math.Floor(x) % m;
-            float t = x - (float)Math.Floor(x);
-            return coarse[a] * (1f - t) + coarse[(a + 1) % m] * t;
+            int a = (int)Math.Floor(x);
+            float t = x - a;
+            return v[a % v.Length] * (1f - t) + v[(a + 1) % v.Length] * t;
         }
 
         /// <summary>
         /// Con n(i) como única incógnita, i aparece en tres segundas diferencias d(j) = c(j) + a(j)·n(i)·R(i), con
-        /// a = 1, −2, 1 para j = i−1, i, i+1. El mínimo de Σ |d(j)|² es n(i) = −Σ a(j)·(c(j)·R(i)) / Σ a(j)² (= 6).
-        /// Sobre-relajación ω = 1,7 y recorte a ±limit.
+        /// a = 1, −2, 1 para j = i−1, i, i+1. De cada d(j) cuenta solo la parte lateral e(j) = d(j)·R(j) (la que
+        /// curva; la otra solo dice que los puntos quedaron desparejos). El mínimo de Σ e(j)² es
+        /// n(i) = −Σ g(j)·(c(j)·R(j)) / Σ g(j)², con g(j) = a(j)·(R(i)·R(j)). Sobre-relajación ω = 1,7 y recorte a ±limit.
         /// </summary>
         private static void Relax(float[] x, float[] z, float[] rx, float[] rz, float[] n, float limit)
         {
@@ -80,10 +77,13 @@ namespace HotLaps.Physics
                     float c1x = qx[a] - 2f * qx[b] + x[i], c1z = qz[a] - 2f * qz[b] + z[i];   // j = i−1, a = 1
                     float c2x = qx[b] - 2f * x[i] + qx[c], c2z = qz[b] - 2f * z[i] + qz[c];   // j = i,   a = −2
                     float c3x = x[i] - 2f * qx[c] + qx[d], c3z = z[i] - 2f * qz[c] + qz[d];   // j = i+1, a = 1
-                    float dot1 = c1x * rx[i] + c1z * rz[i];
-                    float dot2 = c2x * rx[i] + c2z * rz[i];
-                    float dot3 = c3x * rx[i] + c3z * rz[i];
-                    float best = -(dot1 - 2f * dot2 + dot3) / 6f;
+                    float g1 = rx[i] * rx[b] + rz[i] * rz[b];
+                    float g2 = -2f * (rx[i] * rx[i] + rz[i] * rz[i]);
+                    float g3 = rx[i] * rx[c] + rz[i] * rz[c];
+                    float e1 = c1x * rx[b] + c1z * rz[b];
+                    float e2 = c2x * rx[i] + c2z * rz[i];
+                    float e3 = c3x * rx[c] + c3z * rz[c];
+                    float best = -(g1 * e1 + g2 * e2 + g3 * e3) / (g1 * g1 + g2 * g2 + g3 * g3);
                     float next = Math.Clamp(n[i] + omega * (best - n[i]), -limit, limit);
                     change = Math.Max(change, Math.Abs(next - n[i]));
                     n[i] = next;

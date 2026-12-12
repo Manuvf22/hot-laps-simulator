@@ -78,19 +78,6 @@ namespace HotLaps.Tests
         }
 
         [Test]
-        public void LineBendsLessThanTheCenterline()
-        {
-            // Curva de 180° con 4,7 m libres a cada lado: el mejor radio posible es 30 + 4,7 = 34,7 m (κ 13 % menor).
-            float[] n = SolveOval(out float[] px, out float[] pz, out float[] rx, out float[] rz);
-            var qx = new float[n.Length]; var qz = new float[n.Length];
-            for (int i = 0; i < n.Length; i++) { qx[i] = px[i] + n[i] * rx[i]; qz[i] = pz[i] + n[i] * rz[i]; }
-            float[] k = MinimumCurvature.Curvature(qx, qz, 3);
-            float max = 0f;
-            foreach (float x in k) max = Math.Max(max, Math.Abs(x));
-            Assert.Less(max, 0.95f / Radius, $"κ máx de la línea = {max:0.0000} 1/m, central = {1f / Radius:0.0000}");
-        }
-
-        [Test]
         public void CurvatureOfCenterlineIsOneOverRadius()
         {
             Oval(out float[] px, out float[] pz, out _, out _);
@@ -98,16 +85,62 @@ namespace HotLaps.Tests
             Assert.AreEqual(1f / Radius, k[FirstCornerStart + CornerLength / 2], 0.02f / Radius);
         }
 
-        [Test]
-        public void CornerSpeedIsHigherOnTheLine()
+        /// <summary>
+        /// Polígono de curvas iguales: rectas de 150 m y arcos de R = 30 m que doblan a la derecha 360°/corners.
+        /// Cierra solo porque los giros suman 360°.
+        /// </summary>
+        private static void Polygon(int corners, out float[] px, out float[] pz, out float[] rx, out float[] rz,
+            out int apex)
         {
+            const float straight = 150f;
+            double turn = 2.0 * Math.PI / corners;
+            int arc = (int)Math.Round(Radius * turn / Step), line = (int)(straight / Step);
+            int n = corners * (line + arc);
+            px = new float[n]; pz = new float[n]; rx = new float[n]; rz = new float[n];
+            apex = line + arc / 2;   // vértice de la primera curva
+            double x = 0, z = 0, heading = 0;   // rumbo desde +z, positivo hacia la derecha
+            int i = 0;
+            for (int c = 0; c < corners; c++)
+                for (int j = 0; j < line + arc; j++, i++)
+                {
+                    px[i] = (float)x; pz[i] = (float)z;
+                    double fx = Math.Sin(heading), fz = Math.Cos(heading);
+                    rx[i] = (float)fz; rz[i] = (float)-fx;
+                    double step = turn / arc;
+                    if (j >= line) heading += step;
+                    x += Math.Sin(heading) * Step; z += Math.Cos(heading) * Step;
+                }
+        }
+
+        [TestCase(4)]   // 90°
+        [TestCase(6)]   // 60°
+        [TestCase(8)]   // 45°
+        public void LinePassesNearTheApexUnder120Degrees(int corners)
+        {
+            Polygon(corners, out float[] px, out float[] pz, out float[] rx, out float[] rz, out int apex);
+            float[] n = MinimumCurvature.Solve(px, pz, rx, rz, Step, HalfWidth);
+            Assert.Greater(n[apex], 0.8f * Limit, $"curva de {360 / corners}°: n en el vértice = {n[apex]:0.00} m");
+        }
+
+        [Test]
+        public void LineLowersTheTotalBending()
+        {
+            // Lo que la trazada minimiza es Σ κ², no la κ máxima: en una horquilla de 180° la máxima puede subir.
             float[] n = SolveOval(out float[] px, out float[] pz, out float[] rx, out float[] rz);
             var qx = new float[n.Length]; var qz = new float[n.Length];
             for (int i = 0; i < n.Length; i++) { qx[i] = px[i] + n[i] * rx[i]; qz[i] = pz[i] + n[i] * rz[i]; }
-            var onLine = new RacingLine(MinimumCurvature.Curvature(qx, qz, 3), Step);
-            var onCenter = new RacingLine(MinimumCurvature.Curvature(px, pz, 3), Step);
-            float Min(float[] v) { float m = float.MaxValue; foreach (float x in v) m = Math.Min(m, x); return m; }
-            Assert.Greater(Min(onLine.Speed), 1.03f * Min(onCenter.Speed));
+            double Total(float[] x, float[] z)   // ∫κ²·ds (cada punto pesa el largo de su tramo)
+            {
+                float[] k = MinimumCurvature.Curvature(x, z, 3);
+                double sum = 0;
+                for (int i = 0; i < k.Length; i++)
+                {
+                    int j = (i + 1) % k.Length;
+                    sum += k[i] * k[i] * Math.Sqrt((x[j] - x[i]) * (x[j] - x[i]) + (z[j] - z[i]) * (z[j] - z[i]));
+                }
+                return sum;
+            }
+            Assert.Less(Total(qx, qz), 0.9 * Total(px, pz));
         }
     }
 }
