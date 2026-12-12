@@ -15,6 +15,7 @@ namespace HotLaps.UI
     /// Prueba del build sin intervención. Con el argumento -smoketest recorre el menú y, para cada auto y circuito,
     /// abre el setup, da una vuelta con el piloto automático y abre la pausa y el modo foto. Escribe un log con las
     /// excepciones, los errores de consola, los fps y los tiempos de carga, y sale (código 0 si no hubo errores).
+    /// Con -menushots &lt;carpeta&gt; en cambio guarda una captura de cada pantalla (bloque D) y sale.
     /// Argumentos: -smokelog &lt;archivo&gt;, -smokequality 0..2. No toca los datos guardados del jugador.
     /// </summary>
     public sealed class SmokeTest : MonoBehaviour
@@ -41,7 +42,7 @@ namespace HotLaps.UI
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void Create()
         {
-            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-smoketest") < 0) return;
+            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-smoketest") < 0 && Argument("-menushots") == null) return;
             UserData.Isolate(Path.Combine(Application.temporaryCachePath, "smoketest-" + DateTime.Now.Ticks));
             var go = new GameObject("SmokeTest");
             DontDestroyOnLoad(go);
@@ -85,6 +86,12 @@ namespace HotLaps.UI
                  $"{SystemInfo.graphicsDeviceName}  arranque {F(Time.realtimeSinceStartup)} s");
             yield return null;
             yield return WaitScene(SceneSwitcher.MenuScene);
+            if (Argument("-menushots") is string folder)
+            {
+                yield return MenuShots(folder);
+                Finish();
+                yield break;
+            }
 
             foreach (string car in new[] { "mx5", "e30" })
                 foreach (string track in TrackCatalog.Ids)
@@ -186,6 +193,50 @@ namespace HotLaps.UI
             pilot.SetActive(false);
             pits.Enter();
             yield return new WaitForSecondsRealtime(1f);
+        }
+
+        /// <summary>Una captura de cada pantalla, con la barra de botones de Xbox (y el menú también con la de PlayStation).</summary>
+        private IEnumerator MenuShots(string folder)
+        {
+            Directory.CreateDirectory(folder);
+            HintBar.ForcedPlayStation = false;
+            var menu = FindFirstObjectByType<MenuScreen>();
+            yield return Shot(folder, "01-menu");
+            int n = 2;
+            foreach (string screen in new[] { "cars", "tracks", "controls", "options", "times" })
+            {
+                menu.Open(screen);
+                yield return Shot(folder, $"{n++:00}-{screen}");
+            }
+            HintBar.ForcedPlayStation = true;
+            menu.Open("options");
+            yield return Shot(folder, "07-options-playstation");
+            HintBar.ForcedPlayStation = false;
+
+            yield return Load(TrackCatalog.SceneName(TrackCatalog.OwnId));
+            yield return Shot(folder, "08-setup");
+            var results = FindFirstObjectByType<ResultsScreen>();
+            results.OpenSession();
+            yield return Shot(folder, "09-resultados");
+            results.CloseSession();
+            FindFirstObjectByType<Pits>().Exit();
+            var pause = FindFirstObjectByType<PauseMenu>();
+            pause.Pause();
+            yield return Shot(folder, "10-pausa");
+            pause.EnterPhoto();
+            yield return Shot(folder, "11-modo-foto");
+            FindFirstObjectByType<PhotoMode>().Exit();
+            pause.Resume();
+            yield return Load(SceneSwitcher.ValidationScene);
+            yield return Shot(folder, "12-validacion");
+        }
+
+        private IEnumerator Shot(string folder, string name)
+        {
+            yield return new WaitForSecondsRealtime(1f);
+            yield return new WaitForEndOfFrame();
+            ScreenCapture.CaptureScreenshot(Path.Combine(folder, name + ".png"));
+            yield return new WaitForSecondsRealtime(0.5f);
         }
 
         private void Report(List<float> frames)

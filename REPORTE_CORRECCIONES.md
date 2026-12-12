@@ -12,3 +12,8 @@
 
 Piso de Laguna rehecho como malla continua (sin voladas, 0,00 s en el aire), huellas y lluvia arregladas en el build y en el modo foto, Validación usa el auto elegido; smoketest 4/4 vueltas sin excepciones; EditMode 112/112, PlayMode 37/42.
 **Falta:** 5 paralelas del Corkscrew superan 3× la carga estática (−15: 3,5×, −8: 4,2×, +4: 6,2×, +8: 7,0×, +15: 5,1×); probé suavizar el peralte, subdividir el asfalto, alisar el piso y cambiar el peso de la mezcla. La prueba frena antes de las curvas (no siempre va a 60 km/h).
+
+## Bloque D
+
+Navegación única (mouse y mando) en menú, setup, pausa, resultados, validación y modo foto; capturas a 1366×768 en Capturas/menu; EditMode 112/112, PlayMode 39/44 (las 5 del bloque C), smoketest 4/4.
+**Para probar con un mando real:** repetición y aceleración al mantener, sonidos, íconos de PlayStation y que Start pause desde boxes (no tengo mando conectado).
