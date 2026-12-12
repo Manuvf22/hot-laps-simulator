@@ -25,6 +25,21 @@ namespace HotLaps.Tests
         }
 
         [Test]
+        public void ArmIkKeepsBoneLengthsAndReachesTheTarget()
+        {
+            Vector3 shoulder = new Vector3(0f, 1f, 0f), wrist = new Vector3(0.1f, 0.8f, 0.4f), goal = wrist;
+            Vector3 elbow = DriverBody.SolveJoint(shoulder, ref wrist, 0.31f, 0.28f, Vector3.down);
+            Assert.AreEqual(0.31f, Vector3.Distance(shoulder, elbow), 0.001f);
+            Assert.AreEqual(0.28f, Vector3.Distance(elbow, wrist), 0.001f);
+            Assert.Less(Vector3.Distance(goal, wrist), 0.001f);
+            Assert.Less(elbow.y, (shoulder.y + wrist.y) / 2f);   // el codo va hacia el polo
+
+            Vector3 far = new Vector3(0f, 1f, 2f);   // fuera de alcance: el brazo queda estirado hacia allá
+            DriverBody.SolveJoint(shoulder, ref far, 0.31f, 0.28f, Vector3.down);
+            Assert.AreEqual(0.589f, Vector3.Distance(shoulder, far), 0.001f);
+        }
+
+        [Test]
         public void HeadGoesAgainstTheAcceleration()
         {
             var (offset, pitch, roll) = DriverHead.Sway(new Vector3(9.81f, 0f, -9.81f));   // curva a la derecha frenando
