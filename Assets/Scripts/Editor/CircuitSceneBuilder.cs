@@ -38,6 +38,7 @@ namespace HotLaps.EditorTools
         public static void Build(TrackDefinition def, string scenePath, string meshFolder)
         {
             if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+            EnsureDecalMaterial();
             bool own = def.Id == TrackCatalog.OwnId;
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
@@ -75,10 +76,11 @@ namespace HotLaps.EditorTools
             };
             var trackRoot = new GameObject("Track").transform;
             // Laguna Seca trae su propio relieve (USGS 3DEP): sin el terreno base aproximado de TrackBuilder.
-            List<Mesh> meshes = TrackBuilder.Build(trackRoot, def, path, materials, baseTerrain: own);
+            GroundMesh ground = own ? null : LagunaEnvironment.CreateGround(def, path);
+            List<Mesh> meshes = TrackBuilder.Build(trackRoot, def, path, materials, ground);
             TrackSurfaces.MarkRacingLine(trackRoot, path, def.Width);
             meshes.Add(TrackSurfaces.Verge(trackRoot, path, def.Width,
-                own ? TrackSurfaces.OwnGround(true) : LagunaEnvironment.VergeMaterial()));
+                own ? TrackSurfaces.OwnGround(true) : LagunaEnvironment.VergeMaterial(), ground));
             meshes.AddRange(TrackSurfaces.Curbs(trackRoot, path, def.Width, i => CurbColors(own, i * path.Step)));
             if (own)
             {
@@ -90,7 +92,7 @@ namespace HotLaps.EditorTools
             else
             {
                 meshes.Add(CircuitDecoration.FarGround(trackRoot, path, LagunaEnvironment.FarMaterial(), LagunaEnvironment.LowestGround()));
-                meshes.AddRange(LagunaEnvironment.Build(def, path, grass));
+                meshes.AddRange(LagunaEnvironment.Build(def, path));
                 BrandingSwitch branding = Object.FindFirstObjectByType<BrandingSwitch>();
                 meshes.AddRange(CircuitSigns.Build(def, path, branding.transform, branding.Real));
                 branding.Apply();
@@ -186,6 +188,15 @@ namespace HotLaps.EditorTools
             if (!AssetDatabase.IsValidFolder("Assets/Track")) AssetDatabase.CreateFolder("Assets", "Track");
             if (!AssetDatabase.IsValidFolder(meshFolder))
                 AssetDatabase.CreateFolder(System.IO.Path.GetDirectoryName(meshFolder).Replace('\\', '/'), System.IO.Path.GetFileName(meshFolder));
+            // Las mallas de una generación anterior que ya no existen no quedan sueltas en la carpeta.
+            var names = new HashSet<string>();
+            foreach (Mesh mesh in meshes) names.Add(mesh.name);
+            foreach (string guid in AssetDatabase.FindAssets("t:Mesh", new[] { meshFolder }))
+            {
+                string old = AssetDatabase.GUIDToAssetPath(guid);
+                if (old.EndsWith(".asset") && System.IO.Path.GetDirectoryName(old).Replace('\\', '/') == meshFolder
+                    && !names.Contains(System.IO.Path.GetFileNameWithoutExtension(old))) AssetDatabase.DeleteAsset(old);
+            }
             foreach (Mesh mesh in meshes)
             {
                 // Las texturas con relieve necesitan tangentes
@@ -197,6 +208,13 @@ namespace HotLaps.EditorTools
             AssetDatabase.SaveAssets();
         }
     
+        private static void EnsureDecalMaterial()
+        {
+            const string path = "Assets/Resources/Decal.mat";
+            if (AssetDatabase.LoadAssetAtPath<Material>(path) == null)
+                AssetDatabase.CreateAsset(new Material(Shader.Find("HotLaps/Decal")), path);
+        }
+
         /// <summary>
         /// Material de la cinta de la trazada: Unlit transparente de URP. Se guarda como asset para que el build
         /// incluya la variante transparente del shader.
@@ -219,7 +237,8 @@ namespace HotLaps.EditorTools
             m.SetFloat("_ZWrite", 0f);
             m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
             m.SetOverrideTag("RenderType", "Transparent");
-            m.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+            // Antes que los demás transparentes (vidrios), para no pintarse encima de ellos
+            m.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent - 100;
             m.SetColor("_BaseColor", Color.white);
             EditorUtility.SetDirty(m);
             return m;

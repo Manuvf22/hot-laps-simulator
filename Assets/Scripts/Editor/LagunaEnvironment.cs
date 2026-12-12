@@ -21,12 +21,6 @@ namespace HotLaps.EditorTools
         private const string ArtFolder = "Assets/Art/LagunaSeca";
         private const string BrandingFolder = "Assets/Art/Branding";
 
-        private const float FlatRadius = 42f;    // m: más cerca, el terreno sigue la altura de la pista (bajo las franjas)
-        private const float BlendRadius = 80f;   // m: de FlatRadius a esto, transición al relieve real
-        private const float TerrainDrop = 0.5f;  // m que el terreno queda por debajo de la pista junto a ella
-        private const int ChunkCells = 96;
-        private const float ColliderRange = 150f; // m: las zonas de terreno más cerca que esto tienen collider
-        private const float FineRange = 250f;     // m: las zonas más cerca que esto van con la grilla completa de 5 m
         private const float TreeClearance = 30f;  // m mínimos de un árbol a la línea central
 
         [Serializable]
@@ -52,7 +46,7 @@ namespace HotLaps.EditorTools
         }
 
         private static Data data;
-        private static float[,] ground;
+        private static GroundMesh ground;
         private static TrackPath path;
         private static Dictionary<Vector2Int, List<int>> buckets;
         private const float BucketSize = 50f;
@@ -96,11 +90,18 @@ namespace HotLaps.EditorTools
             return min - 2f;
         }
 
-        /// <summary>Arma todo bajo un objeto "Environment" y devuelve las mallas para guardarlas como assets.</summary>
-        public static List<Mesh> Build(TrackDefinition def, TrackPath trackPath, Material groundMaterial)
+        /// <summary>Piso del circuito: sigue la pista y lejos de ella pasa al relieve del USGS.</summary>
+        public static GroundMesh CreateGround(TrackDefinition def, TrackPath trackPath)
         {
             data = null;
-            ground = null;
+            data = Load();
+            var domain = new Rect(data.x0, data.z0, (data.nx - 1) * data.cell, (data.nz - 1) * data.cell);
+            return ground = new GroundMesh(def, trackPath, domain, Dem, LowestGround());
+        }
+
+        /// <summary>Arma todo bajo un objeto "Environment" y devuelve las mallas para guardarlas como assets.</summary>
+        public static List<Mesh> Build(TrackDefinition def, TrackPath trackPath)
+        {
             data = Load();
             path = trackPath;
             brands = new MeshKit();
@@ -109,7 +110,6 @@ namespace HotLaps.EditorTools
             UnityEngine.Physics.SyncTransforms();
             var meshes = new List<Mesh>();
             var root = new GameObject("Environment").transform;
-            meshes.AddRange(Terrain(root, groundMaterial));
             meshes.AddRange(Trees(root));
             meshes.AddRange(Walls(root, def));
             meshes.AddRange(Bridges(root));
@@ -272,157 +272,22 @@ namespace HotLaps.EditorTools
             return index < 0 ? float.PositiveInfinity : Mathf.Sqrt(best);
         }
 
-        /// <summary>Altura del terreno final (m) por interpolación bilineal de la grilla.</summary>
-        private static float Ground(float x, float z)
+        /// <summary>Altura del relieve del USGS (m) por interpolación bilineal de la grilla.</summary>
+        private static float Dem(float x, float z)
         {
             float fx = Mathf.Clamp((x - data.x0) / data.cell, 0f, data.nx - 1.001f);
             float fz = Mathf.Clamp((z - data.z0) / data.cell, 0f, data.nz - 1.001f);
             int ix = (int)fx, iz = (int)fz;
             float u = fx - ix, v = fz - iz;
-            return Mathf.Lerp(Mathf.Lerp(ground[iz, ix], ground[iz, ix + 1], u),
-                Mathf.Lerp(ground[iz + 1, ix], ground[iz + 1, ix + 1], u), v);
+            int row = iz * data.nx + ix;
+            return Mathf.Lerp(Mathf.Lerp(data.heights[row], data.heights[row + 1], u),
+                Mathf.Lerp(data.heights[row + data.nx], data.heights[row + data.nx + 1], u), v);
         }
+
+        /// <summary>Altura del piso final (m).</summary>
+        private static float Ground(float x, float z) => ground.Height(x, z);
 
         private static int SideOf(Vector3 p, int i) => Vector3.Dot(p - path.Point(i), path.Right(i)) >= 0f ? 1 : -1;
-
-        // ---------------------------------------------------------------- terreno
-
-        private static List<Mesh> Terrain(Transform root, Material material)
-        {
-            int nx = data.nx, nz = data.nz;
-            ground = new float[nz, nx];
-            float far = LowestGround();
-            for (int iz = 0; iz < nz; iz++)
-            for (int ix = 0; ix < nx; ix++)
-            {
-                float x = data.x0 + ix * data.cell, z = data.z0 + iz * data.cell;
-                float dem = data.heights[iz * nx + ix];
-                float d = Nearest(x, z, BlendRadius, out int i);
-                float h = dem;
-                if (i >= 0)
-                {
-                    // Junto a la pista el suelo copia su altura (bajo las franjas de pasto, sin huecos ni cortes);
-                    // de 42 a 80 m pasa al relieve real con una curva suave t² (3 − 2t).
-                    // Con peralte, la altura sigue la inclinación de la sección del lado en que está el vértice
-                    Vector3 from = new Vector3(x, 0f, z) - path.Point(i);
-                    float flat = path.Point(i).y - TerrainDrop + path.LateralHeight(i, Vector3.Dot(from, path.Right(i)));
-                    float t = Mathf.Clamp01((d - FlatRadius) / (BlendRadius - FlatRadius));
-                    h = Mathf.Lerp(flat, dem, t * t * (3f - 2f * t));
-                }
-                // Borde de la grilla: pollera hasta el suelo lejano para que no se vea el corte.
-                if (ix == 0 || iz == 0 || ix == nx - 1 || iz == nz - 1) h = far;
-                ground[iz, ix] = h;
-            }
-
-            var meshes = new List<Mesh>();
-            var parent = new GameObject("Terrain").transform;
-            parent.SetParent(root, false);
-            for (int cz = 0; cz < nz - 1; cz += ChunkCells)
-            for (int cx = 0; cx < nx - 1; cx += ChunkCells)
-            {
-                int ex = Mathf.Min(cx + ChunkCells, nx - 1), ez = Mathf.Min(cz + ChunkCells, nz - 1);
-                float mx = data.x0 + (cx + ex) * 0.5f * data.cell, mz = data.z0 + (cz + ez) * 0.5f * data.cell;
-                float halfDiag = new Vector2(ex - cx, ez - cz).magnitude * 0.5f * data.cell;
-                float near = Nearest(mx, mz, 3000f, out _) - halfDiag;
-                // Lejos de la pista basta un vértice cada 15 m (malla 9 veces más liviana); el borde lleva una
-                // pollera de 4 m hacia abajo que tapa las grietas con las zonas vecinas de 5 m.
-                int step = near < FineRange ? 1 : 3;
-                var kit = new TerrainKit();
-                for (int iz = cz; iz <= ez; iz += step)
-                for (int ix = cx; ix <= ex; ix += step)
-                    kit.Add(Vertex(ix, iz));
-                int w = (ex - cx) / step + 1, hgt = (ez - cz) / step + 1;
-                for (int iz = 0; iz < hgt - 1; iz++)
-                for (int ix = 0; ix < w - 1; ix++)
-                {
-                    int a = iz * w + ix, b = a + 1, c = a + w, d = c + 1;
-                    kit.T.Add(a); kit.T.Add(c); kit.T.Add(d);
-                    kit.T.Add(a); kit.T.Add(d); kit.T.Add(b);
-                }
-                if (step > 1)
-                {
-                    var ring = new List<int>();
-                    for (int ix = 0; ix < w; ix++) ring.Add(ix);
-                    for (int iz = 1; iz < hgt; iz++) ring.Add(iz * w + w - 1);
-                    for (int ix = w - 2; ix >= 0; ix--) ring.Add((hgt - 1) * w + ix);
-                    for (int iz = hgt - 2; iz > 0; iz--) ring.Add(iz * w);
-                    int baseIdx = kit.V.Count;
-                    foreach (int r in ring) kit.AddDropped(r, 4f);
-                    for (int k = 0; k < ring.Count; k++)
-                    {
-                        int a = ring[k], b = ring[(k + 1) % ring.Count];
-                        int a2 = baseIdx + k, b2 = baseIdx + (k + 1) % ring.Count;
-                        // Las dos caras: la pollera se ve desde cualquier lado.
-                        kit.T.Add(a); kit.T.Add(b); kit.T.Add(b2);
-                        kit.T.Add(a); kit.T.Add(b2); kit.T.Add(a2);
-                        kit.T.Add(a); kit.T.Add(b2); kit.T.Add(b);
-                        kit.T.Add(a); kit.T.Add(a2); kit.T.Add(b2);
-                    }
-                }
-                var mesh = new Mesh { name = $"LagunaTerrain_{cx}_{cz}" };
-                mesh.SetVertices(kit.V);
-                mesh.SetNormals(kit.N);
-                mesh.SetUVs(0, kit.UV);
-                mesh.SetTriangles(kit.T, 0);
-                mesh.RecalculateBounds();
-                var go = new GameObject(mesh.name);
-                go.transform.SetParent(parent, false);
-                go.AddComponent<MeshFilter>().sharedMesh = mesh;
-                var r2 = go.AddComponent<MeshRenderer>();
-                r2.sharedMaterial = material;
-                r2.shadowCastingMode = ShadowCastingMode.Off;
-                go.isStatic = true;
-                if (near < ColliderRange)
-                {
-                    go.AddComponent<MeshCollider>().sharedMesh = mesh;
-                    go.AddComponent<Surface>().Type = SurfaceType.Grass;
-                }
-                meshes.Add(mesh);
-            }
-            return meshes;
-        }
-
-        private struct TerrainVertex
-        {
-            public Vector3 P, N;
-            public Vector2 UV;
-        }
-
-        private static TerrainVertex Vertex(int ix, int iz)
-        {
-            int nx = data.nx, nz = data.nz;
-            float x = data.x0 + ix * data.cell, z = data.z0 + iz * data.cell;
-            // Normal por diferencias centrales: igual en los bordes de dos zonas vecinas, así no hay costura.
-            float hx = ground[iz, Mathf.Min(ix + 1, nx - 1)] - ground[iz, Mathf.Max(ix - 1, 0)];
-            float hz = ground[Mathf.Min(iz + 1, nz - 1), ix] - ground[Mathf.Max(iz - 1, 0), ix];
-            return new TerrainVertex
-            {
-                P = new Vector3(x, ground[iz, ix], z),
-                N = new Vector3(-hx, 2f * data.cell, -hz).normalized,
-                UV = new Vector2(x / 10f, z / 10f)
-            };
-        }
-
-        private sealed class TerrainKit
-        {
-            public readonly List<Vector3> V = new List<Vector3>(), N = new List<Vector3>();
-            public readonly List<Vector2> UV = new List<Vector2>();
-            public readonly List<int> T = new List<int>();
-
-            public void Add(TerrainVertex v)
-            {
-                V.Add(v.P);
-                N.Add(v.N);
-                UV.Add(v.UV);
-            }
-
-            public void AddDropped(int i, float drop)
-            {
-                V.Add(V[i] + Vector3.down * drop);
-                N.Add(N[i]);
-                UV.Add(UV[i]);
-            }
-        }
 
         // ---------------------------------------------------------------- robles
 

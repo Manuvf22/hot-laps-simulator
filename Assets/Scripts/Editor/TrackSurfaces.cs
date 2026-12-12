@@ -15,7 +15,7 @@ namespace HotLaps.EditorTools
     {
         private const string Root = "Assets/Textures";
         private const float VergeWidth = 2.5f;       // m de transición después del piano
-        private const float VergeY = -0.012f;        // m, sobre el pasto y la tierra y bajo el asfalto
+        private const float VergeY = -0.0004f;        // m, sobre el pasto y la tierra y bajo el asfalto
         private const float CurbStripe = 2f;         // m por franja de color
 
         /// <summary>Normales como NormalMap, suavidad sin sRGB, 2K como máximo (1K los neumáticos).</summary>
@@ -208,20 +208,22 @@ namespace HotLaps.EditorTools
             Mesh mesh = asphalt.GetComponent<MeshFilter>().sharedMesh;
             float w = width * 0.5f;
             var uv2 = new Vector2[mesh.vertexCount];
-            // La cinta del asfalto tiene 4 vértices por tramo: izq y der del punto i, izq y der del i + 1
+            // La cinta del asfalto tiene, por tramo, AsphaltColumns cuadriláteros: izq y der del punto i, izq y der del i + 1
+            const int columns = TrackBuilder.AsphaltColumns;
             for (int k = 0; k + 3 < uv2.Length; k += 4)
             {
-                int i = k / 4, j = path.Wrap(i + 1);
-                uv2[k] = new Vector2(-w - offset[i], braking[i]);
-                uv2[k + 1] = new Vector2(w - offset[i], braking[i]);
-                uv2[k + 2] = new Vector2(-w - offset[j], braking[j]);
-                uv2[k + 3] = new Vector2(w - offset[j], braking[j]);
+                int i = k / 4 / columns, j = path.Wrap(i + 1), c = k / 4 % columns;
+                float left = -w + width * c / columns, right = -w + width * (c + 1) / columns;
+                uv2[k] = new Vector2(left - offset[i], braking[i]);
+                uv2[k + 1] = new Vector2(right - offset[i], braking[i]);
+                uv2[k + 2] = new Vector2(left - offset[j], braking[j]);
+                uv2[k + 3] = new Vector2(right - offset[j], braking[j]);
             }
             mesh.uv2 = uv2;
         }
 
         /// <summary>Franja de tierra que se deshace en el pasto, a los dos lados del asfalto (sin collider).</summary>
-        public static Mesh Verge(Transform trackRoot, TrackPath path, float width, Material material)
+        public static Mesh Verge(Transform trackRoot, TrackPath path, float width, Material material, GroundMesh ground = null)
         {
             var v = new List<Vector3>();
             var uv2 = new List<Vector2>();
@@ -239,6 +241,11 @@ namespace HotLaps.EditorTools
                         Vector3 up = Vector3.up * VergeY;
                         v.Add(path.At(i, side * offsets[low]) + up); v.Add(path.At(i, side * offsets[high]) + up);
                         v.Add(path.At(j, side * offsets[low]) + up); v.Add(path.At(j, side * offsets[high]) + up);
+                        // Del piano para afuera se apoya en el piso (que sigue inclinado y se acerca al tramo vecino).
+                        if (ground != null)
+                            for (int q = k; q < v.Count; q++)
+                                if (offsets[((q - k) % 2 == 0) ? low : high] > edge)
+                                    v[q] = new Vector3(v[q].x, ground.Height(v[q].x, v[q].z) - 0.009f, v[q].z);
                         var first = new Vector2(cover[low], 0f);
                         var second = new Vector2(cover[high], 0f);
                         uv2.Add(first); uv2.Add(second); uv2.Add(first); uv2.Add(second);

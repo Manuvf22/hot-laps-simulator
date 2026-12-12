@@ -22,7 +22,7 @@ namespace HotLaps.Tests
         private TrackPath path;
         private float time;
 
-        private void Build(string id, float metersBeforeFinish = 30f)
+        private void Build(string id, float metersBeforeFinish = 30f, float lateral = 0f)
         {
             UnityEngine.Physics.simulationMode = SimulationMode.Script;
             def = TrackCatalog.Get(id);
@@ -30,6 +30,16 @@ namespace HotLaps.Tests
             trackRoot = new GameObject("Track");
             TrackBuilder.Build(trackRoot.transform, def, path, default);
             (Vector3 p, Quaternion r) = TrackSession.StartPose(path, def.FinishDistance, metersBeforeFinish);
+            if (lateral != 0f)
+            {
+                // Desplazado desde el vamos (mover el auto ya creado lo dispara al aire): misma altura sobre el piso.
+                UnityEngine.Physics.SyncTransforms();
+                float s = path.WrapDistance(def.FinishDistance - metersBeforeFinish);
+                Vector3 centre = path.PositionAt(s);
+                Vector3 side = centre + Vector3.Cross(Vector3.up, path.ForwardAt(s)).normalized * lateral;
+                Assert.IsTrue(UnityEngine.Physics.Raycast(side + Vector3.up * 20f, Vector3.down, out RaycastHit hit, 60f), "sin piso en la largada");
+                p = hit.point + (p - centre);
+            }
             Spawn(p, r);
         }
 
@@ -59,9 +69,16 @@ namespace HotLaps.Tests
             UnityEngine.Physics.simulationMode = SimulationMode.FixedUpdate;
         }
 
-        private void Step(float lateralTarget = 0f)
+        private void Step(float lateralTarget = 0f, float maxSpeed = MaxSpeed)
         {
-            car.ExternalControls = Autopilot.Drive(path, session.Distance, car.transform, car.Speed, MaxSpeed, lateralTarget);
+            car.ExternalControls = Autopilot.Drive(path, session.Distance, car.transform, car.Speed, maxSpeed, lateralTarget);
+            // Casi parado y con el volante a fondo, el piloto da 15 % de acelerador y el auto no arranca.
+            if (car.Speed < 3f && car.ExternalControls.Brake < 0.05f)
+            {
+                CarControls c = car.ExternalControls;
+                c.Throttle = 1f;
+                car.ExternalControls = c;
+            }
             car.Step(Dt);
             UnityEngine.Physics.Simulate(Dt);
             time += Dt;
@@ -182,13 +199,75 @@ namespace HotLaps.Tests
             bool wasOff = false;
             for (float t = 0f; t < 6f; t += Dt)
             {
-                Step(target);
+                // El pasto agarra 0,55 g: se dobla a lo sumo a 0,35 g. La paralela tiene otro radio (por dentro R − o); para cada
+                // punto de los próximos 100 m, v = √(0,35·g·R + 2·a·d) frenando a a = 2 m/s². En las rectas, 60 km/h.
+                float speed = MaxSpeed;
+                for (float d = 0f; d <= 100f; d += 2f)
+                {
+                    float c = path.Curvature(Mathf.RoundToInt(path.WrapDistance(session.Distance + d) / path.Step));
+                    if (Mathf.Abs(c) < 1e-3f) continue;
+                    float radius = Mathf.Max(4f, 1f / Mathf.Abs(c) - target * Mathf.Sign(c));
+                    speed = Mathf.Min(speed, Mathf.Sqrt(0.35f * CarSpecs.Gravity * radius + 2f * 2f * d));
+                }
+                Step(target, speed);
                 wasOff |= session.OffTrack;
             }
             Debug.Log($"[Límites {id}] lateral {session.Lateral:F1} m, afuera {wasOff}, inválida {session.Timer.CurrentInvalid} ({session.Timer.InvalidReason})");
             Assert.IsTrue(wasOff, "nunca quedaron las 4 ruedas afuera");
             Assert.IsTrue(session.Timer.CurrentInvalid);
             Assert.AreEqual("4 ruedas afuera", session.Timer.InvalidReason);
+        }
+
+        /// <summary>
+        /// Fuera de la pista: una vuelta a 60 km/h desplazado 4, 8 y 15 m del borde del asfalto, a cada lado. El piso no puede
+        /// tener escalones: ninguna rueda supera 3 veces su carga estática y el auto no queda más de 0,3 s en el aire.
+        /// </summary>
+        [Test]
+        public void OffTrackLapHasNoSteps(
+            [Values(TrackCatalog.OwnId, TrackCatalog.LagunaSecaId)] string id,
+            [Values(-15f, -8f, -4f, 0f, 4f, 8f, 15f)] float offset)
+        {
+            float lateral = offset == 0f ? 0f : Mathf.Sign(offset) * (TrackCatalog.Get(id).Width * 0.5f + Mathf.Abs(offset));
+            Build(id, lateral: lateral);
+            // Se mide el piso: sin barreras, para que un derrape del piloto automático en el pasto no termine contra ellas.
+            foreach (Transform child in trackRoot.transform)
+                if (child.name.StartsWith("Barrier")) child.gameObject.SetActive(false);
+            float travelled = 0f, lastS = session.Distance, air = 0f, maxAir = 0f, maxLoad = 0f, loadS = 0f, airS = 0f;
+            float checkTime = 60f, checkDistance = 0f;
+            while (travelled < path.Length)
+            {
+                Assert.Less(time, 800f, $"no completó la vuelta (s = {session.Distance:F0} m)");
+                // Del lado de adentro de una curva cerrada la paralela se pliega: se limita a 1 − o·κ ≥ 0,3.
+                float ahead = session.Distance + 6f + 0.45f * car.Speed;
+                float k = path.Curvature(Mathf.RoundToInt(path.WrapDistance(ahead) / path.Step));
+                float target = lateral * k > 0.7f ? 0.7f / k : lateral;
+                Step(target);
+
+                travelled += path.DeltaDistance(lastS, session.Distance);
+                lastS = session.Distance;
+                if (time >= checkTime)
+                {
+                    Assert.Greater(travelled - checkDistance, 30f, $"quedó trabado cerca de s = {session.Distance:F0} m (lateral {session.Lateral:F1} m, {car.Speed * 3.6f:F0} km/h, " +
+                        $"altura sobre la pista {car.transform.position.y - path.HeightAt(session.Distance):F2} m, piso {car.Wheels[0].Surface}{car.Wheels[0].Grounded} g {car.GearLabel} th {car.ExternalControls.Throttle:F2} br {car.ExternalControls.Brake:F2} st {car.ExternalControls.Steer:F2} up {car.transform.up.y:F2} w {car.Wheels[2].Tire.AngularVelocity:F1} rpm {car.Powertrain.EngineRpm:F0})");
+                    checkDistance = travelled;
+                    checkTime += 60f;
+                }
+                if (time < 1f) continue;   // se está apoyando
+
+                bool grounded = false;
+                for (int i = 0; i < 4; i++)
+                {
+                    WheelData w = car.Wheels[i];
+                    grounded |= w.Grounded;
+                    float ratio = w.Fz / car.Setup.StaticWheelLoad(i < 2);
+                    if (ratio > maxLoad) { maxLoad = ratio; loadS = session.Distance; }
+                }
+                air = grounded ? 0f : air + Dt;
+                if (air > maxAir) { maxAir = air; airS = session.Distance; }
+            }
+            Debug.Log($"[Pasto {id} {offset:+0;-0} m] carga máx {maxLoad:F2}× (s = {loadS:F0}), en el aire máx {maxAir:F2} s (s = {airS:F0})");
+            Assert.LessOrEqual(maxLoad, 3f, $"golpe cerca de s = {loadS:F0} m");
+            Assert.LessOrEqual(maxAir, 0.3f, $"voló cerca de s = {airS:F0} m");
         }
 
         /// <summary>Frenado (caja manual, freno a fondo) en la pendiente más empinada de Laguna Seca: deriva &lt; 5 cm en 5 s.</summary>
