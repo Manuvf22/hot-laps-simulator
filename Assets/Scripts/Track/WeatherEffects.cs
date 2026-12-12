@@ -153,20 +153,8 @@ namespace HotLaps.Track
             renderer.velocityScale = 0.04f;
             renderer.lengthScale = 1f;
             renderer.shadowCastingMode = ShadowCastingMode.Off;
-            Shader shader = Shader.Find("Universal Render Pipeline/Particles/Unlit");
-            if (shader != null)
-            {
-                rainMaterial = new Material(shader);
-                rainMaterial.SetFloat("_Surface", 1f);
-                rainMaterial.SetFloat("_Blend", 0f);
-                rainMaterial.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
-                rainMaterial.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
-                rainMaterial.SetFloat("_ZWrite", 0f);
-                rainMaterial.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
-                rainMaterial.renderQueue = (int)RenderQueue.Transparent;
-                rainMaterial.SetColor("_BaseColor", Color.white);
-                renderer.sharedMaterial = rainMaterial;
-            }
+            rainMaterial = new Material(Resources.Load<Material>("Decal"));
+            renderer.sharedMaterial = rainMaterial;
         }
 
         private void FollowCamera()

@@ -43,14 +43,11 @@ namespace HotLaps.Vehicle
             lastAlpha = new float[n];
             lastPoint = new Vector3[n];
 
-            Shader particles = Shader.Find("Universal Render Pipeline/Particles/Unlit");
-            markMaterial = new Material(particles);
-            SetTransparent(markMaterial);
-            markMaterial.SetColor("_BaseColor", Color.white);
-
+            // Resources/Decal (shader HotLaps/Decal): así el build lo incluye. Respeta la profundidad, no escribe en ella.
+            var decal = Resources.Load<Material>("Decal");
+            markMaterial = new Material(decal);
             BuildMarkMesh();
-            smokeMaterial = new Material(particles);
-            SetTransparent(smokeMaterial);
+            smokeMaterial = new Material(decal);
             smokeMaterial.SetTexture("_BaseMap", SoftDot());
             smoke = new ParticleSystem[n];
             for (int i = 0; i < n; i++) smoke[i] = BuildSmoke(Car.Wheels[i].Name);
@@ -100,7 +97,7 @@ namespace HotLaps.Vehicle
                 bool marking = onSolid && vs > MarkSlipSpeed;
                 if (!marking) { wasMarking[i] = false; continue; }
                 float alpha = Mathf.InverseLerp(MarkSlipSpeed, FullMarkSlipSpeed, vs) * 0.8f + 0.2f;
-                Vector3 center = w.ContactPoint + w.Normal * 0.02f;   // apenas sobre el piso para que no titile
+                Vector3 center = w.ContactPoint + w.Normal * 0.01f;   // apenas sobre el piso; el shader además las acerca a la cámara
                 Vector3 side = Vector3.Cross(w.Normal, (center - lastPoint[i]).sqrMagnitude > 1e-4f
                     ? (center - lastPoint[i]).normalized : w.Forward).normalized * (TireWidth * 0.5f);
                 Vector3 left = center - side, right = center + side;
@@ -172,17 +169,6 @@ namespace HotLaps.Vehicle
             renderer.sharedMaterial = smokeMaterial;
             ps.Play();
             return ps;
-        }
-
-        private static void SetTransparent(Material m)
-        {
-            m.SetFloat("_Surface", 1f);
-            m.SetFloat("_Blend", 0f);
-            m.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
-            m.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
-            m.SetFloat("_ZWrite", 0f);
-            m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
-            m.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
         }
 
         /// <summary>Textura de humo: alfa = (1 − r)² con r la distancia al centro (0..1).</summary>
