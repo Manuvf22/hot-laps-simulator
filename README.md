@@ -1,20 +1,26 @@
-# Hot Laps MX-5
+# Hot Laps
 
-Simulador de un Mazda MX-5 NA 1.6 en un circuito propio, contra el reloj. Proyecto final de Simuladores (UAI).
-Unity 6.3 LTS, URP, física propia (sin WheelCollider).
+Simulador de conducción contra el reloj: dos autos (Mazda MX-5 NA 1.6 y BMW M3 E30 Sport Evolution) en dos circuitos
+(uno propio y WeatherTech Raceway Laguna Seca). Proyecto final de Simuladores (UAI).
+Unity 6.3 LTS, URP, física propia (sin WheelCollider). La explicación de la física está en [DEFENSA.md](DEFENSA.md).
 
 ## Cómo correrlo
 
-**Build:** abrir `Build/HotLapsMX5.exe`. Arranca en el circuito, con el auto retenido en boxes.
-Elegí el setup en el panel y tocá **Salir a pista**.
+**Build:** abrir `Build/HotLapsMX5.exe`. Arranca en el menú: **Jugar** (auto y circuito), **Validación**, **Controles**,
+**Tiempos**, **Opciones** y **Salir**. En pista el auto arranca retenido en boxes: elegí el setup y tocá **Salir a pista**.
 
-**Desde el editor:** abrir el proyecto con Unity 6.3 y la escena `Assets/Scenes/Circuit.unity` (o `Validation.unity`) y darle Play.
-Las escenas se regeneran con el menú `HotLaps/`:
-- `Construir circuito` → `Circuit.unity`
-- `Construir escena de validación` → `Validation.unity`
-- `Construir escena de prueba` → `TestDrive.unity` (plano con rampa, slalom y círculos)
+**Desde el editor:** abrir el proyecto con Unity 6.3, la escena `Assets/Scenes/Menu.unity` y darle Play.
 
-**Rehacer el build:** `File > Build Profiles > Windows > Build`, con las escenas `Circuit` y `Validation` en ese orden.
+| Escena | Contenido | Menú que la regenera |
+|---|---|---|
+| `Menu.unity` | menú principal y elección de auto y circuito | `HotLaps/Construir menú` |
+| `Circuit.unity` | circuito propio (~2 km) | `HotLaps/Construir circuito` |
+| `LagunaSeca.unity` | Laguna Seca (3602 m, con desnivel y peralte) | `HotLaps/Construir Laguna Seca` |
+| `Validation.unity` | recta de 8 km para validar el auto | `HotLaps/Construir escena de validación` |
+| `TestDrive.unity` | plano de prueba con rampa, slalom y círculos | `HotLaps/Construir escena de prueba` |
+
+**Rehacer el build:** `File > Build Profiles > Windows > Build`, con las escenas `Menu`, `Circuit`, `Validation` y
+`LagunaSeca` en ese orden.
 
 ## Controles
 
@@ -25,61 +31,94 @@ Las escenas se regeneran con el menú `HotLaps/`:
 | Subir / bajar marcha | E / Q | B / X |
 | Freno de mano | Espacio | A |
 | Caja automática sí/no | T | — |
-| Cámara (cockpit, capó, exterior) | C | Y |
-| Volver a boxes (descarta la vuelta) | Tab | Start |
+| Cámara | C | Y |
+| Faros | L | — |
+| Mirar atrás (mantener) | B | LB |
+| Espejo virtual (cámaras exteriores) | V | — |
+| Cámara libre: orbitar / acercar | mouse / rueda | stick derecho |
+| Volver a boxes (descarta la vuelta) | Tab | cruz abajo |
 | Volver a la pista (invalida la vuelta) | R | Select |
+| Reiniciar la vuelta (lanzada) | Retroceso | cruz arriba |
 | Cerrar el aviso de vuelta | Enter | — |
-| Mostrar/ocultar HUD | H | — |
-| Datos de depuración | F3 | — |
-| Ir al circuito / a la validación | F1 / F2 | — |
+| Pausa | Esc | Start |
+| Modo foto (en pausa) | P | — |
+| Ocultar HUD / fantasma | H / G | — |
+| Valores de depuración / piloto automático | F3 / F9 | — |
+| Circuito / validación | F1 / F2 | — |
 
 - Arranca con caja automática. La marcha atrás entra con S estando detenido, soltándola y volviéndola a pisar.
-- El volante Moza R5 es opcional (Fase 8); sin él se juega con teclado o joystick.
+- **Cámaras** (en orden con C): cabina, casco (la cabeza se mueve y mira al vértice), capó, paragolpes, techo, exterior,
+  rueda trasera, suspensión delantera y libre. En la repetición, C cambia la vista y Esc sale.
+- **Modo foto:** arrastrar orbita, la rueda acerca, Q/E cambian la focal, Z/X el diafragma, H oculta la ayuda,
+  Enter guarda y P o Esc salen.
+- **Opciones:** volumen, sensibilidad, km/h o mph, calidad (Baja, Media, Alta), movimiento de cabeza (0 = apagado),
+  campo de visión y posición del asiento (por auto) y trazada recomendada.
+- El volante es opcional (Fase 8 del plan): el juego anda completo con teclado o joystick.
 
 ## Validación (F2)
 
-Recta de 8 km. El botón **Correr validación** vuelve el auto al inicio con el setup de fábrica y acelera a fondo
-120 s solos, con caja automática (la prueba corre a 4× para no esperar dos minutos). Muestra real / simulado / error %.
+El botón **Correr validación** vuelve el auto al inicio con el setup de fábrica y acelera a fondo 120 s con caja
+automática (a 4×). Muestra real / simulado / error %. El auto se elige en el menú.
 
-| | Real | Simulado | Error |
-|---|---|---|---|
-| 0–100 km/h | 8,7 s | 8,78 s | +1,0 % |
-| Velocidad máxima | 185 km/h | 188,2 km/h | +1,7 % |
+| Auto | | Real | Simulado | Error |
+|---|---|---|---|---|
+| Mazda MX-5 NA 1.6 | 0–100 km/h | 8,7 s | 8,78 s | +1,0 % |
+| | Velocidad máxima | 185 km/h | 188,2 km/h | +1,7 % |
+| BMW M3 E30 Sport Evolution | 0–100 km/h | 6,5 s | 6,77 s | +4,2 % |
+| | Velocidad máxima | 248 km/h | 248,7 km/h | +0,3 % |
 
-Tolerancia: 8,7 ± 0,4 s y 185 ± 5 km/h. Lo mismo se comprueba en el test `ValidationPlayModeTests`.
+Tolerancia: ± 0,4 s y ± 5 km/h. Lo mismo se comprueba en los tests de PlayMode.
 
 ## Dónde quedan los archivos
 
-Todo va a `Application.persistentDataPath`, que en Windows es:
+`Application.persistentDataPath`, en Windows `%USERPROFILE%\AppData\LocalLow\Manuel Vega Fabbro\Hot Laps\`:
 
-```
-%USERPROFILE%\AppData\LocalLow\DefaultCompany\HOT LAPS SIMULATOR\
-```
-
-- `sesion_AAAA-MM-DD_HH-mm-ss\` — una carpeta por sesión:
+- `sesion_AAAA-MM-DD_HH-mm-ss_…\` — una carpeta por sesión:
   - `vueltas.csv`: vuelta, tiempo, sectores, velocidad máxima, válida, setup.
   - `cambios.csv`: cada cambio de setup (hora, vuelta, parámetro, valor anterior y nuevo).
   - `telemetria_vuelta_N.csv`: 20 Hz (velocidad, rpm, marcha, pedales, volante, G).
   - `setups\<id>.json`: cada setup usado en una vuelta.
-- `Setups\`: los setups guardados desde el panel.
+- `lap_history….json`: récords por auto y circuito, con los mejores sectores (vuelta ideal) y el setup de cada vuelta.
+- `Setups\` (y `Setups\e30\`): los setups guardados desde el panel.
+- Las fotos del modo foto van a `Capturas/fotos/`, al lado del juego.
 
 Los CSV usan punto decimal y coma como separador (`InvariantCulture`), así abren bien en cualquier Windows.
 
 ## Tests
 
-`Window > General > Test Runner`: EditMode (física pura, banco de aceleración, circuito, registro) y PlayMode
-(auto completo, circuito, setup, validación y setups extremos).
+`Window > General > Test Runner`: EditMode (física pura, banco de aceleración, circuitos, cámaras, sonido, registro) y
+PlayMode (autos completos, circuitos, piloto automático, setup, validación y setups extremos).
 
 ## Créditos
 
-"1990 Mazda Miata NA" (https://sketchfab.com/3d-models/1990-mazda-miata-na-7acee5044310499f85df631b203227b5) by Ricy (https://sketchfab.com/ngon_3d) is licensed under CC BY 4.0 (http://creativecommons.org/licenses/by/4.0/). Modificado.
+**Modelos 3D**
+- "1990 Mazda Miata NA" (https://sketchfab.com/3d-models/1990-mazda-miata-na-7acee5044310499f85df631b203227b5) by Ricy
+  (https://sketchfab.com/ngon_3d), CC BY 4.0 (http://creativecommons.org/licenses/by/4.0/). Modificado.
+- "1990 BMW M3 Sport Evolution (E30)"
+  (https://sketchfab.com/3d-models/1990-bmw-m3-sport-evolution-e30-99eaf66a49764c13b80bf8145ebefb2d) by OUTPISTON
+  (https://sketchfab.com/outpiston), CC BY-NC-SA 4.0 (http://creativecommons.org/licenses/by-nc-sa/4.0/).
+  Modificado (sin motor, menos triángulos, ruedas separadas, pintura blanca). Uso no comercial.
+- Tribunas, boxes, carpas, carteles y postes: Kenney, Racing Kit 2.0 (www.kenney.nl), CC0.
+- Piloto, árboles, muros, puentes y edificios de Laguna: generados por código en este proyecto.
 
-"1990 BMW M3 Sport Evolution (E30)" (https://sketchfab.com/3d-models/1990-bmw-m3-sport-evolution-e30-99eaf66a49764c13b80bf8145ebefb2d) by OUTPISTON (https://sketchfab.com/outpiston) is licensed under CC Attribution-NonCommercial-ShareAlike (http://creativecommons.org/licenses/by-nc-sa/4.0/). Modificado (sin motor, menos triángulos, ruedas separadas, pintura blanca).
+**Texturas y cielos:** ambientCG y Poly Haven, todos CC0; autor y link de cada uno en
+[Assets/Textures/README.md](Assets/Textures/README.md).
 
-Laguna Seca:
+**Sonidos** (detalle en [Tools/audio/fuentes.json](Tools/audio/fuentes.json))
+- "Eunos Roadster revving" de Walter_Odington (https://freesound.org/s/18620/), CC0.
+- "Mazda MX-5 start and stop, interior" de TurboTheSergal (https://freesound.org/s/523351/), CC BY 4.0
+  (http://creativecommons.org/licenses/by/4.0/). Recortado y convertido en loop.
+- El motor del M3, las cubiertas, la grava, el pasto, el viento y los golpes se generan por código.
+
+**Laguna Seca**
 - Trazado, muros, puentes y edificios: © OpenStreetMap contributors (ODbL).
-- Relieve: USGS 3DEP (dominio público).
+- Relieve y peralte: USGS 3DEP (dominio público).
 - Foto aérea del suelo: NAIP, USDA, servida por USGS The National Map (dominio público).
-- Logos de los carteles (Wikimedia Commons, marcados como dominio público por ser tipografía o forma simple): WeatherTech Raceway Laguna Seca, Mazda, Bosch, Yokohama, Yamaha, GoPro y Road & Track. Son marcas registradas de sus dueños y se usan solo como referencia del circuito real. Con `useRealBranding` apagado (componente `BrandingSwitch` del objeto Branding) se reemplazan por carteles neutros.
-- Fotos de referencia (no están en el juego): Wikimedia Commons, con las licencias de `TrackData/LagunaSeca/fotos/fuentes.json` (CC BY 2.0, CC BY-SA 2.0/3.0/4.0 y dominio público).
-- Texturas hechas por código para este proyecto: alambrado, detalle del suelo, grava y franjas de la barrera. Los robles, muros, puentes y edificios también se generan por código: no hay modelos 3D descargados.
+- Logos de los carteles (Wikimedia Commons, dominio público por ser tipografía o forma simple): WeatherTech Raceway
+  Laguna Seca, Mazda, Bosch, Yokohama, Yamaha, GoPro y Road & Track. Son marcas registradas de sus dueños y se usan
+  solo como referencia del circuito real. Con `useRealBranding` apagado (componente `BrandingSwitch` del objeto
+  Branding) se reemplazan por carteles neutros.
+- Fotos de referencia (no están en el juego): Wikimedia Commons, con las licencias de
+  `TrackData/LagunaSeca/fotos/fuentes.json` (CC BY 2.0, CC BY-SA 2.0/3.0/4.0 y dominio público).
+
+Mazda, BMW y los demás nombres son marcas de sus dueños; este proyecto es académico y no tiene relación con ellos.
