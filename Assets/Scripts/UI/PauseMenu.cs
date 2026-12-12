@@ -129,7 +129,7 @@ namespace HotLaps.UI
         private GamepadNavigator navigator;
         private PhotoMode photo;
 
-        private void EnterPhoto()
+        public void EnterPhoto()
         {
             overlay.style.display = DisplayStyle.None;
             photo.Enter(GetComponent<UIDocument>().rootVisualElement);

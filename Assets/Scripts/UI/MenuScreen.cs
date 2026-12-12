@@ -83,6 +83,20 @@ namespace HotLaps.UI
 
         private GamepadNavigator navigator;
 
+        /// <summary>Abre una pantalla por nombre: cars, tracks, controls, options, times o home. La usa la prueba del build.</summary>
+        public void Open(string screen)
+        {
+            switch (screen)
+            {
+                case "cars": ShowCars(); break;
+                case "tracks": RefreshTracks(); ShowTracks(); break;
+                case "controls": ShowControls(); break;
+                case "options": ShowOptions(); break;
+                case "times": ShowTimes(); break;
+                default: HideAll(); break;
+            }
+        }
+
         /// <summary>B en el mando: de los circuitos vuelve al auto; de cualquier otro panel, al menú.</summary>
         private void Back()
         {

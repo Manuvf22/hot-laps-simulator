@@ -1,0 +1,215 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Text;
+using HotLaps.Track;
+using HotLaps.Vehicle;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+namespace HotLaps.UI
+{
+    /// <summary>
+    /// Prueba del build sin intervención. Con el argumento -smoketest recorre el menú y, para cada auto y circuito,
+    /// abre el setup, da una vuelta con el piloto automático y abre la pausa y el modo foto. Escribe un log con las
+    /// excepciones, los errores de consola, los fps y los tiempos de carga, y sale (código 0 si no hubo errores).
+    /// Argumentos: -smokelog &lt;archivo&gt;, -smokequality 0..2. No toca los datos guardados del jugador.
+    /// </summary>
+    public sealed class SmokeTest : MonoBehaviour
+    {
+        private const float FpsSeconds = 15f;      // tiempo real midiendo fps en cada combinación
+        private const float LapTimeScale = 6f;     // el resto de la vuelta se corre acelerado
+        private const float LapTimeout = 700f;     // s de juego
+
+        private readonly StringBuilder log = new StringBuilder();
+        private readonly List<string> errors = new List<string>();
+        private readonly List<string> failures = new List<string>();
+        private readonly object errorLock = new object();
+        private int errorCount, exceptionCount;
+        private string logPath;
+
+        private static string Argument(string name)
+        {
+            string[] args = Environment.GetCommandLineArgs();
+            for (int i = 0; i < args.Length - 1; i++)
+                if (args[i] == name) return args[i + 1];
+            return null;
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        private static void Create()
+        {
+            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-smoketest") < 0) return;
+            UserData.Isolate(Path.Combine(Application.temporaryCachePath, "smoketest-" + DateTime.Now.Ticks));
+            var go = new GameObject("SmokeTest");
+            DontDestroyOnLoad(go);
+            go.AddComponent<SmokeTest>();
+        }
+
+        private void Awake()
+        {
+            logPath = Argument("-smokelog") ?? Path.GetFullPath(Path.Combine(Application.dataPath, "..", "smoketest.log"));
+            Application.runInBackground = true;
+            Application.logMessageReceivedThreaded += OnLog;
+        }
+
+        private void OnDestroy() => Application.logMessageReceivedThreaded -= OnLog;
+
+        private void OnLog(string message, string stack, LogType type)
+        {
+            if (type != LogType.Error && type != LogType.Exception && type != LogType.Assert) return;
+            lock (errorLock)
+            {
+                if (type == LogType.Exception) exceptionCount++; else errorCount++;
+                if (errors.Count < 30) errors.Add($"[{type}] {message}\n{stack}".Trim());
+            }
+        }
+
+        private void Line(string text)
+        {
+            log.AppendLine(text);
+            File.WriteAllText(logPath, log.ToString());   // se escribe a medida: si el juego se cuelga queda lo andado
+        }
+
+        private static string F(float v, string format = "0.0") => v.ToString(format, CultureInfo.InvariantCulture);
+
+        private IEnumerator Start()
+        {
+            Line("HOT LAPS smoketest  " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture));
+            if (int.TryParse(Argument("-smokequality"), out int quality)) GameSettings.Quality = quality;
+            QualitySettings.vSyncCount = 0;           // fps reales, sin el tope del monitor
+            Application.targetFrameRate = -1;
+            Line($"calidad {GameSettings.QualityNames[GameSettings.Quality]}  {Screen.width}x{Screen.height}  " +
+                 $"{SystemInfo.graphicsDeviceName}  arranque {F(Time.realtimeSinceStartup)} s");
+            yield return null;
+            yield return WaitScene(SceneSwitcher.MenuScene);
+
+            foreach (string car in new[] { "mx5", "e30" })
+                foreach (string track in TrackCatalog.Ids)
+                    yield return Combination(car, track);
+
+            yield return Load(SceneSwitcher.MenuScene);
+            Finish();
+        }
+
+        private static IEnumerator WaitScene(string scene)
+        {
+            float limit = Time.realtimeSinceStartup + 60f;
+            while (SceneManager.GetActiveScene().name != scene && Time.realtimeSinceStartup < limit) yield return null;
+            yield return null;
+        }
+
+        /// <summary>Carga una escena y mide desde el pedido hasta el segundo cuadro ya cargado, y el cuadro más largo.</summary>
+        private IEnumerator Load(string scene)
+        {
+            float start = Time.realtimeSinceStartup, worst = 0f, last = start;
+            SceneSwitcher.Load(scene);
+            float limit = start + 90f;
+            while (SceneManager.GetActiveScene().name != scene && Time.realtimeSinceStartup < limit)
+            {
+                yield return null;
+                worst = Mathf.Max(worst, Time.realtimeSinceStartup - last);
+                last = Time.realtimeSinceStartup;
+            }
+            yield return null;
+            yield return null;
+            float now = Time.realtimeSinceStartup;
+            worst = Mathf.Max(worst, now - last);
+            if (SceneManager.GetActiveScene().name != scene) failures.Add("no cargó la escena " + scene);
+            Line($"  carga de {scene}: {F(now - start, "0.00")} s (cuadro más largo {F(worst, "0.00")} s)");
+        }
+
+        private IEnumerator Combination(string car, string track)
+        {
+            Line($"== {car} en {track}");
+            yield return Load(SceneSwitcher.MenuScene);
+            var menu = FindFirstObjectByType<MenuScreen>();
+            if (menu == null) { failures.Add("no está el menú"); yield break; }
+            foreach (string screen in new[] { "controls", "options", "times", "cars" })
+            {
+                menu.Open(screen);
+                yield return new WaitForSecondsRealtime(0.4f);
+            }
+            GameSettings.CarId = car;
+            menu.ShowcaseCar(car);
+            menu.Open("tracks");
+            yield return new WaitForSecondsRealtime(0.4f);
+
+            yield return Load(TrackCatalog.SceneName(track));
+            var session = FindFirstObjectByType<TrackSession>();
+            var pilot = FindFirstObjectByType<AutopilotDriver>();
+            var pits = FindFirstObjectByType<Pits>();
+            var pause = FindFirstObjectByType<PauseMenu>();
+            if (session == null || pilot == null || pits == null || pause == null)
+            {
+                failures.Add($"{car}/{track}: faltan objetos en la escena");
+                yield break;
+            }
+            yield return new WaitForSecondsRealtime(1.5f);       // en boxes, con el panel de setup abierto
+            if (!pits.InPits) failures.Add($"{car}/{track}: no arrancó en boxes");
+
+            var laps = new List<LapResult>();
+            session.Timer.LapCompleted += laps.Add;
+            pits.Exit();
+            pilot.SetActive(true);
+
+            // fps a velocidad normal, mientras maneja
+            var frames = new List<float>(4000);
+            yield return new WaitForSecondsRealtime(1f);
+            float until = Time.realtimeSinceStartup + FpsSeconds;
+            while (Time.realtimeSinceStartup < until)
+            {
+                yield return null;
+                frames.Add(Time.unscaledDeltaTime);
+            }
+            Report(frames);
+
+            pause.Pause();
+            yield return new WaitForSecondsRealtime(0.5f);
+            pause.EnterPhoto();
+            yield return new WaitForSecondsRealtime(1f);
+            var photo = FindFirstObjectByType<PhotoMode>();
+            if (!PhotoMode.Active) failures.Add($"{car}/{track}: no abrió el modo foto");
+            else photo.Exit();
+            yield return new WaitForSecondsRealtime(0.3f);
+            pause.Resume();
+
+            Time.timeScale = LapTimeScale;
+            float limit = Time.time + LapTimeout;
+            while (laps.Count == 0 && Time.time < limit) yield return null;
+            Time.timeScale = 1f;
+            if (laps.Count == 0) failures.Add($"{car}/{track}: no terminó la vuelta (s = {F(session.Distance, "0")} m)");
+            else Line($"  vuelta {F(laps[0].Time, "0.000")} s {(laps[0].Valid ? "válida" : "inválida: " + laps[0].InvalidReason)}");
+
+            pilot.SetActive(false);
+            pits.Enter();
+            yield return new WaitForSecondsRealtime(1f);
+        }
+
+        private void Report(List<float> frames)
+        {
+            if (frames.Count == 0) return;
+            float total = 0f, worst = 0f;
+            foreach (float dt in frames) { total += dt; worst = Mathf.Max(worst, dt); }
+            var sorted = new List<float>(frames);
+            sorted.Sort();
+            float p99 = sorted[Mathf.Min(sorted.Count - 1, (int)(sorted.Count * 0.99f))];
+            Line($"  fps promedio {F(frames.Count / total)}  1 % peor {F(1f / p99)}  mínimo {F(1f / worst)}");
+        }
+
+        private void Finish()
+        {
+            lock (errorLock)
+            {
+                Line($"excepciones {exceptionCount}  errores de consola {errorCount}");
+                foreach (string e in errors) Line(e);
+            }
+            foreach (string f in failures) Line("FALLA: " + f);
+            bool ok = failures.Count == 0 && errorCount == 0 && exceptionCount == 0;
+            Line(ok ? "RESULTADO: OK" : "RESULTADO: CON PROBLEMAS");
+            Application.Quit(ok ? 0 : 1);
+        }
+    }
+}
