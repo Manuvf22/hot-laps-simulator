@@ -78,8 +78,27 @@ namespace HotLaps.EditorTools
 
             ApplyLightOverrides(materialFolder);
             ApplyLooks(materialFolder);
+            MarkNormalMaps(materialFolder);
             if (changed) importer.SaveAndReimport();
             return AssetDatabase.LoadAssetAtPath<GameObject>(modelPath);
+        }
+
+        /// <summary>
+        /// Los PNG que salen de Blender se importan como color (sRGB): usados como mapa de normales se leen torcidos
+        /// (0,5 pasa a 0,21) y la llanta cambiaba de brillo al girar. Los que un material usa de normales se marcan así.
+        /// </summary>
+        private static void MarkNormalMaps(string materialFolder)
+        {
+            foreach (string guid in AssetDatabase.FindAssets("t:Material", new[] { materialFolder }))
+            {
+                var mat = AssetDatabase.LoadAssetAtPath<Material>(AssetDatabase.GUIDToAssetPath(guid));
+                Texture map = mat != null && mat.HasProperty("_BumpMap") ? mat.GetTexture("_BumpMap") : null;
+                if (map == null) continue;
+                var texture = AssetImporter.GetAtPath(AssetDatabase.GetAssetPath(map)) as TextureImporter;
+                if (texture == null || texture.textureType == TextureImporterType.NormalMap) continue;
+                texture.textureType = TextureImporterType.NormalMap;
+                texture.SaveAndReimport();
+            }
         }
 
         /// <summary>Color y emisión de las ópticas; se aplica también a los .mat ya creados.</summary>
