@@ -20,6 +20,8 @@ namespace HotLaps.UI
         private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
         private static readonly int[] Widths = { 170, 120, 130, 100, 70 };
 
+        private const string Prompt = "Pulsá el botón: el auto acelera solo en la recta.";
+
         private Label status, verdict;
         private Button runButton;
         private readonly Label[,] cells = new Label[2, 5];
@@ -70,7 +72,7 @@ namespace HotLaps.UI
             body.Add(Row(new[] { "0–100 km/h", $"{Fmt(ValidationRun.RealZeroTo100, 1)} s", "–", "–", "" }, Text, 0));
             body.Add(Row(new[] { "Velocidad máxima", $"{ValidationRun.RealTopSpeedKmh:F0} km/h", "–", "–", "" }, Text, 1));
 
-            status = MakeLabel("Pulsá el botón: el auto acelera solo en la recta.", 16, Dim);
+            status = MakeLabel(Prompt, 16, Dim);
             status.style.marginTop = 10;
             status.style.whiteSpace = WhiteSpace.Normal;
             body.Add(status);
@@ -156,7 +158,14 @@ namespace HotLaps.UI
                     break;
             }
 
-            if (Run.State == ValidationRun.Phase.Idle) return;
+            if (Run.State == ValidationRun.Phase.Idle)
+            {
+                status.text = Prompt;
+                ShowResult(0, float.NaN, 0f, 0f, "", 0);
+                ShowResult(1, float.NaN, 0f, 0f, "", 0);
+                verdict.style.display = DisplayStyle.None;
+                return;
+            }
             ShowResult(0, Run.ZeroTo100, ValidationRun.RealZeroTo100, ValidationRun.ZeroTo100Tolerance, " s", 2);
             ShowResult(1, Run.TopSpeedKmh, ValidationRun.RealTopSpeedKmh, ValidationRun.TopSpeedTolerance, " km/h", 1);
 
@@ -180,10 +189,16 @@ namespace HotLaps.UI
             }
             float error = ValidationRun.ErrorPercent(simulated, real);
             cells[row, 2].text = Fmt(simulated, decimals) + unit;
+            // Mientras acelera, la máxima todavía no es un resultado: sin error ni veredicto
+            if (row == 1 && Run.State != ValidationRun.Phase.Done)
+            {
+                cells[row, 3].text = "–";
+                cells[row, 4].text = "";
+                return;
+            }
             cells[row, 3].text = (error >= 0f ? "+" : "") + Fmt(error, 1) + " %";
             bool ok = Mathf.Abs(simulated - real) <= tolerance;
-            bool final = Run.State == ValidationRun.Phase.Done || row == 0;
-            cells[row, 4].text = final ? (ok ? "OK" : "fuera") : "";
+            cells[row, 4].text = ok ? "OK" : "fuera";
             cells[row, 4].style.color = ok ? Pass : Fail;
         }
 

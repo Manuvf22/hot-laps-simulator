@@ -91,7 +91,8 @@ namespace HotLaps.UI
             }
             body.Add(Item("Modo foto (P)", EnterPhoto, "pause-photo", false));
             body.Add(Item("Menú principal", () => SceneSwitcher.Load(SceneSwitcher.MenuScene), "pause-menu", false));
-            Label hint = HudStyle.Caption("Esc reanuda · G fantasma · la repetición aparece al completar una vuelta", 16);
+            Label hint = HudStyle.Caption(replay != null ? "Esc reanuda · G fantasma · la repetición aparece al completar una vuelta"
+                : "Esc reanuda", 16);
             hint.style.whiteSpace = WhiteSpace.Normal;
             hint.style.marginTop = 8;
             body.Add(hint);

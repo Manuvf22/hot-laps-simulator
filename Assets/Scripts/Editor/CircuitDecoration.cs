@@ -274,7 +274,7 @@ namespace HotLaps.EditorTools
         }
 
         /// <summary>Álamo de escala 1: tronco (submalla 0) y copa alta y angosta de masas apiladas (submalla 1).</summary>
-        private static Mesh PoplarMesh(string name, int blobs, int segments, int rings)
+        internal static Mesh PoplarMesh(string name, int blobs, int segments, int rings)
         {
             string assetPath = $"Assets/Track/{name}.asset";
             var trunk = new MeshKit();

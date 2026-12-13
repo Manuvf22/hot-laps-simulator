@@ -20,6 +20,8 @@ namespace HotLaps.Vehicle
         public enum Phase { Idle, Settling, Running, Done }
 
         public CarController Car;
+        /// <summary>Recta que se repite (solo en la escena; los tests usan un piso largo).</summary>
+        public RunwayLoop Loop;
         public float SettleTime = 1f;      // s quieto antes de acelerar (la suspensión se asienta)
         public float RunDuration = 120f;   // s a fondo: la velocidad máxima se acerca de forma asintótica
         public float TimeScale = 4f;       // la prueba corre 4 veces más rápido (dt de física igual: 5 ms)
@@ -37,6 +39,7 @@ namespace HotLaps.Vehicle
 
         private float timer;
         private float previousSpeed;
+        private bool stopping;   // terminada o cancelada la prueba, el auto frena solo
 
         private void Awake()
         {
@@ -58,6 +61,8 @@ namespace HotLaps.Vehicle
         {
             Car.Setup = new CarSetup();
             Car.ResetToSpawn();
+            if (Loop != null) Loop.Clear();
+            stopping = false;
             Car.Powertrain.Automatic = true;
             Car.UseExternalControls = true;
             // Freno de mano y no pedal: S sostenido con el auto quieto mete la marcha atrás (R4).
@@ -71,11 +76,28 @@ namespace HotLaps.Vehicle
             if (accelerated) Time.timeScale = TimeScale;
         }
 
-        public void Cancel() => Finish();
+        /// <summary>Corta la prueba: vuelve a estar sin correr y sin resultados.</summary>
+        public void Cancel()
+        {
+            Finish();
+            State = Phase.Idle;
+            ZeroTo100 = float.NaN;
+            TopSpeed = Elapsed = 0f;
+            HasNaN = false;
+        }
 
         /// <summary>Un paso de la prueba. Los tests lo llaman a mano después de car.Step y Physics.Simulate.</summary>
         public void Tick(float dt)
         {
+            // Frena hasta casi parar y ahí devuelve los controles (soltar antes dejaría el auto solo a fondo de inercia;
+            // seguir apretando el freno ya quieto metería la marcha atrás).
+            if (stopping)
+            {
+                if (Car.ForwardSpeed > 1f) return;
+                stopping = false;
+                Car.ExternalControls = default;
+                Car.UseExternalControls = false;
+            }
             if (State == Phase.Settling)
             {
                 timer += dt;
@@ -108,9 +130,8 @@ namespace HotLaps.Vehicle
         private void Finish()
         {
             if (State == Phase.Settling || State == Phase.Running) State = Phase.Done;
-            // Al terminar, el jugador vuelve a manejar (y frena él).
-            Car.ExternalControls = default;
-            Car.UseExternalControls = false;
+            stopping = true;
+            Car.ExternalControls = new CarControls { Brake = 1f };
             Time.timeScale = 1f;
         }
 
