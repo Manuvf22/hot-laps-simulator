@@ -100,7 +100,7 @@ namespace HotLaps.Physics
                 "Corta acelerador si las traseras patinan."),
             Choice(ParamId.TrackCondition, "condition", "Condición de pista", "Pista",
                 new[] { "Seco", "Húmedo", "Tierra" }, 0f,
-                "Multiplica el agarre: seco 1,0, húmedo 0,7, tierra 0,6."),
+                "Húmedo arranca con agua en la pista (30 %); tierra resta 40 % del agarre."),
             Choice(ParamId.Weather, "weather", "Clima", "Pista",
                 new[] { "Soleado", "Nublado", "Lluvia", "Lluvia fuerte" }, 0f,
                 "Con lluvia la pista se va mojando (hasta 30 %, fuerte hasta 70 %) y sin ella se seca. Cambia la temperatura ambiente."),

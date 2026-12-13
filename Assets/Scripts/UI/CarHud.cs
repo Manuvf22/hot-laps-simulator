@@ -737,12 +737,12 @@ namespace HotLaps.UI
             compoundLabel = HudStyle.Shadow(HudStyle.Label("", 16, Text, true));
             compoundLabel.style.position = Position.Absolute;
             compoundLabel.style.right = 36;
-            compoundLabel.style.bottom = 212;
+            compoundLabel.style.bottom = 238;
             r.Add(compoundLabel);
 
             VisualElement right = HudStyle.Row(Justify.FlexEnd, Align.FlexEnd);
             right.style.position = Position.Absolute;
-            right.style.bottom = 30;
+            right.style.bottom = 56;   // deja libre la barra de botones del mando
             right.style.right = 36;
             r.Add(right);
 

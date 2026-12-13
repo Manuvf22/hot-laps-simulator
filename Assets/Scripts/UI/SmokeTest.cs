@@ -253,6 +253,17 @@ namespace HotLaps.UI
 
             yield return Load(TrackCatalog.SceneName(TrackCatalog.OwnId));
             yield return Shot(folder, "08-setup");
+            // Los textos de clima y compuesto, con lluvia fuerte y slicks puestos (con aviso)
+            var setup = FindFirstObjectByType<SetupPanel>();
+            var car = FindFirstObjectByType<CarController>();
+            car.Setup.Set(ParamId.Weather, (float)Weather.HeavyRain);
+            foreach (string tab in new[] { "Neumáticos", "Pista" })
+            {
+                setup.SendMessage("ShowTab", tab);
+                yield return new WaitForSecondsRealtime(0.5f);
+                yield return Shot(folder, "08-setup-" + tab);
+            }
+            car.Setup.Set(ParamId.Weather, (float)Weather.Sunny);
             var results = FindFirstObjectByType<ResultsScreen>();
             results.OpenSession();
             yield return Shot(folder, "09-resultados");

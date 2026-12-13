@@ -64,17 +64,12 @@ namespace HotLaps.UI
             foot.style.left = 72;
             foot.style.bottom = 36;
             column.Add(foot);
-            Label credit = HudStyle.Caption("Proyecto Final de Simuladores · UAI", 16);
+            Label credit = HudStyle.Caption($"Proyecto Final de Simuladores · UAI · v{Application.version}", 16);
+            credit.name = "menu-version";
             credit.style.position = Position.Absolute;
             credit.style.right = 36;
             credit.style.bottom = 58;
             root.Add(credit);
-            Label version = HudStyle.Caption("v" + Application.version, 16);
-            version.name = "menu-version";
-            version.style.position = Position.Absolute;
-            version.style.right = 36;
-            version.style.bottom = 32;
-            root.Add(version);
 
             BuildControls(root);
             BuildOptions(root);
@@ -627,7 +622,7 @@ namespace HotLaps.UI
             {
                 int index = i;
                 buttons[i] = HudStyle.FlatButton(choices[i], () => { onChange(index); Paint(index); }, $"{name}-{i}");
-                buttons[i].style.width = 124;
+                buttons[i].style.width = choices.Length > 3 ? 108 : 124;
                 buttons[i].style.marginLeft = 0;
                 buttons[i].style.marginRight = 0;
                 buttons[i].style.marginBottom = 0;
