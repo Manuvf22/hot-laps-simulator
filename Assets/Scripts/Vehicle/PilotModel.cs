@@ -29,6 +29,9 @@ namespace HotLaps.Vehicle
         private readonly List<(SkinnedMeshRenderer renderer, Mesh full, Mesh inside)> skins =
             new List<(SkinnedMeshRenderer, Mesh, Mesh)>();
         private readonly List<Object> created = new List<Object>();
+        // Qué materiales pinta cada color elegible, para resaltar la pieza en la vista previa
+        private readonly List<(string part, Material material, int property, Color color)> parts =
+            new List<(string, Material, int, Color)>();
         private Vector3 headScale;
         private bool insideNow;
 
@@ -82,6 +85,8 @@ namespace HotLaps.Vehicle
                     m.SetColor("_Color2", PilotSettings.SuitDetail);
                     m.SetFloat("_Smoothness", boots ? 0.35f : 0.15f);
                     r.sharedMaterial = m;
+                    if (boots) Track("pilot-boots", m, "_Color0");
+                    else for (int c = 0; c < 3; c++) Track("pilot-suit-" + c, m, "_Color" + c);
                 }
                 else if (r.name.Contains("Wolf3D_Body")) GlovesAndSleeves(r);   // manos y, en la mujer, los brazos
                 else if (r.name.Contains("Headwear")) r.enabled = false;   // el casco que traía: se usa el elegido
@@ -100,9 +105,23 @@ namespace HotLaps.Vehicle
             if (name.StartsWith("Harness")) return Lit(dark ? new Color(0.3f, 0.012f, 0.012f) : new Color(0.02f, 0.02f, 0.025f), 0f, 0.12f);
             if (name.StartsWith("Buckle")) return Lit(new Color(0.6f, 0.6f, 0.63f), 0.9f, 0.7f);
             if (name.StartsWith("Hans")) return Lit(new Color(0.015f, 0.015f, 0.018f), 0.3f, 0.75f);
-            if (name.StartsWith("GloveCuffs")) return Lit(PilotSettings.Gloves, 0f, 0.3f);
-            if (name.StartsWith("BootShafts")) return Lit(PilotSettings.Boots, 0f, 0.35f);
+            if (name.StartsWith("GloveCuffs")) return Track("pilot-gloves", Lit(PilotSettings.Gloves, 0f, 0.3f), "_BaseColor");
+            if (name.StartsWith("BootShafts")) return Track("pilot-boots", Lit(PilotSettings.Boots, 0f, 0.35f), "_BaseColor");
             return null;
+        }
+
+        private Material Track(string part, Material material, string property)
+        {
+            int id = Shader.PropertyToID(property);
+            parts.Add((part, material, id, material.GetColor(id)));
+            return material;
+        }
+
+        /// <summary>Mezcla la pieza elegida (nombre de la fila de color) con <paramref name="tint"/>; 0 = color real.</summary>
+        public void Highlight(string part, Color tint, float amount)
+        {
+            foreach ((string name, Material material, int property, Color color) in parts)
+                material.SetColor(property, name == part ? Color.Lerp(color, tint, amount) : color);
         }
 
         /// <summary>
@@ -134,6 +153,8 @@ namespace HotLaps.Vehicle
             mesh.SetTriangles(sleeves, 1);
             r.sharedMesh = mesh;
             r.sharedMaterials = new[] { Lit(PilotSettings.Gloves, 0f, 0.25f), Lit(PilotSettings.SuitMain, 0f, 0.15f) };
+            Track("pilot-gloves", r.sharedMaterials[0], "_BaseColor");
+            Track("pilot-suit-0", r.sharedMaterials[1], "_BaseColor");
         }
 
         private void AddHelmet(Shader painted)
@@ -175,6 +196,7 @@ namespace HotLaps.Vehicle
                         m.SetTexture("_BaseMap", Resources.Load<Texture2D>(
                             choice == 3 ? "Pilot/Helmets/helmet_f1_0" : "Pilot/Helmets/helmet_verstappen_" + i));
                     mats[i] = m;
+                    if (!replica) for (int c = 0; c < 3; c++) Track("pilot-helmet-" + c, m, "_Color" + c);
                 }
                 r.sharedMaterials = mats;
             }

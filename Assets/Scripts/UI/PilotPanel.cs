@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using HotLaps.Vehicle;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.UIElements;
 
 namespace HotLaps.UI
@@ -13,6 +14,10 @@ namespace HotLaps.UI
     public sealed class PilotPanel
     {
         private const float TurnSpeed = 25f;                        // grados por segundo
+        private const float ResumeAfter = 3f;                       // s sin tocarlo para volver a girar solo
+        private const float DragDegrees = 0.45f, StickDegrees = 150f;   // grados por píxel y por segundo
+        private const float PulseTime = 1.6f;                       // s que parpadea la pieza elegida
+        private static readonly Vector2 ZoomViewport = new Vector2(0.86f, 0.55f);    // el torso, con el zoom puesto
         private static readonly Vector2 FeetViewport = new Vector2(0.86f, 0.12f);   // dónde se para, en la pantalla
 
         private sealed class ColorTarget
@@ -21,7 +26,9 @@ namespace HotLaps.UI
             public Func<Color> Get;
             public Action<Color> Set;
             public bool Helmet;
-            public VisualElement Row, Current;
+            public VisualElement Row;
+            public Label ColorName;
+            public readonly List<(Color color, Button swatch, Label tick)> Swatches = new List<(Color, Button, Label)>();
         }
 
         private readonly ColorTarget[] targets =
@@ -53,6 +60,14 @@ namespace HotLaps.UI
         private PilotModel pilot;
         private bool dirty;
         private float angle = 180f;   // de frente a la cámara
+        private float zoom, idle = ResumeAfter, pulse;
+        private string highlighted;
+        private Vector3 feet;
+        private bool dragging;
+
+        /// <summary>Giro de la vista previa (grados) y zoom 0–1.</summary>
+        public float Angle => angle;
+        public float Zoom => zoom;
 
         public bool Visible => Root.style.display == DisplayStyle.Flex;
 
@@ -63,7 +78,7 @@ namespace HotLaps.UI
             Root.style.position = Position.Absolute;
             Root.style.left = 660;
             Root.style.top = 40;
-            Root.style.width = 720;
+            Root.style.width = 800;
             Root.style.display = DisplayStyle.None;
             parent.Add(Root);
             Root.Add(HudStyle.Header("Piloto", out _));
@@ -85,12 +100,16 @@ namespace HotLaps.UI
             var titles = new string[targets.Length];
             for (int i = 0; i < titles.Length; i++) titles[i] = targets[i].Title;
             VisualElement picker = Cycle("Selector libre para", "pilot-picking", titles, () => picking,
-                i => { picking = i; LoadSliders(); }, false);
+                i => { picking = i; LoadSliders(); Pick(targets[i]); }, false);
             picker.style.marginTop = 10;
             body.Add(picker);
             body.Add(PickerSlider("Tono", "pilot-hue", out hue));
             body.Add(PickerSlider("Saturación", "pilot-saturation", out saturation));
             body.Add(PickerSlider("Brillo", "pilot-brightness", out brightness));
+
+            Label hint = HudStyle.Caption("Girar: arrastrar o palanca derecha · Zoom: rueda o gatillos", 14, HudStyle.Dim);
+            hint.style.marginTop = 4;
+            body.Add(hint);
 
             Button close = HudStyle.FlatButton("Cerrar", onClose, "pilot-close");
             close.style.marginLeft = 0;
@@ -119,8 +138,70 @@ namespace HotLaps.UI
         {
             if (!Visible) return;
             if (dirty) Rebuild();
-            angle += TurnSpeed * deltaTime;
-            if (stand != null) stand.transform.rotation = Quaternion.Euler(0f, angle, 0f);
+            ReadInput(deltaTime);
+            idle += deltaTime;
+            if (idle >= ResumeAfter) angle += TurnSpeed * deltaTime;
+            pulse = Mathf.Max(0f, pulse - deltaTime);
+            if (stand == null) return;
+            stand.transform.rotation = Quaternion.Euler(0f, angle, 0f);
+            Place();
+            // Parpadeo amarillo: sin² da dos pulsos por segundo, y al terminar queda el color real
+            float wave = pulse > 0f ? Mathf.Sin((PulseTime - pulse) * 2f * Mathf.PI) : 0f;
+            pilot?.Highlight(highlighted, HudStyle.Yellow, 0.85f * wave * wave);
+        }
+
+        public void Rotate(float degrees)
+        {
+            angle += degrees;
+            idle = 0f;
+        }
+
+        public void ZoomBy(float amount)
+        {
+            zoom = Mathf.Clamp01(zoom + amount);
+            idle = 0f;
+        }
+
+        private void ReadInput(float deltaTime)
+        {
+            Gamepad pad = Gamepad.current;
+            if (pad != null)
+            {
+                float turn = pad.rightStick.ReadValue().x;
+                if (Mathf.Abs(turn) > 0.2f) Rotate(-turn * StickDegrees * deltaTime);
+                float push = pad.rightTrigger.ReadValue() - pad.leftTrigger.ReadValue();
+                if (Mathf.Abs(push) > 0.1f) ZoomBy(push * deltaTime);
+            }
+            Mouse mouse = Mouse.current;
+            if (mouse == null || Root.panel == null) return;
+            // Solo del lado del piloto: a la derecha del panel
+            Vector2 screen = mouse.position.ReadValue();
+            bool outside = RuntimePanelUtils.ScreenToPanel(Root.panel, new Vector2(screen.x, Screen.height - screen.y)).x
+                > Root.worldBound.xMax;
+            if (mouse.leftButton.wasPressedThisFrame) dragging = outside;
+            if (!mouse.leftButton.isPressed) dragging = false;
+            if (dragging) Rotate(-mouse.delta.ReadValue().x * DragDegrees);
+            float wheel = mouse.scroll.ReadValue().y;
+            if (outside && Mathf.Abs(wheel) > 0.01f) ZoomBy(Mathf.Sign(wheel) * 0.15f);
+        }
+
+        /// <summary>Con zoom el piloto se acerca a la cámara y el torso queda al centro de su lugar.</summary>
+        private void Place()
+        {
+            Camera camera = Camera.main;
+            if (camera == null) return;
+            float height = Mathf.Lerp(0.9f, 1.45f, zoom);
+            Vector3 focus = feet + Vector3.up * height;
+            Vector3 at = camera.WorldToViewportPoint(focus);
+            Vector2 where = Vector2.Lerp(at, ZoomViewport, zoom);
+            float distance = Vector3.Distance(camera.transform.position, focus) * Mathf.Lerp(1f, 0.45f, zoom);
+            stand.transform.position = camera.ViewportPointToRay(where).GetPoint(distance) - Vector3.up * height;
+        }
+
+        private void Pick(ColorTarget target)
+        {
+            highlighted = target.Name;
+            pulse = PulseTime;
         }
 
         private void Release()
@@ -141,7 +222,8 @@ namespace HotLaps.UI
             Ray ray = camera.ViewportPointToRay(new Vector3(FeetViewport.x, FeetViewport.y, 0f));
             if (!new Plane(Vector3.up, Vector3.zero).Raycast(ray, out float distance)) return;
             stand = new GameObject("PilotPreview");
-            stand.transform.position = ray.GetPoint(distance);
+            feet = ray.GetPoint(distance);
+            stand.transform.position = feet;
             pilot = PilotModel.Create(stand.transform);
             stand.transform.rotation = Quaternion.Euler(0f, angle, 0f);
         }
@@ -157,7 +239,7 @@ namespace HotLaps.UI
                 bool off = replica && target.Helmet;
                 target.Row.SetEnabled(!off);
                 target.Row.style.opacity = off ? 0.35f : 1f;
-                target.Current.style.backgroundColor = target.Get();
+                Mark(target);
             }
             LoadSliders();
         }
@@ -165,8 +247,23 @@ namespace HotLaps.UI
         private void Apply(ColorTarget target, Color color)
         {
             target.Set(color);
-            target.Current.style.backgroundColor = color;
+            Mark(target);
+            Pick(target);
             dirty = true;
+        }
+
+        /// <summary>La muestra elegida lleva borde grueso y tilde; al lado de la fila, el nombre del color.</summary>
+        private static void Mark(ColorTarget target)
+        {
+            Color32 current = target.Get();
+            target.ColorName.text = PilotSettings.ColorName(current);
+            foreach ((Color color, Button swatch, Label tick) in target.Swatches)
+            {
+                Color32 c = color;
+                bool chosen = c.r == current.r && c.g == current.g && c.b == current.b;
+                HudStyle.Border(swatch, chosen ? 4 : 1, chosen ? Color.white : new Color(1f, 1f, 1f, 0.25f));
+                tick.style.display = chosen ? DisplayStyle.Flex : DisplayStyle.None;
+            }
         }
 
         private void LoadSliders()
@@ -226,11 +323,11 @@ namespace HotLaps.UI
         {
             VisualElement line = Line(target.Title);
             target.Row = line;
-            target.Current = new VisualElement();
-            target.Current.style.width = target.Current.style.height = 28;
-            HudStyle.Radius(target.Current, 14);
-            HudStyle.Border(target.Current, 2, Color.white);
-            line.Add(target.Current);
+            target.ColorName = HudStyle.Label("", 15, HudStyle.Yellow, true);
+            target.ColorName.name = target.Name + "-name";
+            target.ColorName.style.width = 110;
+            line.Add(target.ColorName);
+            line.RegisterCallback<PointerEnterEvent>(_ => Pick(target));
             VisualElement swatches = HudStyle.Row();
             swatches.name = target.Name;
             line.Add(swatches);
@@ -247,8 +344,16 @@ namespace HotLaps.UI
                 swatch.style.backgroundColor = color;
                 HudStyle.Radius(swatch, 4);
                 HudStyle.Border(swatch, 1, new Color(1f, 1f, 1f, 0.25f));
+                // Tilde oscura sobre colores claros y blanca sobre oscuros
+                Label tick = HudStyle.Label("✓", 16, color.grayscale > 0.55f ? Color.black : Color.white, true);
+                tick.style.unityTextAlign = TextAnchor.MiddleCenter;
+                tick.pickingMode = PickingMode.Ignore;
+                swatch.Add(tick);
+                swatch.style.justifyContent = Justify.Center;
                 swatches.Add(swatch);
+                target.Swatches.Add((color, swatch, tick));
             }
+            swatches.RegisterCallback<FocusInEvent>(_ => Pick(target));
             GamepadNavigator.SetValue(swatches, new NavValue
             {
                 Step = (dir, _) =>

@@ -16,6 +16,20 @@ namespace HotLaps.Vehicle
             "#12B5B0", "#4AA8F0", "#1747B5", "#0B1A4A", "#6A2AA8", "#E0468C", "#7A4A24", "#C9A45C"
         };
 
+        public static readonly string[] PaletteNames =
+        {
+            "Blanco", "Negro", "Gris", "Rojo", "Naranja", "Amarillo", "Verde lima", "Verde",
+            "Turquesa", "Celeste", "Azul", "Azul marino", "Violeta", "Rosa", "Marrón", "Dorado"
+        };
+
+        /// <summary>Nombre del color si es de la paleta; si no, su código.</summary>
+        public static string ColorName(Color color)
+        {
+            string html = "#" + ColorUtility.ToHtmlStringRGB(color);
+            int i = System.Array.IndexOf(Palette, html);
+            return i >= 0 ? PaletteNames[i] : html;
+        }
+
         /// <summary>Los cascos réplica llevan su pintura original: no se eligen diseño ni colores.</summary>
         public static bool IsReplica(int helmet) => helmet >= 3;
 
