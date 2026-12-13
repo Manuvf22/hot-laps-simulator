@@ -75,6 +75,8 @@ namespace HotLaps.Vehicle
                     var m = Keep(new Material(painted));
                     m.SetTexture("_BaseMap", r.sharedMaterial.mainTexture);
                     m.SetTexture("_MaskMap", Resources.Load<Texture2D>(folder + mask));
+                    Texture2D seams = boots ? null : Resources.Load<Texture2D>(folder + "seams_" + mask.Substring(5) + "-N");
+                    if (seams != null) m.SetTexture("_BumpMap", seams);
                     m.SetColor("_Color0", boots ? PilotSettings.Boots : PilotSettings.SuitMain);
                     m.SetColor("_Color1", PilotSettings.SuitSecond);
                     m.SetColor("_Color2", PilotSettings.SuitDetail);
@@ -83,10 +85,24 @@ namespace HotLaps.Vehicle
                 }
                 else if (r.name.Contains("Wolf3D_Body")) GlovesAndSleeves(r);   // manos y, en la mujer, los brazos
                 else if (r.name.Contains("Headwear")) r.enabled = false;   // el casco que traía: se usa el elegido
+                else if (Equipment(r.name) is Material equipment) r.sharedMaterial = equipment;
 
                 skins.Add((r, r.sharedMesh, WithoutTorso(r)));
             }
             AddHelmet(painted);
+        }
+
+        /// <summary>Lo agregado sobre el modelo (Tools/prepare_pilot_blender.py): arnés, HANS, puños y cañas.</summary>
+        private Material Equipment(string name)
+        {
+            // Cintas negras sobre buzos claros y rojas sobre buzos oscuros, para que se distingan
+            bool dark = PilotSettings.SuitMain.grayscale < 0.25f;
+            if (name.StartsWith("Harness")) return Lit(dark ? new Color(0.3f, 0.012f, 0.012f) : new Color(0.02f, 0.02f, 0.025f), 0f, 0.12f);
+            if (name.StartsWith("Buckle")) return Lit(new Color(0.6f, 0.6f, 0.63f), 0.9f, 0.7f);
+            if (name.StartsWith("Hans")) return Lit(new Color(0.015f, 0.015f, 0.018f), 0.3f, 0.75f);
+            if (name.StartsWith("GloveCuffs")) return Lit(PilotSettings.Gloves, 0f, 0.3f);
+            if (name.StartsWith("BootShafts")) return Lit(PilotSettings.Boots, 0f, 0.35f);
+            return null;
         }
 
         /// <summary>

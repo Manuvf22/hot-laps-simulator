@@ -8,6 +8,7 @@ Shader "HotLaps/Painted"
     {
         _BaseMap ("Textura", 2D) = "white" {}
         _MaskMap ("Máscara", 2D) = "black" {}
+        [Normal] _BumpMap ("Costuras (normales)", 2D) = "bump" {}
         _Color0 ("Principal", Color) = (1, 1, 1, 1)
         _Color1 ("Secundario", Color) = (0, 0, 0, 1)
         _Color2 ("Detalle", Color) = (1, 0, 0, 1)
@@ -37,6 +38,7 @@ Shader "HotLaps/Painted"
 
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
             TEXTURE2D(_MaskMap); SAMPLER(sampler_MaskMap);
+            TEXTURE2D(_BumpMap); SAMPLER(sampler_BumpMap);
             CBUFFER_START(UnityPerMaterial)
                 float4 _BaseMap_ST;
                 half4 _Color0, _Color1, _Color2;
@@ -45,7 +47,7 @@ Shader "HotLaps/Painted"
                 half _Smoothness;
             CBUFFER_END
 
-            struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; float2 uv : TEXCOORD0; };
+            struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; float4 tangentOS : TANGENT; float2 uv : TEXCOORD0; };
             struct Varyings
             {
                 float4 positionCS : SV_POSITION;
@@ -54,6 +56,7 @@ Shader "HotLaps/Painted"
                 float3 normalWS : TEXCOORD2;
                 float3 positionOS : TEXCOORD3;
                 float fog : TEXCOORD4;
+                float4 tangentWS : TEXCOORD5;   // w = signo de la bitangente
             };
 
             Varyings Vert(Attributes v)
@@ -64,6 +67,7 @@ Shader "HotLaps/Painted"
                 o.positionWS = p.positionWS;
                 o.positionOS = v.positionOS.xyz;
                 o.normalWS = TransformObjectToWorldNormal(v.normalOS);
+                o.tangentWS = float4(TransformObjectToWorldDir(v.tangentOS.xyz), v.tangentOS.w * GetOddNegativeScale());
                 o.uv = v.uv;
                 o.fog = ComputeFogFactor(p.positionCS.z);
                 return o;
@@ -138,7 +142,11 @@ Shader "HotLaps/Painted"
 
                 InputData input = (InputData)0;
                 input.positionWS = i.positionWS;
-                input.normalWS = normalize(i.normalWS);
+                float3 n = normalize(i.normalWS);
+                half3 bump = UnpackNormal(SAMPLE_TEXTURE2D(_BumpMap, sampler_BumpMap, i.uv));
+                float3 bitangent = i.tangentWS.w * cross(n, i.tangentWS.xyz);
+                input.normalWS = dot(i.tangentWS.xyz, i.tangentWS.xyz) < 0.01 ? n
+                    : normalize(bump.x * i.tangentWS.xyz + bump.y * bitangent + bump.z * n);
                 input.viewDirectionWS = GetWorldSpaceNormalizeViewDir(i.positionWS);
                 input.shadowCoord = TransformWorldToShadowCoord(i.positionWS);
                 input.fogCoord = i.fog;
