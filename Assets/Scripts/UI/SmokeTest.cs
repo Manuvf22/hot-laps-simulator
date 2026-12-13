@@ -47,7 +47,7 @@ namespace HotLaps.UI
         {
             if (Array.IndexOf(Environment.GetCommandLineArgs(), "-smoketest") < 0 && Argument("-menushots") == null
                 && Argument("-carshots") == null && Argument("-pilotshots") == null
-                && Argument("-lightshots") == null) return;
+                && Argument("-lightshots") == null && Argument("-rainshots") == null) return;
             UserData.Isolate(Path.Combine(Application.temporaryCachePath, "smoketest-" + DateTime.Now.Ticks));
             var go = new GameObject("SmokeTest");
             DontDestroyOnLoad(go);
@@ -108,6 +108,13 @@ namespace HotLaps.UI
             if (Argument("-lightshots") is string lit)
             {
                 yield return LightShots(lit);
+                Finish();
+                yield break;
+            }
+
+            if (Argument("-rainshots") is string rain)
+            {
+                yield return RainShots(rain);
                 Finish();
                 yield break;
             }
@@ -367,6 +374,46 @@ namespace HotLaps.UI
                 yield return View("noche_lluvia_atras", new Vector3(1.0f, 0.9f, -7f), new Vector3(0f, 0.4f, -1f), 45f);
                 car.Setup.Set(ParamId.Weather, (float)Weather.Sunny);
                 GameSettings.Night = false;
+            }
+        }
+
+        /// <summary>Lluvia en los dos circuitos, andando con el piloto automático: seguimiento, cabina y capó.</summary>
+        private IEnumerator RainShots(string folder)
+        {
+            Directory.CreateDirectory(folder);
+            foreach (string track in new[] { TrackCatalog.OwnId, TrackCatalog.LagunaSecaId })
+            {
+                yield return Load(SceneSwitcher.MenuScene);
+                GameSettings.CarId = track == TrackCatalog.OwnId ? "mx5" : "e30";
+                yield return Load(TrackCatalog.SceneName(track));
+                var car = FindFirstObjectByType<CarController>();
+                car.Setup.Set(ParamId.Weather, (float)Weather.HeavyRain);
+                car.Setup.Set(ParamId.Compound, (float)Compound.Rain);
+                FindFirstObjectByType<Pits>().Exit();
+                FindFirstObjectByType<AutopilotDriver>().SetActive(true);
+                var rig = FindFirstObjectByType<CameraRig>();
+                yield return new WaitForSecondsRealtime(4f);
+                // fps con lluvia fuerte andando (10 s)
+                int frames = 0;
+                float total = 0f, worst = 0f;
+                while (total < 10f)
+                {
+                    yield return null;
+                    frames++;
+                    total += Time.unscaledDeltaTime;
+                    worst = Mathf.Max(worst, Time.unscaledDeltaTime);
+                }
+                Line($"{track} lluvia fuerte: fps promedio {F(frames / total)}  mínimo {F(1f / worst)}");
+                foreach (var mode in new[] { CameraRig.Mode.Chase, CameraRig.Mode.Cockpit, CameraRig.Mode.Hood })
+                {
+                    rig.Current = mode;
+                    yield return new WaitForSecondsRealtime(2f);
+                    yield return Shot(folder, $"{track}_{mode}");
+                }
+                rig.Current = CameraRig.Mode.Chase;
+                car.Setup.Set(ParamId.Weather, (float)Weather.Rain);
+                yield return new WaitForSecondsRealtime(6f);
+                yield return Shot(folder, $"{track}_lluvia_suave");
             }
         }
 

@@ -8,6 +8,7 @@ struct Attributes
 {
     float4 positionOS : POSITION;
     float3 normalOS : NORMAL;
+    float2 uv : TEXCOORD0;
     float2 uv2 : TEXCOORD1;
 };
 
@@ -18,6 +19,7 @@ struct Varyings
     float3 normalWS : TEXCOORD1;
     float2 uv2 : TEXCOORD2;
     float fog : TEXCOORD3;
+    float2 uv : TEXCOORD4;
 };
 
 Varyings GroundVertex(Attributes input)
@@ -27,6 +29,7 @@ Varyings GroundVertex(Attributes input)
     o.positionCS = TransformWorldToHClip(o.positionWS);
     o.normalWS = TransformObjectToWorldNormal(input.normalOS);
     o.uv2 = input.uv2;
+    o.uv = input.uv;
     o.fog = ComputeFogFactor(o.positionCS.z);
     return o;
 }

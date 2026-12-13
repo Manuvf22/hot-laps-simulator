@@ -21,8 +21,6 @@ namespace HotLaps.Track
         private Material asphalt, sky;
         private Color dryColor;
         private float drySmoothness;
-        private ParticleSystem rain;
-        private Material rainMaterial;
         private Weather? currentWeather;
         private bool currentWet, currentNight;
 
@@ -38,14 +36,13 @@ namespace HotLaps.Track
                 sky = new Material(RenderSettings.skybox);
                 RenderSettings.skybox = sky;
             }
-            BuildRain();
+            gameObject.AddComponent<RainEffects>().Car = Car;
         }
 
         private void OnDestroy()
         {
             if (asphalt != null) Destroy(asphalt);
             if (sky != null) Destroy(sky);
-            if (rainMaterial != null) Destroy(rainMaterial);
         }
 
         /// <summary>Copia el material del asfalto para no tocar el asset al mojarlo.</summary>
@@ -71,7 +68,6 @@ namespace HotLaps.Track
             Weather weather = Car.Setup.Weather;
             bool wet = Car.Setup.WetTrack, night = GameSettings.Night;
             if (weather != currentWeather || wet != currentWet || night != currentNight) Apply(weather, wet, night);
-            FollowCamera();
         }
 
         private void Apply(Weather weather, bool wet, bool night)
@@ -127,64 +123,11 @@ namespace HotLaps.Track
             // Asfalto mojado: más oscuro y casi espejado
             if (asphalt != null)
             {
+                // El asfalto propio se moja con el mapa de agua; esto es para el material estándar
                 asphalt.SetColor("_BaseColor", wet ? dryColor * 0.55f : dryColor);
                 asphalt.SetFloat("_Smoothness", wet ? 0.88f : drySmoothness);
             }
-
-            if (rain != null)
-            {
-                if (weather == Weather.Rain && !rain.isPlaying) rain.Play();
-                else if (weather != Weather.Rain && rain.isPlaying) rain.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
-            }
         }
 
-        /// <summary>Gotas en una caja de 40 m × 40 m que sigue a la cámara (no hace falta llover en todo el circuito).</summary>
-        private void BuildRain()
-        {
-            var go = new GameObject("Rain");
-            go.transform.SetParent(transform, false);
-            rain = go.AddComponent<ParticleSystem>();
-            rain.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
-
-            var main = rain.main;
-            main.loop = true;
-            main.startLifetime = 1.3f;
-            main.startSpeed = 0f;
-            main.startSize = 0.025f;
-            main.startColor = new Color(0.78f, 0.82f, 0.9f, 0.45f);
-            main.maxParticles = 8000;
-            main.simulationSpace = ParticleSystemSimulationSpace.World;
-
-            var emission = rain.emission;
-            emission.rateOverTime = 5000f;
-
-            var shape = rain.shape;
-            shape.shapeType = ParticleSystemShapeType.Box;
-            shape.scale = new Vector3(40f, 1f, 40f);
-
-            var velocity = rain.velocityOverLifetime;
-            velocity.enabled = true;
-            velocity.space = ParticleSystemSimulationSpace.World;
-            velocity.x = new ParticleSystem.MinMaxCurve(-1f);
-            velocity.y = new ParticleSystem.MinMaxCurve(-18f);   // m/s, velocidad terminal de una gota
-            velocity.z = new ParticleSystem.MinMaxCurve(0f);
-
-            var renderer = go.GetComponent<ParticleSystemRenderer>();
-            renderer.renderMode = ParticleSystemRenderMode.Stretch;
-            renderer.velocityScale = 0.04f;
-            renderer.lengthScale = 1f;
-            renderer.shadowCastingMode = ShadowCastingMode.Off;
-            rainMaterial = new Material(Resources.Load<Material>("Decal"));
-            renderer.sharedMaterial = rainMaterial;
-        }
-
-        private void FollowCamera()
-        {
-            Camera cam = Camera.main;
-            if (rain == null || cam == null) return;
-            Vector3 forward = cam.transform.forward;
-            forward.y = 0f;
-            rain.transform.position = cam.transform.position + forward.normalized * 8f + Vector3.up * 14f;
-        }
     }
 }

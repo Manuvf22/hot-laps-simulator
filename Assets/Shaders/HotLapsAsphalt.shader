@@ -44,6 +44,19 @@ Shader "HotLaps/Asphalt"
             TEXTURE2D(_AlbedoB); TEXTURE2D(_NormalB); TEXTURE2D(_SmoothB);
             float4 _GainA, _GainB;
             float _TileA, _TileB, _Rubber, _Wear, _MixB;
+            // Agua (RainEffects): mapa de tramos × carriles, el mismo de la física. uv.x = a lo ancho, uv.y = metros / 4
+            TEXTURE2D(_HLWaterMap); SAMPLER(sampler_HLWaterMap);
+            float _HLWet, _HLRain, _HLTrackLength;
+
+            // Ondas de las gotas en los charcos: anillos que crecen en celdas de 0,35 m
+            float2 Ripples(float2 p)
+            {
+                float2 cell = floor(p / 0.35), f = frac(p / 0.35) - 0.5;
+                float phase = frac(_Time.y * 1.6 + Hash21(cell));
+                float r = length(f);
+                float ring = sin((r - phase * 0.5) * 40.0) * smoothstep(0.08, 0.0, abs(r - phase * 0.5)) * (1.0 - phase);
+                return f / max(r, 0.001) * ring;
+            }
 
             half4 Fragment(Varyings i) : SV_Target
             {
@@ -91,6 +104,21 @@ Shader "HotLaps/Asphalt"
                 float streak = 1.0 - smoothstep(0.07, 0.16, abs(d - 0.7));
                 float broken = smoothstep(0.25, 0.6, ValueNoise(p / 6.0 + 9.0));
                 albedo *= 1.0 - 0.55 * streak * broken * i.uv2.y * _Rubber;
+
+                // Mojado: más oscuro y liso; donde hay más de media lámina es charco, espejo con ondas
+                if (_HLWet > 0.5)
+                {
+                    float water = SAMPLE_TEXTURE2D(_HLWaterMap, sampler_HLWaterMap,
+                        float2(i.uv.y * 4.0 / _HLTrackLength, i.uv.x)).r;
+                    water = saturate(water + (ValueNoise(p / 1.7) - 0.5) * 0.25 * saturate(water * 4.0));
+                    float wet = saturate(water * 3.5);
+                    float puddle = smoothstep(0.42, 0.62, water);
+                    albedo *= lerp(1.0, 0.66, wet) * lerp(1.0, 0.8, puddle);
+                    smoothness = lerp(smoothness, 0.72 + 0.12 * rubber, wet);
+                    smoothness = lerp(smoothness, 0.95, puddle);
+                    tn.xy *= lerp(1.0, 0.35, wet) * (1.0 - puddle);
+                    tn.xy += Ripples(p) * puddle * _HLRain * 0.35;
+                }
 
                 return GroundLit(i, albedo, TopDownNormal(tn, normalize(i.normalWS)), smoothness);
             }

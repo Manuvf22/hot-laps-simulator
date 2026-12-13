@@ -98,6 +98,10 @@ namespace HotLaps.Physics
 
         public float Puddle(float s) => puddle[Segment(s)];
 
+        /// <summary>Agua en el centro de una celda (para dibujarla).</summary>
+        public float CellWater(int segment, int lane)
+            => At((segment + 0.5f) * SegmentLength, Math.Min((lane + 0.5f) * LaneWidth, halfWidth * 2f) - halfWidth);
+
         /// <summary>Agua local (m desde la salida, m desde el centro).</summary>
         public float At(float s, float lateral)
         {
