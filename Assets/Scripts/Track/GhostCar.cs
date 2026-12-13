@@ -39,7 +39,6 @@ namespace HotLaps.Track
             Session.Timer.LapStarted += OnLapStarted;
             Session.Timer.LapCompleted += OnLapCompleted;
             subscribed = true;
-            BuildGhost();
         }
 
         private void OnDestroy()
@@ -86,6 +85,9 @@ namespace HotLaps.Track
         private void Update()
         {
             if (Keyboard.current != null && Keyboard.current.gKey.wasPressedThisFrame) Visible = !Visible;
+            if (!subscribed) return;
+            // Se arma recién cuando hay una vuelta para mostrar: ahí el piloto ya está sentado y entra en la copia
+            if (ghost == null && Best != null && !LapReplay.Active) BuildGhost();
             if (ghost == null) return;
             LapTimer timer = Session.Timer;
             float t = timer.CurrentLapTime(Session.Time);
@@ -98,6 +100,8 @@ namespace HotLaps.Track
         private void BuildGhost()
         {
             material = MakeTransparent(Tint);
+            var driver = Car.GetComponent<DriverBody>();
+            if (driver != null) driver.ShowFull();
             ghost = CopyMeshes(Car, material, "Ghost");
             ghost.gameObject.SetActive(false);
         }
@@ -105,29 +109,45 @@ namespace HotLaps.Track
         /// <summary>
         /// Copia las mallas del auto en un objeto nuevo; con material null deja los originales. Las mallas de cada rueda
         /// cuelgan de un pivote (Wheel_FL, Wheel_FR, Wheel_RL, Wheel_RR) en el centro de la rueda, con los ejes del auto
-        /// y sin el giro de dirección que tenía al copiarse, para que la repetición las pueda hacer girar.
+        /// y sin el giro de dirección que tenía al copiarse, para que la repetición las pueda hacer girar. El volante
+        /// cuelga de un pivote "SteeringWheel". Las mallas con huesos (el piloto) se hornean en su pose actual.
         /// </summary>
-        public static Transform CopyMeshes(CarController car, Material material, string name)
+        public static Transform CopyMeshes(CarController car, Material material, string name, Transform exclude = null)
         {
             Transform copy = new GameObject(name).transform;
             Transform root = car.transform;
             var pivots = new System.Collections.Generic.Dictionary<Transform, Transform>();
             Quaternion unsteer = Quaternion.Euler(0f, -car.SteerAngle * Mathf.Rad2Deg, 0f);
-            foreach (MeshRenderer r in car.GetComponentsInChildren<MeshRenderer>())
+            BakedMeshes baked = null;
+            foreach (Renderer r in car.GetComponentsInChildren<Renderer>())
             {
-                var filter = r.GetComponent<MeshFilter>();
-                if (filter == null || filter.sharedMesh == null || IsGauge(r.transform)) continue;
+                if (exclude != null && r.transform.IsChildOf(exclude)) continue;
+                Mesh mesh = null;
+                if (r is MeshRenderer)
+                {
+                    var filter = r.GetComponent<MeshFilter>();
+                    if (filter != null) mesh = filter.sharedMesh;
+                }
+                else if (r is SkinnedMeshRenderer skin && skin.enabled && skin.sharedMesh != null)
+                {
+                    if (baked == null) baked = copy.gameObject.AddComponent<BakedMeshes>();
+                    mesh = new Mesh { name = skin.name };
+                    skin.BakeMesh(mesh, false);
+                    baked.Meshes.Add(mesh);
+                }
+                if (mesh == null || IsGauge(r.transform)) continue;
                 var part = new GameObject(r.name);
                 part.transform.SetParent(copy, false);
                 part.transform.localPosition = root.InverseTransformPoint(r.transform.position);
                 part.transform.localRotation = Quaternion.Inverse(root.rotation) * r.transform.rotation;
-                part.transform.localScale = r.transform.lossyScale;
-                part.AddComponent<MeshFilter>().sharedMesh = filter.sharedMesh;
+                // La malla horneada ya trae la escala de los huesos
+                part.transform.localScale = r is SkinnedMeshRenderer ? Vector3.one : r.transform.lossyScale;
+                part.AddComponent<MeshFilter>().sharedMesh = mesh;
                 var renderer = part.AddComponent<MeshRenderer>();
                 if (material == null) renderer.sharedMaterials = r.sharedMaterials;
                 else
                 {
-                    var mats = new Material[filter.sharedMesh.subMeshCount];
+                    var mats = new Material[mesh.subMeshCount];
                     for (int i = 0; i < mats.Length; i++) mats[i] = material;
                     renderer.sharedMaterials = mats;
                     renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
@@ -140,6 +160,7 @@ namespace HotLaps.Track
                     pivot = new GameObject(wheel.name).transform;
                     pivot.SetParent(copy, false);
                     pivot.localPosition = root.InverseTransformPoint(wheel.position);
+                    if (wheel.name == "SteeringWheel") pivot.localRotation = Quaternion.Inverse(root.rotation) * wheel.rotation;
                     pivots.Add(wheel, pivot);
                 }
                 part.transform.SetParent(pivot, true);
@@ -155,7 +176,8 @@ namespace HotLaps.Track
         private static Transform WheelOf(Transform t, Transform root)
         {
             for (; t != null && t != root; t = t.parent)
-                if (t.name == "Wheel_FL" || t.name == "Wheel_FR" || t.name == "Wheel_RL" || t.name == "Wheel_RR") return t;
+                if (t.name == "Wheel_FL" || t.name == "Wheel_FR" || t.name == "Wheel_RL" || t.name == "Wheel_RR"
+                    || t.name == "SteeringWheel") return t;
             return null;
         }
 

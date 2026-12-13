@@ -68,6 +68,9 @@ namespace HotLaps.Vehicle
             }
         }
 
+        /// <summary>Giro del volante sobre la columna (grados), en el espacio de su nodo; lo usa la copia de la repetición.</summary>
+        public Quaternion SteeringTurn(float degrees) => Quaternion.AngleAxis(-degrees, steeringAxis);
+
         /// <summary>Eje local del volante más alineado con el frente del auto (la columna), con su signo.</summary>
         private static Vector3 ColumnAxis(Vector3 forwardLocal)
         {

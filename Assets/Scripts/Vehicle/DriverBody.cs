@@ -31,6 +31,44 @@ namespace HotLaps.Vehicle
         private int lastGear;
         private float shiftTimer, shiftBlend;
 
+        // Sobre qué auto se posa: el propio, o la copia que mueve la repetición
+        private Transform frame;
+
+        /// <summary>Raíz del modelo del piloto (null si no se pudo crear).</summary>
+        public Transform PilotRoot => pilot?.Root;
+        /// <summary>Giro del volante (grados) mientras está en la copia de la repetición.</summary>
+        public float ReplayDegrees { get; set; }
+        /// <summary>La cámara de la repetición mira desde los ojos: se sacan cabeza y torso como en la cabina.</summary>
+        public bool ReplayInside { get; set; }
+        private bool Away => frame != null && frame != transform;
+
+        /// <summary>Pasa el piloto a la copia del auto; <see cref="Return"/> lo devuelve.</summary>
+        public void MoveTo(Transform copy)
+        {
+            if (pilot == null) return;
+            frame = copy;
+            ReplayDegrees = 0f;
+            ReplayInside = false;
+            pilot.Root.SetParent(copy, false);
+            ShowFull();
+        }
+
+        public void Return()
+        {
+            if (pilot == null || !Away) return;
+            frame = transform;
+            ReplayInside = false;
+            pilot.Root.SetParent(transform, false);
+        }
+
+        /// <summary>Con cabeza, casco y torso, posado ya (para copiarlo desde la cámara de cabina).</summary>
+        public void ShowFull()
+        {
+            if (pilot == null) return;
+            pilot.SetInside(false);
+            Pose();
+        }
+
         /// <summary>Distancia (m) que le faltó a la mano más lejana para llegar a su punto en el último cuadro.</summary>
         public float HandMiss { get; private set; }
 
@@ -52,6 +90,7 @@ namespace HotLaps.Vehicle
 
         private void Start()
         {
+            frame = transform;
             if (Car == null) Car = GetComponent<CarController>();
             interior = GetComponent<CarInterior>();
             head = GetComponent<DriverHead>();
@@ -74,25 +113,26 @@ namespace HotLaps.Vehicle
         {
             if (pilot == null) return;
             if (rig == null && Camera.main != null) rig = Camera.main.GetComponent<CameraRig>();
-            // En las cámaras de adentro (cabina y casco) se sacan cabeza, casco y torso
-            bool inside = rig != null && rig.enabled && rig.IsInside && !LapReplay.Active && !HotLaps.UI.PhotoMode.Active;
+            // Cabeza, casco y torso se sacan solo cuando se mira desde los ojos: cabina o casco del auto en vivo
+            bool inside = Away ? ReplayInside
+                : rig != null && rig.enabled && rig.IsInside && !LapReplay.Active && !HotLaps.UI.PhotoMode.Active;
             pilot.SetInside(inside);
             Pose();
         }
 
         private void OnDestroy() => pilot?.Destroy();
 
-        /// <summary>Todo en el espacio del auto (la raíz del modelo está en el origen del auto).</summary>
+        /// <summary>Todo en el espacio del auto (la raíz del modelo está en el origen del auto o de su copia).</summary>
         private void Pose()
         {
             Vector3 headScale = pilot["Head"].localScale;
             pilot.ResetPose();
             pilot["Head"].localScale = headScale;
-            Vector3 offset = head != null ? head.Offset : Vector3.zero;
-            Quaternion look = head != null ? head.Rotation : Quaternion.identity;
+            Vector3 offset = head != null && !Away ? head.Offset : Vector3.zero;
+            Quaternion look = head != null && !Away ? head.Rotation : Quaternion.identity;
 
             // Cadera en la butaca; la columna apunta a la base del cuello, que acompaña más de la mitad del corrimiento
-            pilot["Hips"].position = transform.TransformPoint(hipRest);
+            pilot["Hips"].position = frame.TransformPoint(hipRest);
             Vector3 neck = neckRest + offset * 0.6f;
             pilot.Aim("Spine", "Neck", neck - ToCar(pilot["Spine"].position), Vector3.forward, Vector3.forward);
             pilot.Orient("Neck", Quaternion.Slerp(Quaternion.identity, look, 0.4f));
@@ -101,6 +141,7 @@ namespace HotLaps.Vehicle
             UpdateShift();
             float degrees = Car != null && Car.WheelSettings != null
                 ? Car.SteerAngle * Mathf.Rad2Deg * SteeringFeel.SteeringRatio(Car.WheelSettings.totalDegrees) : 0f;
+            if (Away) degrees = ReplayDegrees;
             degrees = Mathf.Clamp(degrees, -MaxWheelHand, MaxWheelHand);
 
             HandMiss = 0f;
@@ -115,10 +156,10 @@ namespace HotLaps.Vehicle
                 Vector3 radial = Vector3.right * Mathf.Sin(a) + up * Mathf.Cos(a);
                 Vector3 grip = wheelCenter + wheelRadius * radial;
                 Vector3 palm = -radial;
-                if (i == 1 && shiftBlend > 0f && interior != null && interior.LeverKnob != null)
+                if (i == 1 && !Away && shiftBlend > 0f && interior != null && interior.LeverKnob != null)
                 {
                     float w = Mathf.SmoothStep(0f, 1f, shiftBlend);
-                    grip = Vector3.Lerp(grip, ToCar(interior.LeverKnob.position), w);
+                    grip = Vector3.Lerp(grip, transform.InverseTransformPoint(interior.LeverKnob.position), w);
                     palm = Vector3.Slerp(palm, Vector3.down, w);
                 }
                 Arm(side, sign, grip, palm);
@@ -139,7 +180,7 @@ namespace HotLaps.Vehicle
                 Vector3 root = ToCar(clavicle.position);
                 Quaternion turn = Quaternion.RotateTowards(Quaternion.identity,
                     Quaternion.FromToRotation(shoulder - root, wrist - root), MaxClavicle);
-                clavicle.rotation = transform.rotation * turn * Quaternion.Inverse(transform.rotation) * clavicle.rotation;
+                clavicle.rotation = frame.rotation * turn * Quaternion.Inverse(frame.rotation) * clavicle.rotation;
                 shoulder = ToCar(pilot[side + "Arm"].position);
                 wrist = grip + (shoulder - grip).normalized * HandReach;
             }
@@ -166,7 +207,7 @@ namespace HotLaps.Vehicle
             pilot.Aim(side + "Foot", side + "ToeBase", new Vector3(0f, 0.45f, 0.9f), new Vector3(0f, 0.9f, -0.45f), Vector3.up);
         }
 
-        private Vector3 ToCar(Vector3 world) => transform.InverseTransformPoint(world);
+        private Vector3 ToCar(Vector3 world) => frame.InverseTransformPoint(world);
 
         private void UpdateShift()
         {

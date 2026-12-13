@@ -38,6 +38,9 @@ namespace HotLaps.Track
         private readonly List<Vector3> cameras = new List<Vector3>();
         private Transform copy;
         private readonly Transform[] wheels = new Transform[4];   // FL, FR, RL, RR
+        private Transform steeringWheel;
+        private Quaternion steeringWheelBase;   // sin giro
+        private DriverBody driver;
         private Vector3 lastPosition;
         private Quaternion lastRotation;
         private bool hasLast;
@@ -142,13 +145,21 @@ namespace HotLaps.Track
             Time.timeScale = 0f;
             AudioListener.pause = true;
 
+            // El piloto de verdad se muda a la copia: se ve entero y acompaña al volante
+            driver = Car.GetComponent<DriverBody>();
+            Transform pilot = driver != null ? driver.PilotRoot : null;
+            copy = GhostCar.CopyMeshes(Car, null, "ReplayCar", pilot);
             hidden.Clear();
             foreach (Renderer r in Car.GetComponentsInChildren<Renderer>())
-                if (r.enabled) { r.enabled = false; hidden.Add(r); }
-            copy = GhostCar.CopyMeshes(Car, null, "ReplayCar");
+                if (r.enabled && (pilot == null || !r.transform.IsChildOf(pilot))) { r.enabled = false; hidden.Add(r); }
+            if (driver != null) driver.MoveTo(copy);
             ReplayCar = copy;
             string[] names = { "Wheel_FL", "Wheel_FR", "Wheel_RL", "Wheel_RR" };
             for (int i = 0; i < 4; i++) wheels[i] = copy.Find(names[i]);
+            steeringWheel = copy.Find("SteeringWheel");
+            var visual = Car.GetComponent<CarVisual>();
+            if (steeringWheel != null && visual != null)
+                steeringWheelBase = steeringWheel.localRotation * Quaternion.Inverse(visual.SteeringTurn(WheelDegrees(Car.SteerAngle * Mathf.Rad2Deg)));
             hasLast = false;
             spin = steer = 0f;
             lap.SpeedProfile(out float[] graphTime, out float[] graphSpeed);
@@ -198,6 +209,7 @@ namespace HotLaps.Track
             foreach (Renderer r in hidden) if (r != null) r.enabled = true;
             hidden.Clear();
             ReplayCar = null;
+            if (driver != null) driver.Return();   // antes de destruir la copia, o se iría con ella
             if (copy != null) Destroy(copy.gameObject);
             foreach (UIDocument doc in hiddenUi) if (doc != null) doc.rootVisualElement.style.display = DisplayStyle.Flex;
             hiddenUi.Clear();
@@ -238,7 +250,15 @@ namespace HotLaps.Track
             for (int i = 0; i < 4; i++)
                 if (wheels[i] != null)
                     wheels[i].localRotation = Quaternion.Euler(spin, i < 2 ? steer : 0f, 0f);
+            float degrees = WheelDegrees(steer);
+            var visual = Car.GetComponent<CarVisual>();
+            if (steeringWheel != null && visual != null) steeringWheel.localRotation = steeringWheelBase * visual.SteeringTurn(degrees);
+            if (driver != null) driver.ReplayDegrees = degrees;
         }
+
+        /// <summary>Ángulo del volante para un ángulo de ruedas (grados).</summary>
+        private float WheelDegrees(float steerDegrees)
+            => Car.WheelSettings != null ? steerDegrees * SteeringFeel.SteeringRatio(Car.WheelSettings.totalDegrees) : 0f;
 
         /// <summary>Una cámara cada 150 m, alternando el lado, a 24 m del centro y 6 m de alto.</summary>
         private void PlaceCameras()
@@ -271,6 +291,7 @@ namespace HotLaps.Track
             clock.text = $"{seconds / 60}:{seconds % 60:00}.{(int)((time - seconds) * 10f)}";
 
             graph.Cursor = time;
+            if (driver != null) driver.ReplayInside = CurrentView == View.Onboard;
             viewLabel.text = "C: " + (CurrentView == View.Tv ? "cámaras de TV" : CurrentView == View.Onboard ? "a bordo" : "helicóptero");
 
             Camera cam = Camera.main;
