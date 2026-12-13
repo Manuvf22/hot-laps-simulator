@@ -11,3 +11,7 @@ Pantalla Piloto: color elegido con tilde, borde y nombre, la pieza parpadea en l
 ## Bloque C: luces (11)
 - Cada faro sale de su óptica (haz con corte asimétrico, 3200 K; en el Mazda con los rebatibles) y las traseras emiten en su forma, con luz roja al piso. Se agregó "Hora: Día/Noche" (pestaña Pista), que el plan no tenía.
 - Smoketest Alta y Baja OK, sin excepciones; en Alta los fps dan igual que con las luces viejas. Capturas en Capturas/luces/antes y despues.
+
+## Bloque D: ruedas (12)
+- La goma es un resorte en serie (200 y 250 N/mm, estimados); la rueda se apoya en el piso real, se aplasta y el flanco se abomba, sin vértices bajo el suelo. Con la trasera interior en el aire el ABS la trababa: ahora mira su giro.
+- EditMode 126 y PlayMode 58 en verde (también los 5 del Corkscrew que fallaban), validación sin recalibrar. Deformar cuesta en Alta: promedios de 105 a 175 fps contra 122 a 178.
