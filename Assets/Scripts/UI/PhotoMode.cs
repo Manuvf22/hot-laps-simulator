@@ -79,6 +79,25 @@ namespace HotLaps.UI
             Place();
         }
 
+        /// <summary>Última foto guardada (ruta completa).</summary>
+        public string LastFile { get; private set; }
+
+        /// <summary>Encuadra sin mouse (lo usa la prueba del build para las fotos de itch.io). yaw: respecto del auto.</summary>
+        public void Frame(float relativeYaw, float newPitch, float newDistance, float newFocal, float newAperture)
+        {
+            yaw = Car.transform.eulerAngles.y + relativeYaw;
+            pitch = newPitch;
+            distance = newDistance;
+            focal = newFocal;
+            aperture = newAperture;
+            Place();
+        }
+
+        public void Shoot()
+        {
+            if (Active && !capturing) StartCoroutine(Capture());
+        }
+
         public void Exit()
         {
             if (!Active) return;
@@ -228,6 +247,7 @@ namespace HotLaps.UI
                 string file = Path.Combine(Folder, $"foto_{System.DateTime.Now.ToString("yyyyMMdd_HHmmss_fff", CultureInfo.InvariantCulture)}.png");
                 File.WriteAllBytes(file, image.EncodeToPNG());
                 Destroy(image);
+                LastFile = file;
                 message = "Guardada en " + file;
             }
             catch (System.Exception e)

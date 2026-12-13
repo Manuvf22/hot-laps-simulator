@@ -47,7 +47,8 @@ namespace HotLaps.UI
         {
             if (Array.IndexOf(Environment.GetCommandLineArgs(), "-smoketest") < 0 && Argument("-menushots") == null
                 && Argument("-carshots") == null && Argument("-pilotshots") == null
-                && Argument("-lightshots") == null && Argument("-rainshots") == null) return;
+                && Argument("-lightshots") == null && Argument("-rainshots") == null
+                && Argument("-itchshots") == null) return;
             UserData.Isolate(Path.Combine(Application.temporaryCachePath, "smoketest-" + DateTime.Now.Ticks));
             var go = new GameObject("SmokeTest");
             DontDestroyOnLoad(go);
@@ -120,6 +121,13 @@ namespace HotLaps.UI
             if (Argument("-rainshots") is string rain)
             {
                 yield return RainShots(rain);
+                Finish();
+                yield break;
+            }
+
+            if (Argument("-itchshots") is string itch)
+            {
+                yield return ItchShots(itch);
                 Finish();
                 yield break;
             }
@@ -391,6 +399,73 @@ namespace HotLaps.UI
                 car.Setup.Set(ParamId.Weather, (float)Weather.Sunny);
                 GameSettings.Night = false;
             }
+        }
+
+        /// <summary>Las 6 fotos de itch.io (con el modo foto) y los cuadros del GIF de una vuelta.</summary>
+        private IEnumerator ItchShots(string folder)
+        {
+            Directory.CreateDirectory(folder);
+            var shots = new (string car, string track, bool night, Weather weather, float drive, float yaw, float pitch,
+                float distance, float focal)[]
+            {
+                ("mx5", TrackCatalog.OwnId, false, Weather.Sunny, 9f, 148f, 9f, 6.0f, 50f),
+                ("e30", TrackCatalog.LagunaSecaId, false, Weather.Sunny, 12f, 215f, 8f, 6.5f, 60f),
+                ("e30", TrackCatalog.OwnId, true, Weather.Sunny, 9f, 28f, 12f, 7.0f, 35f),
+                ("mx5", TrackCatalog.LagunaSecaId, false, Weather.Sunny, 30f, 35f, 14f, 7.5f, 45f),
+                ("mx5", TrackCatalog.OwnId, false, Weather.HeavyRain, 16f, 25f, 7f, 6.5f, 45f),
+                ("e30", TrackCatalog.LagunaSecaId, false, Weather.Sunny, 45f, 95f, 4f, 9f, 85f),
+            };
+            for (int i = 0; i < shots.Length; i++)
+            {
+                var shot = shots[i];
+                yield return Load(SceneSwitcher.MenuScene);
+                GameSettings.CarId = shot.car;
+                GameSettings.Night = shot.night;
+                GameSettings.Quality = 2;
+                yield return Load(TrackCatalog.SceneName(shot.track));
+                var car = FindFirstObjectByType<CarController>();
+                car.Setup.Set(ParamId.Weather, (float)shot.weather);
+                if (shot.weather != Weather.Sunny) car.Setup.Set(ParamId.Compound, (float)Compound.Rain);
+                FindFirstObjectByType<Pits>().Exit();
+                FindFirstObjectByType<AutopilotDriver>().SetActive(true);
+                yield return new WaitForSecondsRealtime(shot.drive);
+                var pause = FindFirstObjectByType<PauseMenu>();
+                pause.Pause();
+                pause.EnterPhoto();
+                yield return new WaitForSecondsRealtime(0.5f);
+                var photo = FindFirstObjectByType<PhotoMode>();
+                photo.Frame(shot.yaw, shot.pitch, shot.distance, shot.focal, 4f);
+                yield return new WaitForSecondsRealtime(1f);
+                photo.Shoot();
+                yield return new WaitForSecondsRealtime(1.5f);
+                if (photo.LastFile != null) File.Copy(photo.LastFile, Path.Combine(folder, $"captura_{i + 1}.png"), true);
+                else failures.Add($"foto {i + 1}: no se guardó");
+                photo.Exit();
+                pause.Resume();
+                GameSettings.Night = false;
+            }
+
+            // Vuelta para el GIF: un cuadro por cada segundo de juego, con la cámara de atrás
+            yield return Load(SceneSwitcher.MenuScene);
+            GameSettings.CarId = "mx5";
+            yield return Load(TrackCatalog.SceneName(TrackCatalog.OwnId));
+            FindFirstObjectByType<Pits>().Exit();
+            var driver = FindFirstObjectByType<AutopilotDriver>();
+            driver.MaxSpeed = 24f;   // m/s: la vuelta del GIF va más rápido que la de prueba
+            driver.SetActive(true);
+            var session = FindFirstObjectByType<TrackSession>();
+            var laps = new List<LapResult>();
+            session.Timer.LapCompleted += laps.Add;
+            float next = Time.time + 2f, limit = Time.time + 200f;
+            int frame = 0;
+            while (laps.Count == 0 && Time.time < limit)
+            {
+                yield return null;
+                if (Time.time < next) continue;
+                next += 1f;
+                ScreenCapture.CaptureScreenshot(Path.Combine(folder, $"gif_{frame++:000}.png"));
+            }
+            yield return new WaitForSecondsRealtime(1f);
         }
 
         /// <summary>Lluvia en los dos circuitos, andando con el piloto automático: seguimiento, cabina y capó.</summary>
