@@ -28,6 +28,7 @@ namespace HotLaps.Vehicle
         private readonly Quaternion[] wheelRest = new Quaternion[4];
         private Quaternion popUpLeftRest = Quaternion.identity, popUpRightRest = Quaternion.identity;
         private CarLights lights;
+        private readonly TireShape[] tires = new TireShape[4];
 
         private void Awake()
         {
@@ -42,7 +43,10 @@ namespace HotLaps.Vehicle
             // y el giro y la dirección se aplican encima.
             Transform[] parts = { WheelFL, WheelFR, WheelRL, WheelRR };
             for (int i = 0; i < 4; i++)
+            {
                 wheelRest[i] = parts[i] != null ? parts[i].localRotation : Quaternion.identity;
+                if (Application.isPlaying && parts[i] != null) tires[i] = TireShape.Add(parts[i], transform);
+            }
 
             if (SteeringWheel != null)
             {
@@ -110,10 +114,9 @@ namespace HotLaps.Vehicle
             {
                 if (parts[i] == null) continue;
                 WheelData w = Car.Wheels[i];
-                // La rueda sube respecto de la carrocería lo mismo que se comprime la suspensión.
-                parts[i].localPosition = w.LocalCenter + Vector3.up * w.Compression;
                 // Dirección sobre Y del auto, giro sobre el eje X (el eje de la rueda), después la pose de reposo
                 parts[i].localRotation = Quaternion.Euler(w.SpinAngle, w.Front ? steerDegrees : 0f, 0f) * wheelRest[i];
+                PlaceWheel(i, parts[i], w);
             }
 
             if (SteeringWheel != null && Car.WheelSettings != null)
@@ -122,6 +125,28 @@ namespace HotLaps.Vehicle
                 float wheelDegrees = steerDegrees * SteeringFeel.SteeringRatio(Car.WheelSettings.totalDegrees);
                 SteeringWheel.localRotation = steeringWheelRest * Quaternion.AngleAxis(-wheelDegrees, steeringAxis);
             }
+        }
+
+        /// <summary>
+        /// La rueda se apoya en el piso real bajo ella (con el chasis ya interpolado), a la altura del radio bajo
+        /// carga: radio sin carga − Fz / rigidez. La goma se deforma; la llanta no baja nunca de su propio radio.
+        /// </summary>
+        private void PlaceWheel(int i, Transform wheel, WheelData w)
+        {
+            float travel = CarSpecs.SuspensionTravel;
+            Vector3 up = transform.up;
+            Vector3 origin = transform.TransformPoint(w.LocalCenter + Vector3.up * travel);
+            float length = 2f * travel + CarSpecs.WheelRadius + 0.05f;
+            bool grounded = UnityEngine.Physics.Raycast(origin, -up, out RaycastHit hit, length, UnityEngine.Physics.DefaultRaycastLayers,
+                QueryTriggerInteraction.Ignore);
+            if (grounded)
+            {
+                float height = Mathf.Max(CarSpecs.RimRadius + 0.02f, CarSpecs.TireRadius - w.TireDeflection);
+                wheel.position = hit.point + up * (height / Mathf.Max(0.8f, Vector3.Dot(up, hit.normal)));
+            }
+            else wheel.position = transform.TransformPoint(w.LocalCenter - Vector3.up * travel);
+            if (tires[i] != null)
+                tires[i].Shape(wheel.position, transform.right, grounded, hit.point, hit.normal, w.Fy, w.TireDeflection);
         }
 
         /// <summary>Las tapas giran sobre la bisagra (eje X del auto); negativo levanta el frente.</summary>

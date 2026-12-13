@@ -25,6 +25,19 @@ cronometraje y boxes, fantasma y repetición; interfaz (menú, setup, HUD, resul
 - **ABS:** si κ < −0,15 deja 30 % del freno en esa rueda. **TC:** si κ trasero > 0,15 corta el acelerador.
 - **Aire:** `F = ½·ρ·CdA·v²`. **Transferencia de carga:** sale sola del Rigidbody (fuerzas en el suelo, masa arriba).
 
+## La cubierta también es un resorte
+La goma (≈200 N/mm en el MX-5 con 185/60 R14, ≈250 N/mm en el E30 con 225/45 R16; **valores estimados**) está en serie
+con la suspensión: entre las dos se reparten la compresión `x = x_s + x_t` y llevan la misma fuerza,
+`k_s·x_s + c·ẋ_s ± barra + tope = k_t·x_t` (se resuelve con x_s implícito, estable a 200 Hz; el tope progresivo, con
+Newton). Como la goma es ~14 veces más rígida, la rigidez total baja poco: `k = k_s·k_t/(k_s+k_t)`.
+El radio bajo carga es `R − Fz/k_t`: con 2300 N se aplasta 12 mm; en curva, la rueda de afuera, más de 20 mm.
+Para que nada se hunda en el piso, el dibujo apoya la rueda sobre el punto de contacto real a ese radio y deforma por
+vértices solo la goma (aplastada abajo, flanco abombado, banda corrida con la fuerza lateral); la llanta no se deforma.
+
+**ABS con la rueda en el aire:** en curva fuerte la trasera interior se levanta. Sin carga no hay κ de neumático, así
+que el ABS mira el giro de la rueda contra la velocidad del auto (como el sensor real) y suelta antes de que la toque
+el piso trabada.
+
 ## Por qué no WheelCollider
 Es una caja negra: no se puede ver ni explicar su fricción y se comporta mal a baja velocidad. Con física propia cada
 número sale de una fórmula, se testea sin Unity y se compara contra el auto real.

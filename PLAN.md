@@ -342,6 +342,7 @@ Cada parámetro se define una sola vez (id, nombre, unidad, pestaña, mínimo, m
 **Orden en cada FixedUpdate:** raycasts → suspensión y barras (Fz) → tren motriz y frenos → neumáticos (Fx, Fy) y giro de ruedas → fuerzas al chasis → aire.
 
 **Suspensión.** `Fz = precarga + k·x + c·ẋ ± barra`, nunca menor que 0. `x` es la compresión respecto de la altura estática; la precarga es la carga estática de esa rueda con la masa y el reparto actuales, así cambiar el resorte no cambia la altura. Rueda en el aire: Fz = 0.
+La cubierta es un resorte vertical en serie (200 N/mm MX-5, 250 N/mm E30, estimados): suspensión y goma llevan la misma fuerza; el radio bajo carga es R − Fz/k.
 
 **Neumático (Pacejka).** `F = D·sin(C·atan(Bx − E(Bx − atan(Bx))))`
 - Inicial: longitudinal B=10, C=1,65, E=0,97. Lateral B=9, C=1,30, E=−0,5, con x en radianes.
@@ -361,7 +362,7 @@ Cada parámetro se define una sola vez (id, nombre, unidad, pestaña, mínimo, m
 
 **Tren motriz.** Motor con su propia ω; embrague como fricción limitada por capacidad (acoplado suave, sin sobrepasar la igualdad de ω en un paso); caja; diferencial. Abierto: 50/50. Autoblocante: torque que tiende a igualar ω, proporcional al bloqueo y limitado para no invertir la diferencia en un paso. Embrague automático al arrancar y al cambiar. Freno motor al soltar (≈ 20 Nm + 0,004·rpm). Corte a 7200. Marcha atrás 3,758.
 
-**ABS:** reduce el freno de una rueda si κ < −0,15. **TC:** reduce acelerador si κ trasero > 0,15.
+**ABS:** reduce el freno de una rueda si κ < −0,15 (una rueda sin carga se mide por su giro contra la velocidad del auto). **TC:** reduce acelerador si κ trasero > 0,15.
 
 **Aire.** `F = ½·ρ·CdA·v²`, opuesta a la velocidad, en el centro de masa.
 

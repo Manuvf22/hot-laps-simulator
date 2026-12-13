@@ -126,7 +126,9 @@ namespace HotLaps.Track
                 if (r is MeshRenderer)
                 {
                     var filter = r.GetComponent<MeshFilter>();
-                    if (filter != null) mesh = filter.sharedMesh;
+                    // Las ruedas se copian sin el aplastamiento del auto que se maneja
+                    if (filter != null)
+                        mesh = filter.TryGetComponent(out TireShape tire) ? tire.Original : filter.sharedMesh;
                 }
                 else if (r is SkinnedMeshRenderer skin && skin.enabled && skin.sharedMesh != null)
                 {

@@ -42,6 +42,9 @@ namespace HotLaps.Physics
 
         // --- Ruedas ---
         public static float WheelRadius => Current.WheelRadius;
+        public static float TireRate => Current.TireRate;
+        public static float TireRadius => Current.TireRadius;
+        public static float RimRadius => Current.RimRadius;
         public static float WheelInertia => Current.WheelInertia;
         public static float TrackFront => Current.TrackFront;
         public static float TrackRear => Current.TrackRear;

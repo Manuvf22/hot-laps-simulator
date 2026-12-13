@@ -44,6 +44,9 @@ namespace HotLaps.Physics
         // --- Ruedas ---
         public float WheelRadius;          // m
         public float WheelInertia;         // kg·m² por rueda
+        public float TireRate;             // N/m, rigidez vertical de la cubierta (estimada, R1)
+        public float TireRadius;           // m, radio sin carga del modelo (solo visual)
+        public float RimRadius;            // m, borde de la llanta (solo visual)
         public float TrackFront, TrackRear;
         public float MaxSteerAngle;        // rad
 
@@ -101,7 +104,7 @@ namespace HotLaps.Physics
             EngineBrakeBase = 20f, EngineBrakePerRpm = 0.004f,
             FinalDrive = 4.30f, DrivetrainEfficiency = 0.92f, ShiftTime = 0.25f, ClutchCapacity = 220f,
             DragArea = 0.82f, RollingCoefficient = 0.010f,
-            WheelRadius = 0.289f, WheelInertia = 0.9f, TrackFront = 1.41f, TrackRear = 1.43f, MaxSteerAngle = 35f * Deg,
+            WheelRadius = 0.289f, TireRate = 200000f, TireRadius = 0.2945f, RimRadius = 0.19f, WheelInertia = 0.9f, TrackFront = 1.41f, TrackRear = 1.43f, MaxSteerAngle = 35f * Deg,
             CgHeight = 0.46f, PitchInertia = 1200f, YawInertia = 1350f, RollInertia = 350f,
             MotionRatio = 0.72f, DamperFront = 1500f, DamperRear = 1300f,
             AntiRollFront = 8000f, AntiRollRear = 4000f, SuspensionTravel = 0.09f,
@@ -125,7 +128,7 @@ namespace HotLaps.Physics
             FinalDrive = 3.25f, DrivetrainEfficiency = 0.90f, ShiftTime = 0.25f, ClutchCapacity = 340f,
             DragArea = 0.72f, RollingCoefficient = 0.011f,
             // 225/45 R16: r = 16·0,0254/2 + 0,45·0,225 ≈ 0,305 m
-            WheelRadius = 0.305f, WheelInertia = 1.1f, TrackFront = 1.412f, TrackRear = 1.424f, MaxSteerAngle = 35f * Deg,
+            WheelRadius = 0.305f, TireRate = 250000f, TireRadius = 0.304f, RimRadius = 0.215f, WheelInertia = 1.1f, TrackFront = 1.412f, TrackRear = 1.424f, MaxSteerAngle = 35f * Deg,
             CgHeight = 0.50f, PitchInertia = 1650f, YawInertia = 1850f, RollInertia = 450f,
             MotionRatio = 0.72f, DamperFront = 1900f, DamperRear = 1700f,
             AntiRollFront = 10000f, AntiRollRear = 5000f, SuspensionTravel = 0.09f,

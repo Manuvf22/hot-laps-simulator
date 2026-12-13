@@ -17,6 +17,7 @@ namespace HotLaps.Vehicle
         public bool Grounded;
         public float Compression;            // m, positiva al comprimir
         public float CompressionSpeed;       // m/s
+        public float TireDeflection;         // m que se aplasta la goma (Fz / rigidez)
         public float Fz, Fx, Fy;             // N
         public float Vx, Vy;                 // m/s en el contacto
         public float Grip;                   // μ · superficie · condición · temperatura
@@ -259,6 +260,9 @@ namespace HotLaps.Vehicle
             float radius = CarSpecs.WheelRadius;
             float length = 2f * travel + radius;
             Vector3 up = transform.up;
+            // La barra entra en la goma en serie con el valor del paso anterior (antes de tocar las compresiones)
+            float barFront = SuspensionModel.AntiRollForce(Setup.AntiRollRateFront, Wheels[0].Compression, Wheels[1].Compression);
+            float barRear = SuspensionModel.AntiRollForce(Setup.AntiRollRateRear, Wheels[2].Compression, Wheels[3].Compression);
 
             foreach (WheelData w in Wheels)
             {
@@ -271,7 +275,16 @@ namespace HotLaps.Vehicle
                 {
                     w.Grounded = true;
                     // x = recorrido − (distancia − R): 0 a la altura estática, positiva al comprimir
-                    w.Compression = travel - (hit.distance - radius);
+                    float total = travel - (hit.distance - radius);
+                    float rate = w.Front ? Setup.WheelRateFront : Setup.WheelRateRear;
+                    // Al aterrizar se usa la velocidad real del punto para no generar un pico en el amortiguador.
+                    if (!wasGrounded)
+                        previous = total * CarSpecs.TireRate / (CarSpecs.TireRate + rate)
+                            + Vector3.Dot(rb.GetPointVelocity(hit.point), up) * dt;
+                    w.Compression = SuspensionModel.SeriesCompression(total, previous, dt,
+                        Setup.StaticWheelLoad(w.Front), CarSpecs.TireRate, rate,
+                        w.Front ? Setup.DamperRateFront : Setup.DamperRateRear,
+                        (w.Front ? barFront : barRear) * (w.Left ? 1f : -1f));
                     w.ContactPoint = hit.point;
                     w.Normal = hit.normal;
                     w.Surface = Surface.TypeOf(hit.collider);
@@ -279,10 +292,7 @@ namespace HotLaps.Vehicle
                     if (TireTemperature && !float.IsNaN(w.Temperature)) w.Grip *= TireThermal.GripFactor(w.Temperature);
                     // La tierra en la goma resta agarre al volver a la pista
                     if (Surface.IsTrack(w.Surface)) w.Grip *= TireDirt.GripFactor(w.Dirt);
-                    // Al aterrizar se usa la velocidad real del punto para no generar un pico en el amortiguador.
-                    w.CompressionSpeed = wasGrounded
-                        ? (w.Compression - previous) / dt
-                        : -Vector3.Dot(rb.GetPointVelocity(hit.point), up);
+                    w.CompressionSpeed = (w.Compression - previous) / dt;
                 }
                 else
                 {
@@ -298,6 +308,7 @@ namespace HotLaps.Vehicle
                 Setup.DamperRateFront, Setup.AntiRollRateFront);
             SolveAxle(Wheels[2], Wheels[3], Setup.StaticWheelLoad(false), Setup.WheelRateRear,
                 Setup.DamperRateRear, Setup.AntiRollRateRear);
+            foreach (WheelData w in Wheels) w.TireDeflection = w.Fz / CarSpecs.TireRate;
         }
 
         private static void SolveAxle(WheelData left, WheelData right, float preload, float rate, float damper, float antiRoll)
@@ -348,7 +359,8 @@ namespace HotLaps.Vehicle
                 {
                     WheelData w = Wheels[i];
                     float brakeTorque = BrakeModel.WheelBrakeTorque(Setup.BrakeTorqueTotal, Setup.BrakeBiasFront,
-                        w.Front, brake, Setup.Abs, w.Tire.SlipRatio);
+                        w.Front, brake, Setup.Abs,
+                        BrakeModel.AbsSlip(w.Fz, w.Tire.SlipRatio, w.Tire.AngularVelocity, CarSpecs.WheelRadius, w.Vx));
                     if (TireTemperature && !float.IsNaN(w.BrakeTemperature))
                         brakeTorque *= BrakeThermal.FadeFactor(w.BrakeTemperature);
                     if (!w.Front) brakeTorque += BrakeModel.HandbrakeTorque(handbrake);

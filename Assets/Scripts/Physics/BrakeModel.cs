@@ -25,6 +25,16 @@ namespace HotLaps.Physics
             return torque;
         }
 
+        /// <summary>
+        /// Deslizamiento que mira el ABS. Una rueda sin carga (en el aire) no tiene κ de neumático, pero el sensor
+        /// ve su giro contra la velocidad del auto: κ = (ω·R − v) / v (v en m/s; debajo de 3 m/s no actúa).
+        /// </summary>
+        public static float AbsSlip(float load, float tireSlip, float angularVelocity, float radius, float speed)
+        {
+            if (load > 0f || Math.Abs(speed) < 3f) return tireSlip;
+            return (angularVelocity * radius - speed) / Math.Abs(speed);
+        }
+
         /// <summary>Freno de mano: solo traseras, torque fijo por rueda (Nm).</summary>
         public static float HandbrakeTorque(float handbrake) => CarSpecs.HandbrakeTorque * Math.Clamp(handbrake, 0f, 1f);
 
