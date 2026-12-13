@@ -263,33 +263,41 @@ namespace HotLaps.EditorTools
         }
 
         /// <summary>
-        /// Pianos con relieve: reemplaza el dibujo de los pianos planos (el collider queda igual) por una pieza que sube
-        /// hasta 3 cm con escalones cada 0,5 m, con los dos colores que pide <paramref name="colors"/> para cada punto.
+        /// Pinta los pianos con los dos colores que pide <paramref name="colors"/> para cada punto. La geometría es la misma
+        /// del collider (TrackBuilder, con su relieve), así lo que se ve es lo que pisa la rueda.
         /// </summary>
         public static List<Mesh> Curbs(Transform trackRoot, TrackPath path, float width, System.Func<int, (Color, Color)> colors)
         {
             var kits = new Dictionary<Color, (List<Vector3> v, List<int> t)>();
             foreach (string name in new[] { "CurbRedLeft", "CurbWhiteLeft", "CurbRedRight", "CurbWhiteRight" })
             {
-                Transform flat = trackRoot.Find(name);
-                if (flat == null) continue;
-                Mesh source = flat.GetComponent<MeshFilter>().sharedMesh;
-                Vector3[] points = source.vertices;
-                bool left = name.EndsWith("Left");
-                // Un tramo por cuadrilátero: izq y der del punto i, izq y der del i + 1
-                for (int k = 0; k + 3 < points.Length; k += 4)
+                Transform source = trackRoot.Find(name);
+                if (source == null) continue;
+                Mesh mesh = source.GetComponent<MeshFilter>().sharedMesh;
+                Vector3[] points = mesh.vertices;
+                Vector2[] uv = mesh.uv;                  // uv.y = distancia a lo largo / 4
+                int[] triangles = mesh.triangles;
+                var seen = new Dictionary<(Color, int), int>();
+                for (int k = 0; k < triangles.Length; k += 3)
                 {
-                    Vector3 in0 = left ? points[k + 1] : points[k], out0 = left ? points[k] : points[k + 1];
-                    Vector3 in1 = left ? points[k + 3] : points[k + 2], out1 = left ? points[k + 2] : points[k + 3];
-                    int i = Nearest(path, (in0 + in1) * 0.5f);
-                    float s = i * path.Step;
+                    float along = (uv[triangles[k]].y + uv[triangles[k + 1]].y + uv[triangles[k + 2]].y) * 4f / 3f;
+                    int i = Mathf.Clamp(Mathf.FloorToInt(along / path.Step), 0, path.Count - 1);
                     (Color a, Color b) = colors(i);
-                    Color color = Mathf.FloorToInt(s / CurbStripe) % 2 == 0 ? a : b;
+                    Color color = Mathf.FloorToInt(i * path.Step / CurbStripe) % 2 == 0 ? a : b;
                     if (!kits.TryGetValue(color, out var kit)) kits[color] = kit = (new List<Vector3>(), new List<int>());
-                    CurbPiece(kit.v, kit.t, in0, out0, in1, out1, s, path.Step, left);
+                    for (int c = 0; c < 3; c++)
+                    {
+                        int index = triangles[k + c];
+                        if (!seen.TryGetValue((color, index), out int at))
+                        {
+                            seen[(color, index)] = at = kit.v.Count;
+                            kit.v.Add(points[index]);
+                        }
+                        kit.t.Add(at);
+                    }
                 }
-                Object.DestroyImmediate(flat.GetComponent<MeshRenderer>());
-                Object.DestroyImmediate(flat.GetComponent<MeshFilter>(), false);
+                Object.DestroyImmediate(source.GetComponent<MeshRenderer>());
+                Object.DestroyImmediate(source.GetComponent<MeshFilter>(), false);
             }
 
             var meshes = new List<Mesh>();
@@ -309,47 +317,7 @@ namespace HotLaps.EditorTools
             return meshes;
         }
 
-        private static void CurbPiece(List<Vector3> v, List<int> t, Vector3 in0, Vector3 out0, Vector3 in1, Vector3 out1,
-            float s, float step, bool left)
-        {
-            // Perfil a lo ancho (fracción del ancho, altura en m) y dientes a lo largo cada 0,5 m
-            float[] across = { 0f, 0.2f, 0.75f, 1f };
-            float[] height = { 0.003f, 0.022f, 0.030f, 0.004f };
-            int slices = Mathf.Max(1, Mathf.RoundToInt(step / 0.25f));
-            for (int q = 0; q < slices; q++)
-            {
-                float u0 = q / (float)slices, u1 = (q + 1) / (float)slices;
-                float ridge0 = Ridge(s + u0 * step), ridge1 = Ridge(s + u1 * step);
-                int k = v.Count;
-                for (int r = 0; r < across.Length; r++)
-                {
-                    v.Add(Vector3.Lerp(Vector3.Lerp(in0, in1, u0), Vector3.Lerp(out0, out1, u0), across[r]) + Vector3.up * (height[r] * ridge0));
-                    v.Add(Vector3.Lerp(Vector3.Lerp(in0, in1, u1), Vector3.Lerp(out0, out1, u1), across[r]) + Vector3.up * (height[r] * ridge1));
-                }
-                for (int r = 0; r < across.Length - 1; r++)
-                {
-                    int a = k + r * 2, b = a + 1, c = a + 2, d = a + 3;   // a, b = borde r; c, d = borde r + 1
-                    // La cara de arriba depende de qué lado de la pista está el piano
-                    if (left) { t.Add(a); t.Add(d); t.Add(b); t.Add(a); t.Add(c); t.Add(d); }
-                    else { t.Add(a); t.Add(b); t.Add(d); t.Add(a); t.Add(d); t.Add(c); }
-                }
-            }
-        }
-
         private static float Ridge(float s) => 0.6f + 0.4f * Mathf.Abs(Mathf.Repeat(s / 0.5f, 1f) * 2f - 1f);
-
-        private static int Nearest(TrackPath path, Vector3 p)
-        {
-            int best = 0;
-            float min = float.MaxValue;
-            for (int i = 0; i < path.Count; i++)
-            {
-                Vector3 d = path.Point(i) - p;
-                d.y = 0f;
-                if (d.sqrMagnitude < min) { min = d.sqrMagnitude; best = i; }
-            }
-            return best;
-        }
 
         private static void Visual(Transform root, string name, Mesh mesh, Material material, bool shadows)
         {

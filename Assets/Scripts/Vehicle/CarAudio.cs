@@ -13,6 +13,7 @@ namespace HotLaps.Vehicle
         private readonly CarSoundSynth synth = new CarSoundSynth();
         private readonly bool[] onStop = new bool[4];
         private int sampleRate;
+        private Kerb kerb;
 
         private void Awake()
         {
@@ -22,13 +23,15 @@ namespace HotLaps.Vehicle
             source.loop = true;
             source.spatialBlend = 0f;
             source.Play();
+            var session = FindFirstObjectByType<TrackSession>();
+            kerb = session != null && session.TrackId == TrackCatalog.LagunaSecaId ? Kerb.Teeth : Kerb.Rounded;
         }
 
         private void Update()
         {
             if (Car == null) return;
             TireModel tire = TireModel.Default;
-            float squeal = 0f, curb = 0f, gravel = 0f, grass = 0f;
+            float squeal = 0f, curb = 0f, gravel = 0f, grass = 0f, rumble = 0f;
             for (int i = 0; i < Car.Wheels.Length; i++)
             {
                 WheelData w = Car.Wheels[i];
@@ -37,6 +40,7 @@ namespace HotLaps.Vehicle
                 onStop[i] = stop;
                 if (!w.Grounded) continue;
                 float speed = Mathf.Sqrt(w.Vx * w.Vx + w.Vy * w.Vy);
+                if (w.Surface == SurfaceType.Curb) rumble += 0.35f * Mathf.Clamp01(speed / 15f);
                 if (w.Surface == SurfaceType.Dirt) gravel += 0.25f * Mathf.Clamp01(speed / 20f);
                 else if (w.Surface == SurfaceType.Grass) grass += 0.25f * Mathf.Clamp01(speed / 20f);
                 else
@@ -51,6 +55,8 @@ namespace HotLaps.Vehicle
             }
             synth.Squeal = squeal;
             synth.Curb = curb;
+            synth.Rumble = rumble;
+            synth.RumbleHz = Car.Speed / KerbProfile.Pitch(kerb);
             synth.Gravel = gravel;
             synth.Grass = grass;
             synth.Wind = Mathf.Clamp01(Car.Speed * Car.Speed / (55f * 55f));   // presión dinámica: crece con v²

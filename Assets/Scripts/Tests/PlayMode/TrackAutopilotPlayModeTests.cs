@@ -85,6 +85,132 @@ namespace HotLaps.Tests
             session.Step(time);
         }
 
+        [TestCase(TrackCatalog.OwnId)]
+        [TestCase(TrackCatalog.LagunaSecaId)]
+        public void AutopilotRidesTheKerbsWithoutJumping(string id)
+        {
+            Build(id);
+            float half = def.Width * 0.5f;
+            var laps = new List<LapResult>();
+            session.Timer.LapCompleted += laps.Add;
+
+            int airborne = 0, worstAirborne = 0, onKerb = 0;
+            float maxRise = 0f, fastestOnKerb = 0f, travelled = 0f, lastS = session.Distance, shake = 0f;
+            while (travelled < path.Length && time < 250f)
+            {
+                // En las curvas, medio auto arriba del piano de adentro
+                float k = path.Curvature(Mathf.RoundToInt(session.Distance / path.Step) % path.Count);
+                float target = Mathf.Abs(k) > TrackBuilder.CurbMinCurvature ? Mathf.Sign(k) * (half - 0.1f) : 0f;
+                Step(target);        // a la velocidad que el piloto sostiene en todo el circuito (60 km/h)
+                travelled += Mathf.Max(0f, path.DeltaDistance(lastS, session.Distance));
+                lastS = session.Distance;
+                bool any = false, kerb = false;
+                foreach (WheelData w in car.Wheels)
+                {
+                    any |= w.Grounded;
+                    if (!w.Grounded || w.Surface != SurfaceType.Curb) continue;
+                    kerb = true;
+                    shake = Mathf.Max(shake, Mathf.Abs(w.CompressionSpeed));
+                }
+                airborne = any ? 0 : airborne + 1;
+                worstAirborne = Mathf.Max(worstAirborne, airborne);
+                maxRise = Mathf.Max(maxRise, Vector3.Dot(car.Body.linearVelocity, car.transform.up));
+                if (!kerb) continue;
+                onKerb++;
+                fastestOnKerb = Mathf.Max(fastestOnKerb, car.Speed);
+            }
+
+            Debug.Log($"piano {id}: {onKerb * Dt:F1} s arriba, máx {fastestOnKerb * 3.6f:F0} km/h, sacudida {shake:F2} m/s, " +
+                      $"subida {maxRise:F2} m/s, sin ruedas {worstAirborne * Dt * 1000f:F0} ms, recorrió {travelled:F0} m");
+            Assert.GreaterOrEqual(travelled, path.Length, "no completó la vuelta");
+            Assert.Greater(onKerb * Dt, 2f, "casi no pisó pianos");
+            Assert.Greater(shake, 0.1f, "el relieve no llega a la suspensión");
+            Assert.Less(worstAirborne * Dt, 0.1f, "el auto saltó");
+            Assert.Less(maxRise, 0.8f, "el piano lo tira hacia arriba");
+        }
+
+        /// <summary>Recta de 300 m con piano bajo las ruedas derechas, a 162 km/h, sosteniendo la línea como un piloto.</summary>
+        [TestCase(Kerb.Rounded)]
+        [TestCase(Kerb.Teeth)]
+        public void StraightKerbAtRacingSpeedShakesWithoutLaunching(Kerb kerb)
+        {
+            UnityEngine.Physics.simulationMode = SimulationMode.Script;
+            trackRoot = new GameObject("Kerb");
+            var ground = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            ground.transform.SetParent(trackRoot.transform);
+            ground.transform.position = new Vector3(0f, -0.5f, 150f);
+            ground.transform.localScale = new Vector3(30f, 1f, 420f);
+
+            const int columns = 7;
+            const float step = 0.06f, inner = 0.15f;   // m: el borde del piano queda entre las ruedas
+            int rows = Mathf.CeilToInt(300f / step);
+            var v = new Vector3[(rows + 1) * columns];
+            var t = new int[rows * (columns - 1) * 6];
+            for (int r = 0, n = 0; r <= rows; r++)
+            {
+                float s = r * step, end = Mathf.Min(s, 300f - s);
+                for (int c = 0; c < columns; c++)
+                {
+                    float a = KerbProfile.Width * c / (columns - 1);
+                    v[r * columns + c] = new Vector3(inner + a, 0.001f + KerbProfile.Height(kerb, s, a, end), s);
+                    if (r == rows || c == columns - 1) continue;
+                    int near = r * columns + c, next = near + columns;
+                    t[n++] = near; t[n++] = next; t[n++] = next + 1;
+                    t[n++] = near; t[n++] = next + 1; t[n++] = near + 1;
+                }
+            }
+            var mesh = new Mesh { indexFormat = UnityEngine.Rendering.IndexFormat.UInt32, vertices = v, triangles = t };
+            var go = new GameObject("Relief");
+            go.transform.SetParent(trackRoot.transform);
+            go.AddComponent<MeshCollider>().sharedMesh = mesh;
+
+            car = CarController.CreatePrimitiveCar(new Vector3(0f, 0.6f, -20f), Quaternion.identity);
+            car.UseExternalControls = true;
+            car.DrawGizmos = false;
+            UnityEngine.Physics.SyncTransforms();
+            void Run(float seconds)
+            {
+                for (int i = 0; i < seconds / Dt; i++)
+                {
+                    car.Step(Dt);
+                    UnityEngine.Physics.Simulate(Dt);
+                }
+            }
+            Run(1.5f);
+            car.Body.linearVelocity = Vector3.forward * 45f;
+
+            float shake = 0f, rise = 0f, worstAir = 0f, air = 0f;
+            int onRelief = 0;
+            while (car.transform.position.z < 290f && onRelief < 4000)
+            {
+                // Con dos ruedas arriba el auto queda inclinado y deriva: se corrige con el volante según posición y rumbo
+                float steer = -0.01f * car.transform.position.x - 0.5f * car.transform.forward.x;
+                car.ExternalControls = new CarControls { Throttle = 0.4f, Steer = Mathf.Clamp(steer, -0.2f, 0.2f) };
+                car.Step(Dt);
+                UnityEngine.Physics.Simulate(Dt);
+                if (car.transform.position.z < 5f) continue;
+                onRelief++;
+                bool any = false;
+                foreach (WheelData w in car.Wheels)
+                {
+                    any |= w.Grounded;
+                    if (!w.Left && w.Grounded) shake = Mathf.Max(shake, Mathf.Abs(w.CompressionSpeed));
+                }
+                air = any ? 0f : air + Dt;
+                worstAir = Mathf.Max(worstAir, air);
+                rise = Mathf.Max(rise, car.Body.linearVelocity.y);
+            }
+            Object.DestroyImmediate(mesh);
+
+            Debug.Log($"recta {kerb}: sacudida {shake:F2} m/s, subida {rise:F2} m/s, sin ruedas {worstAir * 1000f:F0} ms, " +
+                      $"desvío {car.transform.position.x:F2} m");
+            Assert.Greater(car.transform.position.z, 250f, "no recorrió el piano");
+            Assert.Greater(shake, 0.1f, "el relieve no llega a la suspensión");
+            Assert.Less(worstAir, 0.05f, "el auto saltó");
+            Assert.Less(rise, 0.8f, "el piano lo tira hacia arriba");
+            Assert.Less(Mathf.Abs(car.transform.position.x), 3f, "el piano lo saca de la recta");
+        }
+
         /// <summary>Altura del auto y de la línea central en el tramo [s0, s1] de una vuelta.</summary>
         private struct Climb
         {

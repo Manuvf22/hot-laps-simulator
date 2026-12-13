@@ -14,6 +14,9 @@ namespace HotLaps.Vehicle
         public float Grass;        // 0..1, rodando sobre pasto
         public float Wind;         // 0..1
         public float Volume;       // 0..1
+        public float Rumble;       // 0..1, ruedas sobre un piano
+        public float RumbleHz;     // crestas por segundo: v / paso del piano
+        private float rumble, rumblePhase;
         private float bump;        // pedido de golpe (0..1), lo consume el hilo de audio
 
         private float squeal, gravel, grass, wind;
@@ -69,6 +72,15 @@ namespace HotLaps.Vehicle
                 // Viento: ruido muy filtrado
                 lowWind += (n - lowWind) * 0.025f;
                 sample += wind * 1.3f * lowWind;
+
+                // Pianos: un golpe sordo por cada cresta que pasa bajo la rueda
+                rumble += (Rumble - rumble) * smooth;
+                if (rumble > 0.001f)
+                {
+                    rumblePhase = (rumblePhase + RumbleHz * dt) % 1f;
+                    float hit = (float)Math.Exp(-6f * rumblePhase);
+                    sample += rumble * hit * (0.5f * (float)Math.Sin(2 * Math.PI * 3.0 * rumblePhase) + 0.6f * lowGrass);
+                }
 
                 // Golpe de tope: 65 Hz que se apaga en ~0,1 s más un chasquido grave
                 if (bumpLevel > 0.001f)

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using HotLaps.Physics;
 using UnityEngine;
 
 namespace HotLaps.Track
@@ -56,10 +57,14 @@ namespace HotLaps.Track
             bool[] curve = Dilate(path, i => Mathf.Abs(path.Curvature(i)) > CurbMinCurvature, CurbExtension);
             Func<int, bool> red = i => curve[i] && Mathf.FloorToInt(i * path.Step / StripeLength) % 2 == 0;
             Func<int, bool> white = i => curve[i] && !red(i);
-            meshes.Add(AddSurface(root, "CurbRedLeft", Strip(path, red, -half - CurbWidth, -half, CurbY), m.CurbRed, SurfaceType.Curb));
-            meshes.Add(AddSurface(root, "CurbWhiteLeft", Strip(path, white, -half - CurbWidth, -half, CurbY), m.CurbWhite, SurfaceType.Curb));
-            meshes.Add(AddSurface(root, "CurbRedRight", Strip(path, red, half, half + CurbWidth, CurbY), m.CurbRed, SurfaceType.Curb));
-            meshes.Add(AddSurface(root, "CurbWhiteRight", Strip(path, white, half, half + CurbWidth, CurbY), m.CurbWhite, SurfaceType.Curb));
+            Kerb kerb = def.Id == TrackCatalog.LagunaSecaId ? Kerb.Teeth : Kerb.Rounded;
+            float[] toStart = RunDistance(path, curve, -1), toEnd = RunDistance(path, curve, 1);
+            Mesh KerbMesh(Func<int, bool> include, float side)
+                => KerbStrip(path, include, half, side, kerb, toStart, toEnd);
+            meshes.Add(AddSurface(root, "CurbRedLeft", KerbMesh(red, -1f), m.CurbRed, SurfaceType.Curb));
+            meshes.Add(AddSurface(root, "CurbWhiteLeft", KerbMesh(white, -1f), m.CurbWhite, SurfaceType.Curb));
+            meshes.Add(AddSurface(root, "CurbRedRight", KerbMesh(red, 1f), m.CurbRed, SurfaceType.Curb));
+            meshes.Add(AddSurface(root, "CurbWhiteRight", KerbMesh(white, 1f), m.CurbWhite, SurfaceType.Curb));
 
             // Pasto y trampas de tierra. Con altura: una sola malla que sigue la pista (GroundMesh). Plano: caja en y = 0
             // y las trampas como cintas encima.
@@ -208,6 +213,66 @@ namespace HotLaps.Track
                     t.Add(k); t.Add(k + 2); t.Add(k + 3);
                     t.Add(k); t.Add(k + 3); t.Add(k + 1);
                 }
+            }
+            return MakeMesh(v, uv, t);
+        }
+
+        /// <summary>Metros de piano hasta donde termina, hacia atrás (dir −1) o hacia adelante (dir 1), por punto.</summary>
+        private static float[] RunDistance(TrackPath path, bool[] curve, int dir)
+        {
+            var d = new float[path.Count];
+            for (int i = 0; i < path.Count; i++)
+            {
+                int k = 0;
+                while (k < path.Count && curve[path.Wrap(i + dir * (k + 1))]) k++;
+                d[i] = k * path.Step;
+            }
+            return d;
+        }
+
+        /// <summary>Piano con relieve (KerbProfile): una fila cada cuarto de paso (crestas y valles) y cuatro columnas.</summary>
+        private static Mesh KerbStrip(TrackPath path, Func<int, bool> include, float half, float side, Kerb kerb,
+            float[] toStart, float[] toEnd)
+        {
+            float[] across = { 0f, KerbProfile.Ramp, KerbProfile.Width - KerbProfile.Ramp, KerbProfile.Width };
+            var v = new List<Vector3>();
+            var uv = new List<Vector2>();
+            var t = new List<int>();
+            float quarter = KerbProfile.Pitch(kerb) / 4f;
+            var samples = new List<float>();
+            int columns = across.Length;
+            for (int i = 0; i < path.Count; i++)
+            {
+                if (!include(i)) continue;
+                int j = path.Wrap(i + 1), first = v.Count;
+                float from = i * path.Step, to = (i + 1) * path.Step;
+                samples.Clear();
+                samples.Add(from);
+                for (int q = Mathf.FloorToInt(from / quarter) + 1; q * quarter < to - 0.001f; q++) samples.Add(q * quarter);
+                samples.Add(to);
+                int rows = samples.Count - 1;
+                foreach (float s in samples)
+                {
+                    float f = (s - from) / path.Step;
+                    float end = Mathf.Min(toStart[i] + f * path.Step, toEnd[i] + (1f - f) * path.Step);
+                    foreach (float a in across)
+                    {
+                        float offset = side * (half + a);
+                        v.Add(Vector3.Lerp(path.At(i, offset), path.At(j, offset), f)
+                              + Vector3.up * (CurbY + KerbProfile.Height(kerb, s, a, end)));
+                        uv.Add(new Vector2(a / KerbProfile.Width, s / 4f));
+                    }
+                }
+                for (int r = 0; r < rows; r++)
+                    for (int c = 0; c < columns - 1; c++)
+                    {
+                        // near/far: columnas de izquierda a derecha, para que la cara mire hacia arriba
+                        int near = first + r * columns + (side > 0f ? c : c + 1);
+                        int far = first + r * columns + (side > 0f ? c + 1 : c);
+                        int nextNear = near + columns, nextFar = far + columns;
+                        t.Add(near); t.Add(nextNear); t.Add(nextFar);
+                        t.Add(near); t.Add(nextFar); t.Add(far);
+                    }
             }
             return MakeMesh(v, uv, t);
         }
