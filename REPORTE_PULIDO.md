@@ -3,3 +3,7 @@
 ## Bloque A: bugs (1–7)
 Menús: el foco siempre queda a la vista y da la vuelta. Llantas del E30: cambiaban de brillo porque sus mapas de normales se importaban como color y la malla decimada tenía ~1400 normales rotas por rueda (variación 43 % → 1,3 %; el Mazda no tenía el problema). Espejos: se usan las superficies del modelo, uno por lugar. Validación: aeródromo de 3 km y flujo corregido.
 Repetición y fantasma: el piloto entero (antes no se copiaban las mallas con huesos). Cada cámara tiene su vista atrás sin cortar la carrocería. El juego se llama Hot Laps (ejecutable `Hot Laps.exe`; la carpeta de registros no cambió).
+
+## Bloque B: cabina y piloto (8–10)
+Manos a las nueve y cuarto por fuera del aro, mano sobre mano desde ~100–130° (de a una, codos hacia afuera). Los dos pilotos tienen arnés de 6 puntos, HANS, puños, botas y costuras por mapa de normales; el hombre sin rodilleras de moto (`Tools/prepare_pilot_blender.py`, capturas en `Capturas/piloto/antes` y `despues`).
+Pantalla Piloto: color elegido con tilde, borde y nombre, la pieza parpadea en la vista previa, y se gira y acerca con mouse o mando.
