@@ -108,14 +108,14 @@ namespace HotLaps.Vehicle
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void LoadCar() => Physics.CarSpecs.Current = Physics.CarData.ById(CarId);
 
-        private const string RacingLineKey = "HotLaps.RacingLine";
-        public static readonly string[] RacingLineNames = { "Apagada", "Frenadas", "Completa" };
+        private const string RacingLineKey = "HotLaps.LineStyle";   // clave nueva: todos arrancan con flechas
+        public static readonly string[] RacingLineNames = { "Apagada", "Solo frenadas", "Cinta", "Flechas" };
 
-        /// <summary>Trazada recomendada (Fase 9f): 0 apagada, 1 solo zonas de frenada, 2 completa (por defecto).</summary>
+        /// <summary>Trazada recomendada (Fase 9f): 0 apagada, 1 solo zonas de frenada, 2 cinta, 3 flechas (por defecto).</summary>
         public static int RacingLineMode
         {
-            get => Mathf.Clamp(UserData.GetInt(RacingLineKey, 2), 0, 2);
-            set { UserData.SetInt(RacingLineKey, Mathf.Clamp(value, 0, 2)); }
+            get => Mathf.Clamp(UserData.GetInt(RacingLineKey, 3), 0, 3);
+            set { UserData.SetInt(RacingLineKey, Mathf.Clamp(value, 0, 3)); }
         }
 
         /// <summary>

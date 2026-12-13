@@ -387,8 +387,12 @@ namespace HotLaps.UI
                 GameSettings.CarId = track == TrackCatalog.OwnId ? "mx5" : "e30";
                 yield return Load(TrackCatalog.SceneName(track));
                 var car = FindFirstObjectByType<CarController>();
-                car.Setup.Set(ParamId.Weather, (float)Weather.HeavyRain);
-                car.Setup.Set(ParamId.Compound, (float)Compound.Rain);
+                bool dry = Array.IndexOf(Environment.GetCommandLineArgs(), "-dry") >= 0;
+                if (!dry)
+                {
+                    car.Setup.Set(ParamId.Weather, (float)Weather.HeavyRain);
+                    car.Setup.Set(ParamId.Compound, (float)Compound.Rain);
+                }
                 FindFirstObjectByType<Pits>().Exit();
                 FindFirstObjectByType<AutopilotDriver>().SetActive(true);
                 var rig = FindFirstObjectByType<CameraRig>();
@@ -411,7 +415,7 @@ namespace HotLaps.UI
                     yield return Shot(folder, $"{track}_{mode}");
                 }
                 rig.Current = CameraRig.Mode.Chase;
-                car.Setup.Set(ParamId.Weather, (float)Weather.Rain);
+                if (!dry) car.Setup.Set(ParamId.Weather, (float)Weather.Rain);
                 yield return new WaitForSecondsRealtime(6f);
                 yield return Shot(folder, $"{track}_lluvia_suave");
             }

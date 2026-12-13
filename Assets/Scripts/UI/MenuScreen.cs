@@ -483,7 +483,7 @@ namespace HotLaps.UI
                 100f * GameSettings.SeatHeightRange, 100f * GameSettings.SeatHeight, v => GameSettings.SeatHeight = v / 100f,
                 v => $"{v:+0;-0;0} cm", 0f));
             body.Add(ChoiceOption("Trazada recomendada", "options-line", GameSettings.RacingLineNames, GameSettings.RacingLineMode,
-                i => GameSettings.RacingLineMode = i, 2));
+                i => GameSettings.RacingLineMode = i, 3));
 
             Button close = HudStyle.FlatButton("Cerrar", HideOptions, "options-close");
             close.style.marginLeft = 0;

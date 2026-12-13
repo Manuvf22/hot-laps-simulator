@@ -18,6 +18,7 @@ namespace HotLaps.Track
         public float Width = 0.9f;        // m
         public float Lift = 0.03f;        // m sobre el asfalto (las líneas de borde están a 0,015 m)
         public float SampleSpacing = 2f;  // m entre puntos de la cinta y píxeles de la textura
+        public float ArrowSpacing = 3f;   // m entre flechas
         /// <summary>Vueltas válidas por debajo de TargetFactor·T* para pasar a "solo frenadas" (Fase 9g).</summary>
         public int LapsToGraduate = 3;
         public float TargetFactor = 1.15f;
@@ -55,6 +56,8 @@ namespace HotLaps.Track
             }
         }
         private MeshRenderer view;
+        private MeshFilter filter;
+        private Mesh ribbon, arrows;
         private Texture2D colors;
         private float builtMu = -1f;
         private int builtMode = -1;
@@ -82,7 +85,7 @@ namespace HotLaps.Track
         {
             if (!lap.Valid || !(lap.Time < TargetFactor * IdealLapTime)) return;
             FastLaps++;
-            if (FastLaps < LapsToGraduate || GameSettings.RacingLineMode != 2) return;
+            if (FastLaps < LapsToGraduate || GameSettings.RacingLineMode < 2) return;
             GameSettings.RacingLineMode = 1;
             var hud = FindFirstObjectByType<HotLaps.UI.CarHud>();
             if (hud != null) hud.Announce("Trazada: solo frenadas", $"{FastLaps} vueltas bajo {FormatTime(TargetFactor * IdealLapTime)}");
@@ -99,6 +102,7 @@ namespace HotLaps.Track
             int mode = GameSettings.RacingLineMode;
             float mu = Car != null && Car.Setup != null ? Car.Setup.ConditionFactor : 1f;
             view.enabled = mode > 0;
+            filter.sharedMesh = mode == 2 ? ribbon : arrows;   // las frenadas solas también van con flechas
             if (mode != builtMode || !Mathf.Approximately(mu, builtMu)) Paint(mu, mode);
             if (mode > 0) Recolor(Session.Path, mode);
         }
@@ -156,6 +160,50 @@ namespace HotLaps.Track
             if (ahead < -behind || ahead > range) return 0f;
             if (ahead < 0f) return behind > 0f ? (ahead + behind) / behind : 1f;
             return fadeAhead > 0f ? Mathf.Clamp01((range - ahead) / fadeAhead) : 1f;
+        }
+
+        /// <summary>
+        /// Chevrones apuntando en el sentido de marcha, uno cada ArrowSpacing m, apoyados en el asfalto. Cada uno toma un
+        /// solo píxel de la textura de colores, así cambia de color y se desvanece igual que la cinta.
+        /// </summary>
+        private Mesh BuildArrows(TrackPath path, int pixels)
+        {
+            const float depth = 0.55f, thickness = 0.4f;   // m: largo de la punta y grosor del trazo
+            float w = Width * 0.5f;
+            Vector2[] shape =   // (a lo ancho, a lo largo)
+            {
+                new Vector2(-w, 0f), new Vector2(0f, depth), new Vector2(w, 0f),
+                new Vector2(-w, thickness), new Vector2(0f, depth + thickness), new Vector2(w, thickness),
+            };
+            int count = Mathf.FloorToInt(path.Length / ArrowSpacing);
+            var vertices = new Vector3[count * shape.Length];
+            var uv = new Vector2[vertices.Length];
+            var triangles = new int[count * 12];
+            for (int a = 0; a < count; a++)
+            {
+                float s = a * path.Length / count;
+                float u = (Mathf.RoundToInt(s / (path.Length / pixels)) % pixels + 0.5f) / pixels;
+                int first = a * shape.Length;
+                for (int k = 0; k < shape.Length; k++)
+                {
+                    float at = path.WrapDistance(s + shape[k].y);
+                    Vector3 side = Vector3.Cross(Vector3.up, path.ForwardAt(at)).normalized;
+                    Vector3 p = path.PositionAt(at) + side * (OffsetAt(path, at) + shape[k].x);
+                    if (UnityEngine.Physics.Raycast(p + Vector3.up * 2f, Vector3.down, out RaycastHit hit, 4f, ~0, QueryTriggerInteraction.Ignore))
+                        p = hit.point;
+                    vertices[first + k] = p + Vector3.up * Lift;
+                    uv[first + k] = new Vector2(u, 0.5f);
+                }
+                int[] quads = { 0, 3, 4, 0, 4, 1, 1, 4, 5, 1, 5, 2 };
+                for (int k = 0; k < quads.Length; k++) triangles[a * 12 + k] = first + quads[k];
+            }
+            var mesh = new Mesh { name = "RacingArrows", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+            mesh.vertices = vertices;
+            mesh.uv = uv;
+            mesh.triangles = triangles;
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            return mesh;
         }
 
         /// <summary>Recalcula el perfil con el agarre μ y los colores fijos, un píxel cada tramo de la cinta.</summary>
@@ -249,9 +297,12 @@ namespace HotLaps.Track
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();
 
+            ribbon = mesh;
+            arrows = BuildArrows(path, n);
             var go = new GameObject("RacingLineRibbon");
             go.transform.SetParent(transform, false);
-            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            filter = go.AddComponent<MeshFilter>();
+            filter.sharedMesh = arrows;
             view = go.AddComponent<MeshRenderer>();
             view.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             view.receiveShadows = false;
