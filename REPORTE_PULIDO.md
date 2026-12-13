@@ -19,3 +19,7 @@ Pantalla Piloto: color elegido con tilde, borde y nombre, la pieza parpadea en l
 ## Bloque E: cubiertas y clima (13–16)
 - Slick, intermedia y lluvia en vez del agarre μ (los setups viejos cargan con slicks); agua por celdas con huella seca, charcos y aquaplaning; aviso en el setup e indicador en el HUD. Se agregó "Lluvia fuerte". 13–15 van en un commit.
 - Lluvia nueva con salpicaduras, spray, gotas en cabina y asfalto mojado con charcos. Con lluvia fuerte en Alta: 193 fps (propio) y 120 (Laguna), mínimos 36 y 54. Capturas en Capturas/lluvia/.
+
+## Bloque F: pista y ayudas (17–18)
+- Pianos con relieve de 2,1 cm (lomos en el propio, dientes en Laguna) que se ven, se sienten y suenan; en el Corkscrew quedan lisos porque pegaban 4 veces la carga. Probados con el piloto automático y en una recta a 162 km/h.
+- Trazada con flechas cada 3 m; en Ayudas: apagada, solo frenadas, cinta o flechas.
