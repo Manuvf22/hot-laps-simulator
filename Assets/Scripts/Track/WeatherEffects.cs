@@ -24,7 +24,7 @@ namespace HotLaps.Track
         private ParticleSystem rain;
         private Material rainMaterial;
         private Weather? currentWeather;
-        private bool currentWet;
+        private bool currentWet, currentNight;
 
         private void Start()
         {
@@ -69,15 +69,16 @@ namespace HotLaps.Track
         {
             if (Car == null) return;
             Weather weather = Car.Setup.Weather;
-            bool wet = Car.Setup.WetTrack;
-            if (weather != currentWeather || wet != currentWet) Apply(weather, wet);
+            bool wet = Car.Setup.WetTrack, night = GameSettings.Night;
+            if (weather != currentWeather || wet != currentWet || night != currentNight) Apply(weather, wet, night);
             FollowCamera();
         }
 
-        private void Apply(Weather weather, bool wet)
+        private void Apply(Weather weather, bool wet, bool night)
         {
             currentWeather = weather;
             currentWet = wet;
+            currentNight = night;
 
             // Luz del sol, cielo y niebla
             float sunIntensity = weather == Weather.Sunny ? 1.2f : weather == Weather.Cloudy ? 0.55f : 0.35f;
@@ -102,6 +103,26 @@ namespace HotLaps.Track
                 if (sky.HasProperty("_Exposure")) sky.SetFloat("_Exposure", weather == Weather.Sunny ? 1f : weather == Weather.Cloudy ? 0.55f : 0.4f);
                 if (sky.HasProperty("_Tint")) sky.SetColor("_Tint", weather == Weather.Sunny ? new Color(0.5f, 0.5f, 0.5f) : new Color(0.42f, 0.44f, 0.48f));
             }
+
+            // Noche: la luna en vez del sol, casi sin ambiente ni reflejo del cielo de día
+            if (night)
+            {
+                if (Sun != null)
+                {
+                    Sun.intensity = weather == Weather.Sunny ? 0.06f : 0.02f;
+                    Sun.color = new Color(0.55f, 0.65f, 1f);
+                }
+                RenderSettings.ambientSkyColor = new Color(0.035f, 0.045f, 0.075f);
+                RenderSettings.ambientEquatorColor = new Color(0.025f, 0.03f, 0.045f);
+                RenderSettings.ambientGroundColor = new Color(0.012f, 0.012f, 0.015f);
+                RenderSettings.fogColor = new Color(0.008f, 0.01f, 0.018f);
+                if (sky != null)
+                {
+                    if (sky.HasProperty("_Exposure")) sky.SetFloat("_Exposure", 0.035f);
+                    if (sky.HasProperty("_Tint")) sky.SetColor("_Tint", new Color(0.3f, 0.38f, 0.6f));
+                }
+            }
+            RenderSettings.reflectionIntensity = night ? 0.08f : 1f;
 
             // Asfalto mojado: más oscuro y casi espejado
             if (asphalt != null)

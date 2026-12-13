@@ -35,7 +35,7 @@ namespace HotLaps.Vehicle
             if (GameSettings.Quality >= 2)
             {
                 QualitySettings.realtimeReflectionProbes = true;
-                ReflectionProbe probe = new GameObject("CarProbe").AddComponent<ReflectionProbe>();
+                probe = new GameObject("CarProbe").AddComponent<ReflectionProbe>();
                 probe.transform.SetParent(transform, false);
                 probe.transform.localPosition = new Vector3(0f, 1.6f, 0f);
                 probe.mode = ReflectionProbeMode.Realtime;
@@ -63,9 +63,18 @@ namespace HotLaps.Vehicle
             }
         }
 
+        private ReflectionProbe probe;
+        private CarController car;
+        private bool night;
+        private int renderIn;
+
         private void LateUpdate()
         {
             if (cabin == null) return;
+            // La sonda del auto se vuelve a sacar al cambiar de día a noche (unos cuadros después, ya con el cielo nuevo)
+            if (car == null) car = GetComponent<CarController>();
+            if (car != null && GameSettings.Night != night) { night = GameSettings.Night; renderIn = 3; }
+            if (renderIn > 0 && --renderIn == 0 && probe != null) probe.RenderProbe();
             cabin.intensity = CabinIntensity;
             if (rig == null && Camera.main != null) rig = Camera.main.GetComponent<CameraRig>();
             if (volume != null) volume.weight = rig != null && rig.enabled && rig.IsInside ? 1f : 0f;

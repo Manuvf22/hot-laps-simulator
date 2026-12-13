@@ -372,6 +372,7 @@ namespace HotLaps.UI
             rows.Clear();
             foreach (ParamDef d in CarSetup.Definitions)
                 if (d.Tab == tab) rows.Add(MakeRow(d));
+            if (tab == "Pista") rows.Add(MakeNightRow());
             rows.Q(className: GamepadNavigator.ItemClass)?.AddToClassList(GamepadNavigator.DefaultClass);
             UpdateEnabled();
         }
@@ -504,6 +505,40 @@ namespace HotLaps.UI
             }
 
             Label impact = MakeLabel(d.Impact, 16, Dim, false);
+            impact.style.whiteSpace = WhiteSpace.Normal;
+            impact.style.marginTop = 4;
+            row.Add(impact);
+            return row;
+        }
+
+        /// <summary>Día o noche: es cómo se ve la pista, no cambia la física ni queda en los setups.</summary>
+        private VisualElement MakeNightRow()
+        {
+            var row = new VisualElement { name = "night" };
+            row.style.marginBottom = 8;
+            row.style.marginRight = 12;
+            row.style.backgroundColor = HudStyle.Panel;
+            row.style.paddingLeft = row.style.paddingRight = 14;
+            row.style.paddingTop = 8;
+            row.style.paddingBottom = 10;
+            row.style.borderLeftWidth = 3;
+            row.style.borderLeftColor = HudStyle.Strip;
+            Label title = MakeLabel("Hora", 21, Text, true);
+            title.style.marginBottom = 4;
+            row.Add(title);
+            var options = new List<string> { "Día", "Noche" };
+            var dropdown = new DropdownField(options, Vehicle.GameSettings.Night ? 1 : 0) { name = "param-night" };
+            dropdown.style.fontSize = 18;
+            dropdown.style.marginLeft = 0;
+            HudStyle.StyleField(dropdown, Accent);
+            dropdown.RegisterValueChangedCallback(_ => Vehicle.GameSettings.Night = dropdown.index == 1);
+            GamepadNavigator.SetValue(dropdown, new NavValue
+            {
+                Step = (dir, _) => dropdown.index = dir == 0 ? 1 - dropdown.index : Mathf.Clamp(dropdown.index + dir, 0, 1),
+                Reset = () => dropdown.index = 0,
+            });
+            row.Add(dropdown);
+            Label impact = MakeLabel("De noche se ve lo que alumbran los faros (L: bajas, altas, apagadas). No cambia la física.", 16, Dim, false);
             impact.style.whiteSpace = WhiteSpace.Normal;
             impact.style.marginTop = 4;
             row.Add(impact);

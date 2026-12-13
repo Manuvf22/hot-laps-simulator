@@ -1,3 +1,4 @@
+using HotLaps.Physics;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -45,7 +46,8 @@ namespace HotLaps.UI
         private static void Create()
         {
             if (Array.IndexOf(Environment.GetCommandLineArgs(), "-smoketest") < 0 && Argument("-menushots") == null
-                && Argument("-carshots") == null && Argument("-pilotshots") == null) return;
+                && Argument("-carshots") == null && Argument("-pilotshots") == null
+                && Argument("-lightshots") == null) return;
             UserData.Isolate(Path.Combine(Application.temporaryCachePath, "smoketest-" + DateTime.Now.Ticks));
             var go = new GameObject("SmokeTest");
             DontDestroyOnLoad(go);
@@ -99,6 +101,13 @@ namespace HotLaps.UI
             if (Argument("-carshots") is string cars)
             {
                 yield return CarShots(cars, Argument("-shotprefix") ?? "auto");
+                Finish();
+                yield break;
+            }
+
+            if (Argument("-lightshots") is string lit)
+            {
+                yield return LightShots(lit);
                 Finish();
                 yield break;
             }
@@ -294,6 +303,70 @@ namespace HotLaps.UI
                     camera.transform.LookAt(car.transform.TransformPoint(new Vector3(0f, 0.55f, 0f)));
                     yield return Shot(folder, $"{prefix}_{id}_{view}");
                 }
+            }
+        }
+
+        /// <summary>Luces de cada auto, de día y de noche: ópticas de cerca, haces, freno, marcha atrás y lluvia.</summary>
+        private IEnumerator LightShots(string folder)
+        {
+            Directory.CreateDirectory(folder);
+            foreach (string id in new[] { "mx5", "e30" })
+            {
+                yield return Load(SceneSwitcher.MenuScene);
+                GameSettings.CarId = id;
+                yield return Load(TrackCatalog.SceneName(TrackCatalog.OwnId));
+                var car = FindFirstObjectByType<CarController>();
+                FindFirstObjectByType<Pits>().Exit();
+                car.UseExternalControls = true;
+                car.ExternalControls = new CarControls { Handbrake = 1f };
+                foreach (var document in FindObjectsByType<UnityEngine.UIElements.UIDocument>(FindObjectsSortMode.None))
+                    document.rootVisualElement.style.opacity = 0f;
+                var rig = FindFirstObjectByType<CameraRig>();
+                var lights = car.GetComponent<CarLights>();
+                rig.enabled = false;
+                Camera camera = rig.GetComponent<Camera>();
+                camera.nearClipPlane = 0.05f;
+                yield return new WaitForSecondsRealtime(1f);
+
+                IEnumerator View(string name, Vector3 eye, Vector3 at, float fov)
+                {
+                    camera.fieldOfView = fov;
+                    camera.transform.position = car.transform.TransformPoint(eye);
+                    camera.transform.LookAt(car.transform.TransformPoint(at));
+                    yield return Shot(folder, $"{id}_{name}");
+                }
+
+                foreach (bool night in new[] { false, true })
+                {
+                    GameSettings.Night = night;
+                    string time = night ? "noche" : "dia";
+                    for (int step = 0; step < 2; step++)
+                    {
+                        lights.HeadlightsOn = step == 1;
+                        car.ExternalControls = new CarControls { Handbrake = 1f };
+                        yield return new WaitForSecondsRealtime(1.5f);
+                        string on = step == 1 ? "encendidas" : "apagadas";
+                        yield return View($"{time}_{on}_adelante", new Vector3(-1.5f, 1.0f, 3.7f), new Vector3(0f, 0.55f, 1.6f), 40f);
+                        yield return View($"{time}_{on}_optica", new Vector3(-0.85f, 0.85f, 2.85f), new Vector3(-0.5f, 0.6f, 1.75f), 30f);
+                        yield return View($"{time}_{on}_atras", new Vector3(1.5f, 1.1f, -4.0f), new Vector3(0f, 0.55f, -1.8f), 40f);
+                    }
+                    yield return View($"{time}_haz", new Vector3(0f, 2.2f, -4.5f), new Vector3(0f, 0.3f, 12f), 60f);
+                    car.ExternalControls = new CarControls { Handbrake = 1f, Brake = 1f };
+                    yield return new WaitForSecondsRealtime(0.5f);
+                    yield return View($"{time}_freno", new Vector3(1.5f, 1.1f, -4.0f), new Vector3(0f, 0.55f, -1.8f), 40f);
+                }
+
+                car.ExternalControls = new CarControls { Handbrake = 1f };
+                lights.Mode = HeadlightMode.High;
+                yield return new WaitForSecondsRealtime(1f);
+                yield return View("noche_altas", new Vector3(0f, 2.2f, -4.5f), new Vector3(0f, 0.3f, 12f), 60f);
+                lights.Mode = HeadlightMode.Low;
+                car.Setup.Set(ParamId.Weather, (float)Weather.Rain);
+                yield return new WaitForSecondsRealtime(2f);
+                yield return View("noche_lluvia_adelante", new Vector3(-1.2f, 0.9f, 7f), new Vector3(0f, 0.4f, 1f), 45f);
+                yield return View("noche_lluvia_atras", new Vector3(1.0f, 0.9f, -7f), new Vector3(0f, 0.4f, -1f), 45f);
+                car.Setup.Set(ParamId.Weather, (float)Weather.Sunny);
+                GameSettings.Night = false;
             }
         }
 

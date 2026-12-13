@@ -51,6 +51,13 @@ namespace HotLaps.Vehicle
             set => SetPerCar("SeatHeight", Mathf.Clamp(value, -SeatHeightRange, SeatHeightRange));
         }
 
+        /// <summary>Hora de noche: solo cambia la luz (no la física), por eso no es un parámetro del setup.</summary>
+        public static bool Night
+        {
+            get => UserData.GetInt("HotLaps.Night", 0) == 1;
+            set => UserData.SetInt("HotLaps.Night", value ? 1 : 0);
+        }
+
         /// <summary>Volumen del motor, 0..1.</summary>
         public static float EngineVolume
         {
