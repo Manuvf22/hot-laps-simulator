@@ -59,8 +59,11 @@ namespace HotLaps.Track
             Func<int, bool> white = i => curve[i] && !red(i);
             Kerb kerb = def.Id == TrackCatalog.LagunaSecaId ? Kerb.Teeth : Kerb.Rounded;
             float[] toStart = RunDistance(path, curve, -1), toEnd = RunDistance(path, curve, 1);
+            // En el Corkscrew el auto baja apoyado en los topes: ahí los pianos quedan lisos (los dientes pegaban 4× la carga)
+            float smoothFrom = def.Landmarks.TryGetValue("corkscrew", out float cork) ? cork - 20f : -1000f;
+            float smoothTo = smoothFrom + 140f;
             Mesh KerbMesh(Func<int, bool> include, float side)
-                => KerbStrip(path, include, half, side, kerb, toStart, toEnd);
+                => KerbStrip(path, include, half, side, kerb, toStart, toEnd, smoothFrom, smoothTo);
             meshes.Add(AddSurface(root, "CurbRedLeft", KerbMesh(red, -1f), m.CurbRed, SurfaceType.Curb));
             meshes.Add(AddSurface(root, "CurbWhiteLeft", KerbMesh(white, -1f), m.CurbWhite, SurfaceType.Curb));
             meshes.Add(AddSurface(root, "CurbRedRight", KerbMesh(red, 1f), m.CurbRed, SurfaceType.Curb));
@@ -232,9 +235,10 @@ namespace HotLaps.Track
 
         /// <summary>Piano con relieve (KerbProfile): una fila cada cuarto de paso (crestas y valles) y cuatro columnas.</summary>
         private static Mesh KerbStrip(TrackPath path, Func<int, bool> include, float half, float side, Kerb kerb,
-            float[] toStart, float[] toEnd)
+            float[] toStart, float[] toEnd, float smoothFrom, float smoothTo)
         {
-            float[] across = { 0f, KerbProfile.Ramp, KerbProfile.Width - KerbProfile.Ramp, KerbProfile.Width };
+            float[] across = { 0f, KerbProfile.Smoothed, KerbProfile.Smoothed + KerbProfile.Ramp,
+                KerbProfile.Width - KerbProfile.Ramp, KerbProfile.Width };
             var v = new List<Vector3>();
             var uv = new List<Vector2>();
             var t = new List<int>();
@@ -255,6 +259,7 @@ namespace HotLaps.Track
                 {
                     float f = (s - from) / path.Step;
                     float end = Mathf.Min(toStart[i] + f * path.Step, toEnd[i] + (1f - f) * path.Step);
+                    end = Mathf.Min(end, Mathf.Max(0f, Mathf.Max(smoothFrom - s, s - smoothTo)));
                     foreach (float a in across)
                     {
                         float offset = side * (half + a);
