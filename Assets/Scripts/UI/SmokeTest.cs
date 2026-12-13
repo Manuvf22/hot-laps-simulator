@@ -93,6 +93,11 @@ namespace HotLaps.UI
             yield return WaitScene(SceneSwitcher.MenuScene);
             if (Argument("-menushots") is string folder)
             {
+                Directory.CreateDirectory(folder);
+                FindFirstObjectByType<MenuScreen>().Open("welcome");
+                yield return new WaitForSecondsRealtime(1f);
+                yield return Shot(folder, "menu_bienvenida");
+                FindFirstObjectByType<MenuScreen>().Open("home");
                 yield return MenuShots(folder);
                 Finish();
                 yield break;

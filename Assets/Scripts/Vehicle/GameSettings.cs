@@ -91,6 +91,15 @@ namespace HotLaps.Vehicle
 
         public static readonly string[] QualityNames = { "Baja", "Media", "Alta" };
 
+        private const string WelcomeKey = "HotLaps.Welcomed";
+
+        /// <summary>Primer arranque del juego compilado: mostrar la bienvenida (no en el editor ni en corridas automáticas).</summary>
+        public static bool ShowWelcome
+        {
+            get => !Application.isEditor && !UserData.Isolated && UserData.GetInt(WelcomeKey, 0) == 0;
+            set => UserData.SetInt(WelcomeKey, value ? 0 : 1);
+        }
+
         private const string CarKey = "HotLaps.Car";
 
         /// <summary>Auto elegido en el menú (Fase 9i): id de <see cref="Physics.CarData"/>. Fija CarSpecs.Current.</summary>
@@ -125,7 +134,7 @@ namespace HotLaps.Vehicle
         /// </summary>
         public static int Quality
         {
-            get => Mathf.Clamp(UserData.GetInt(QualityKey, 2), 0, 2);
+            get => Mathf.Clamp(UserData.GetInt(QualityKey, 1), 0, 2);
             set
             {
                 UserData.SetInt(QualityKey, Mathf.Clamp(value, 0, 2));

@@ -38,3 +38,6 @@ Thumbs.db
 sysinfo.txt
 crashlytics-build.properties
 Capturas/fotos/
+
+# Zip para itch.io (se genera; no va al repo)
+/Release/*.zip

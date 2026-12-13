@@ -69,6 +69,12 @@ namespace HotLaps.UI
             credit.style.right = 36;
             credit.style.bottom = 58;
             root.Add(credit);
+            Label version = HudStyle.Caption("v" + Application.version, 16);
+            version.name = "menu-version";
+            version.style.position = Position.Absolute;
+            version.style.right = 36;
+            version.style.bottom = 32;
+            root.Add(version);
 
             BuildControls(root);
             BuildOptions(root);
@@ -77,13 +83,15 @@ namespace HotLaps.UI
             BuildTracks(root);
             pilotPanel = new PilotPanel(root, Showcase, HideAll);
             menuColumn = column;
+            BuildWelcome(root);
             navigator = new GamepadNavigator(root);
+            if (GameSettings.ShowWelcome) ShowWelcome();
         }
 
         private GamepadNavigator navigator;
         private PilotPanel pilotPanel;
 
-        /// <summary>Abre una pantalla por nombre: cars, tracks, controls, options, times, pilot o home. La usa la prueba del build.</summary>
+        /// <summary>Abre una pantalla por nombre: cars, tracks, controls, options, times, pilot, welcome o home. La usa la prueba del build.</summary>
         public void Open(string screen)
         {
             switch (screen)
@@ -94,6 +102,7 @@ namespace HotLaps.UI
                 case "options": ShowOptions(); break;
                 case "times": ShowTimes(); break;
                 case "pilot": ShowPilot(); break;
+                case "welcome": ShowWelcome(); break;
                 default: HideAll(); break;
             }
         }
@@ -103,6 +112,7 @@ namespace HotLaps.UI
         /// <summary>La pantalla a la vista: de los circuitos B vuelve al auto; de cualquier otro panel, al menú.</summary>
         private NavScreen CurrentScreen()
         {
+            if (Visible(welcomePanel)) return new NavScreen { Key = "menu-welcome", Scope = welcomePanel, Back = CloseWelcome };
             if (pilotPanel != null && pilotPanel.Visible)
                 return new NavScreen { Key = "menu-pilot", Scope = pilotPanel.Root, Back = HideAll };
             if (Visible(tracksPanel)) return new NavScreen { Key = "menu-tracks", Scope = tracksPanel, Back = ShowCars };
@@ -124,9 +134,80 @@ namespace HotLaps.UI
             HideControls();
             HideOptions();
             HideTimes();
+            if (welcomePanel != null) welcomePanel.style.display = DisplayStyle.None;
             pilotPanel?.Hide();
             if (carsPanel != null) carsPanel.style.display = DisplayStyle.None;
             if (tracksPanel != null) tracksPanel.style.display = DisplayStyle.None;
+        }
+
+        // ---------- Bienvenida (primer arranque) ----------
+
+        private VisualElement welcomePanel, welcomeBody;
+
+        private void BuildWelcome(VisualElement root)
+        {
+            welcomePanel = new VisualElement { name = "menu-welcome" };
+            welcomePanel.style.position = Position.Absolute;
+            welcomePanel.style.left = welcomePanel.style.right = welcomePanel.style.top = welcomePanel.style.bottom = 0;
+            welcomePanel.style.backgroundColor = new Color(0f, 0f, 0f, 0.8f);
+            welcomePanel.style.alignItems = Align.Center;
+            welcomePanel.style.justifyContent = Justify.Center;
+            welcomePanel.style.display = DisplayStyle.None;
+            root.Add(welcomePanel);
+            var card = new VisualElement();
+            card.style.width = 860;
+            welcomePanel.Add(card);
+            card.Add(HudStyle.Header("Bienvenido a Hot Laps", out _));
+            welcomeBody = HudStyle.Box(new Color(0.05f, 0.05f, 0.06f, 0.98f), 28, 20);
+            card.Add(welcomeBody);
+        }
+
+        private void ShowWelcome()
+        {
+            HideAll();
+            welcomeBody.Clear();
+            bool pad = UnityEngine.InputSystem.Gamepad.current != null;
+            void Text(string text, int size, Color color, float top = 0f)
+            {
+                Label label = HudStyle.Label(text, size, color);
+                label.style.whiteSpace = WhiteSpace.Normal;
+                label.style.marginTop = top;
+                welcomeBody.Add(label);
+            }
+            Text(pad ? "Mando detectado: podés usarlo en todos los menús y para manejar."
+                : "No hay mando conectado: se juega con el teclado (el mando se puede enchufar cuando quieras).", 20, HudStyle.Yellow);
+            foreach ((string action, string keyboard, string gamepad) in new[]
+                     {
+                         ("Acelerar y frenar", "W / S", "gatillos derecho e izquierdo"),
+                         ("Doblar", "A / D", "stick izquierdo"),
+                         ("Cambiar de marcha", "E / Q (T: automática)", "B / X"),
+                         ("Cambiar de cámara / mirar atrás", "C / B", "Y / LB"),
+                         ("Pausa", "Esc", "Start"),
+                     })
+            {
+                VisualElement row = HudStyle.Row(Justify.SpaceBetween);
+                row.style.backgroundColor = HudStyle.Strip;
+                row.style.paddingLeft = row.style.paddingRight = 10;
+                row.style.height = 38;
+                row.style.marginTop = 4;
+                row.Add(HudStyle.Label(action, 19, HudStyle.Text));
+                row.Add(HudStyle.Label(pad ? gamepad : keyboard, 19, HudStyle.Text, true));
+                welcomeBody.Add(row);
+            }
+            Text("Para salir a pista: Jugar, elegí auto y circuito, ajustá el setup en boxes y tocá «Salir a pista».",
+                20, HudStyle.Text, 16);
+            Text("La calidad gráfica arranca en Media y se cambia en Opciones → Calidad gráfica.", 20, HudStyle.Text, 8);
+            Button close = HudStyle.FlatButton("Entendido", CloseWelcome, "welcome-close");
+            close.style.marginLeft = 0;
+            close.style.marginTop = 18;
+            welcomeBody.Add(close);
+            welcomePanel.style.display = DisplayStyle.Flex;
+        }
+
+        private void CloseWelcome()
+        {
+            GameSettings.ShowWelcome = false;
+            welcomePanel.style.display = DisplayStyle.None;
         }
 
         private void ShowPilot()
@@ -471,7 +552,7 @@ namespace HotLaps.UI
             body.Add(ChoiceOption("Velocidad", "options-units", new[] { "km/h", "mph" }, GameSettings.UseMph ? 1 : 0,
                 i => GameSettings.UseMph = i == 1, 0));
             body.Add(ChoiceOption("Calidad gráfica", "options-quality", GameSettings.QualityNames, GameSettings.Quality,
-                i => GameSettings.Quality = i, 2));
+                i => GameSettings.Quality = i, 1));
             body.Add(SliderOption("Movimiento de cabeza (cabina)", "options-head", 0f, 100f, GameSettings.HeadMotion * 100f,
                 v => GameSettings.HeadMotion = v / 100f, v => v < 0.5f ? "apagado" : $"{v:0} %", 100f));
             body.Add(SliderOption("Campo de visión en cabina (por auto)", "options-fov", GameSettings.MinFov, GameSettings.MaxFov,
