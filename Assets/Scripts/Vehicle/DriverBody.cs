@@ -12,9 +12,8 @@ namespace HotLaps.Vehicle
     [DefaultExecutionOrder(20)]   // después de la cabeza, la palanca y los pedales
     public sealed class DriverBody : MonoBehaviour
     {
-        private const float HandReach = 0.075f;       // m de la muñeca al centro del puño
         private const float MaxClavicle = 22f;        // grados que el hombro se adelanta para llegar
-        private const float MaxWheelHand = 100f;      // grados: más giro que esto, la mano no sigue (como un piloto real)
+        private const float PalmOut = 0.028f;         // m del centro del aro a los nudillos: la mano va por fuera
         private const float ShiftHold = 0.45f;        // s que la mano queda en la palanca
         private const float ShiftMove = 0.15f;        // s en ir o volver
 
@@ -28,6 +27,7 @@ namespace HotLaps.Vehicle
         // Medidas de cada butaca (espacio del auto, m): cadera, base del cuello y aro del volante
         private Vector3 hipRest, neckRest, wheelCenter;
         private float wheelRadius, wheelTilt;
+        private readonly WheelHands wheelHands = new WheelHands();
         private int lastGear;
         private float shiftTimer, shiftBlend;
 
@@ -50,6 +50,7 @@ namespace HotLaps.Vehicle
             ReplayDegrees = 0f;
             ReplayInside = false;
             pilot.Root.SetParent(copy, false);
+            wheelHands.Reset(0f);
             ShowFull();
         }
 
@@ -98,9 +99,10 @@ namespace HotLaps.Vehicle
             bool e30 = CarSpecs.Current.Id == "e30";
             hipRest = e30 ? new Vector3(-0.37f, 0.42f, -0.12f) : new Vector3(-0.40f, 0.36f, -0.33f);
             neckRest = e30 ? new Vector3(-0.37f, 0.89f, -0.27f) : new Vector3(-0.40f, 0.83f, -0.45f);
-            wheelCenter = e30 ? new Vector3(-0.33f, 0.81f, 0.305f) : new Vector3(-0.40f, 0.708f, 0.087f);
-            wheelRadius = e30 ? 0.172f : 0.152f;
-            wheelTilt = e30 ? 24f : 11f;
+            // Centro, radio e inclinación del aro medidos sobre cada modelo
+            wheelCenter = e30 ? new Vector3(-0.335f, 0.805f, 0.303f) : new Vector3(-0.399f, 0.690f, 0.083f);
+            wheelRadius = e30 ? 0.176f : 0.150f;
+            wheelTilt = e30 ? 26f : 12f;
             lastGear = Car != null ? Car.Powertrain.Gear : 0;
 
             pilot = PilotModel.Create(transform);
@@ -142,7 +144,10 @@ namespace HotLaps.Vehicle
             float degrees = Car != null && Car.WheelSettings != null
                 ? Car.SteerAngle * Mathf.Rad2Deg * SteeringFeel.SteeringRatio(Car.WheelSettings.totalDegrees) : 0f;
             if (Away) degrees = ReplayDegrees;
-            degrees = Mathf.Clamp(degrees, -MaxWheelHand, MaxWheelHand);
+            wheelHands.Update(degrees, Time.deltaTime);
+
+            var up = new Vector3(0f, Mathf.Cos(wheelTilt * Mathf.Deg2Rad), Mathf.Sin(wheelTilt * Mathf.Deg2Rad));
+            var into = new Vector3(0f, -up.z, up.y);   // eje de la columna, hacia el tablero
 
             HandMiss = 0f;
             for (int i = 0; i < 2; i++)
@@ -150,30 +155,37 @@ namespace HotLaps.Vehicle
                 string side = i == 0 ? "Left" : "Right";
                 float sign = i == 0 ? -1f : 1f;
 
-                // Punto del aro a las 9 y 3, girado con el volante (ángulo desde arriba, horario visto por el piloto)
-                float a = (sign * 90f + degrees) * Mathf.Deg2Rad;
-                var up = new Vector3(0f, Mathf.Cos(wheelTilt * Mathf.Deg2Rad), Mathf.Sin(wheelTilt * Mathf.Deg2Rad));
+                // Las nueve y cuarto: la palma abraza el aro desde afuera, los nudillos hacia el tablero y los dedos
+                // cerrando por detrás. Al cambiar de agarre la mano se separa hacia afuera y hacia el piloto.
+                float a = wheelHands.Angle(i) * Mathf.Deg2Rad;
+                float lift = wheelHands.Lift(i);
                 Vector3 radial = Vector3.right * Mathf.Sin(a) + up * Mathf.Cos(a);
-                Vector3 grip = wheelCenter + wheelRadius * radial;
+                Vector3 tangent = Vector3.right * Mathf.Cos(a) - up * Mathf.Sin(a);
+                if (tangent.y < 0f) tangent = -tangent;   // la mano sube un poco desde la muñeca, no baja
+                Vector3 knuckle = wheelCenter + radial * (wheelRadius + PalmOut + 0.03f * lift) - into * (0.07f * lift);
+                Vector3 along = (into * 0.8f + tangent * 0.45f).normalized;
                 Vector3 palm = -radial;
                 if (i == 1 && !Away && shiftBlend > 0f && interior != null && interior.LeverKnob != null)
                 {
                     float w = Mathf.SmoothStep(0f, 1f, shiftBlend);
-                    grip = Vector3.Lerp(grip, transform.InverseTransformPoint(interior.LeverKnob.position), w);
+                    Vector3 knob = transform.InverseTransformPoint(interior.LeverKnob.position);
+                    knuckle = Vector3.Lerp(knuckle, knob + new Vector3(0f, 0.035f, 0.02f), w);
+                    along = Vector3.Slerp(along, new Vector3(0f, -0.35f, 1f).normalized, w);
                     palm = Vector3.Slerp(palm, Vector3.down, w);
                 }
-                Arm(side, sign, grip, palm);
+                Arm(side, sign, knuckle, along, palm);
                 Leg(side, sign, i);
             }
         }
 
-        private void Arm(string side, float sign, Vector3 grip, Vector3 palm)
+        private void Arm(string side, float sign, Vector3 knuckle, Vector3 along, Vector3 palm)
         {
             float upper = pilot.Length(side + "Arm", side + "ForeArm"), lower = pilot.Length(side + "ForeArm", side + "Hand");
+            float hand = pilot.Length(side + "Hand", side + "HandMiddle1");
 
-            // Si la mano no llega, el hombro (clavícula) se adelanta
+            // La muñeca queda a un largo de mano de los nudillos. Si no llega, el hombro (clavícula) se adelanta
             Vector3 shoulder = ToCar(pilot[side + "Arm"].position);
-            Vector3 wrist = grip + (shoulder - grip).normalized * HandReach;
+            Vector3 wrist = knuckle - along * hand;
             if (Vector3.Distance(shoulder, wrist) > upper + lower - 0.02f)
             {
                 Transform clavicle = pilot[side + "Shoulder"];
@@ -182,17 +194,16 @@ namespace HotLaps.Vehicle
                     Quaternion.FromToRotation(shoulder - root, wrist - root), MaxClavicle);
                 clavicle.rotation = frame.rotation * turn * Quaternion.Inverse(frame.rotation) * clavicle.rotation;
                 shoulder = ToCar(pilot[side + "Arm"].position);
-                wrist = grip + (shoulder - grip).normalized * HandReach;
             }
 
             Vector3 reach = wrist;
-            Vector3 elbow = SolveJoint(shoulder, ref wrist, upper, lower, new Vector3(sign * 0.7f, -1f, 0f));
+            // Codo siempre hacia su costado y abajo: así los brazos no se atraviesan al cruzar las manos
+            Vector3 elbow = SolveJoint(shoulder, ref wrist, upper, lower, new Vector3(sign, -0.8f, 0f));
             HandMiss = Mathf.Max(HandMiss, Vector3.Distance(reach, wrist));
-            // En reposo el codo apunta hacia atrás; sentado, hacia afuera y abajo
             Vector3 bend = Vector3.ProjectOnPlane(elbow - shoulder, wrist - shoulder);
             pilot.Aim(side + "Arm", side + "ForeArm", elbow - shoulder, bend, Vector3.back);
             pilot.Aim(side + "ForeArm", side + "Hand", wrist - elbow, palm, pilot.RestPalm(side));
-            pilot.Aim(side + "Hand", side + "HandMiddle1", grip + Vector3.forward * 0.025f - wrist, palm, pilot.RestPalm(side));
+            pilot.Aim(side + "Hand", side + "HandMiddle1", along, palm, pilot.RestPalm(side));
         }
 
         private void Leg(string side, float sign, int i)
