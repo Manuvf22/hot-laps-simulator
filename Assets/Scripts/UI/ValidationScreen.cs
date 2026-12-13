@@ -106,6 +106,7 @@ namespace HotLaps.UI
         }
 
         private GamepadNavigator navigator;
+        public GamepadNavigator Navigator => navigator;
         private VisualElement navScope;
 
         /// <summary>

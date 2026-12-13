@@ -44,6 +44,8 @@ namespace HotLaps.UI
         public const float FirstRepeat = 0.35f;     // s hasta que empieza a repetir con la dirección apretada
         public const float Repeat = 0.08f;          // s entre repeticiones
         private const float Appear = 0.2f;          // s de la transición al abrir una pantalla
+        public const float ScrollMargin = 24f;      // px que quedan libres al llevar un elemento a la vista
+        public const float ScrollTime = 0.15f;      // s de la animación del desplazamiento
 
         // Último elemento elegido de cada pantalla; dura mientras el juego esté abierto
         private static readonly Dictionary<string, string> Memory = new Dictionary<string, string>();
@@ -57,8 +59,14 @@ namespace HotLaps.UI
         private float heldSince, nextRepeat;
         private NavValue pendingDone;
         private bool appear;
+        private ScrollView scrolling;               // lista que se está desplazando
+        private float scrollFrom, scrollTo, scrollStart;
+        private static bool sending;                // el Submit propio no se bloquea
 
         public VisualElement Current => current;
+
+        /// <summary>Los elementos a los que puede ir el foco en la pantalla actual.</summary>
+        public IReadOnlyList<VisualElement> Focusables => Items();
 
         public static void Forget() => Memory.Clear();
 
@@ -81,6 +89,25 @@ namespace HotLaps.UI
             hints = new HintBar(root);
             // El mouse mueve el mismo foco que el mando
             root.RegisterCallback<PointerMoveEvent>(OnPointerMove, TrickleDown.TrickleDown);
+            root.RegisterCallback<AttachToPanelEvent>(_ => Silence(root.panel.visualTree));
+            if (root.panel != null) Silence(root.panel.visualTree);
+        }
+
+        /// <summary>
+        /// UI Toolkit mueve su propio foco con las flechas y la cruz, sin desplazar las listas: se lo anula para que
+        /// haya un solo foco, el de este navegador.
+        /// </summary>
+        private static void Silence(VisualElement tree)
+        {
+            tree.RegisterCallback<NavigationMoveEvent>(Swallow, TrickleDown.TrickleDown);
+            tree.RegisterCallback<NavigationSubmitEvent>(Swallow, TrickleDown.TrickleDown);
+        }
+
+        private static void Swallow(EventBase e)
+        {
+            if (sending) return;
+            e.StopPropagation();
+            (e.target as VisualElement)?.focusController?.IgnoreEvent(e);
         }
 
         private bool Active => screen.Scope != null;
@@ -96,9 +123,13 @@ namespace HotLaps.UI
             CarInput.PadBlockedFrame = Time.frameCount;   // mientras hay un menú, los botones no le llegan al auto
 
             Gamepad pad = Gamepad.current;
-            if (pad != null && !opened)
+            Keyboard kb = Typing() ? null : Keyboard.current;
+            if (!opened)
             {
-                Vector2 stick = pad.leftStick.ReadValue() + pad.dpad.ReadValue();
+                Vector2 stick = pad != null ? pad.leftStick.ReadValue() + pad.dpad.ReadValue() : Vector2.zero;
+                if (kb != null && stick.sqrMagnitude < StickThreshold * StickThreshold)
+                    stick = new Vector2((kb.rightArrowKey.isPressed ? 1f : 0f) - (kb.leftArrowKey.isPressed ? 1f : 0f),
+                        (kb.upArrowKey.isPressed ? 1f : 0f) - (kb.downArrowKey.isPressed ? 1f : 0f));
                 Vector2 dir = Mathf.Abs(stick.x) > Mathf.Abs(stick.y)
                     ? new Vector2(Mathf.Abs(stick.x) > StickThreshold ? Mathf.Sign(stick.x) : 0f, 0f)
                     : new Vector2(0f, Mathf.Abs(stick.y) > StickThreshold ? Mathf.Sign(stick.y) : 0f);
@@ -118,15 +149,28 @@ namespace HotLaps.UI
                 if (dir == Vector2.zero) FinishValue();
                 heldDirection = dir;
 
-                Scroll(pad.rightStick.ReadValue().y);
-                if (pad.buttonSouth.wasPressedThisFrame) Submit();
-                else if (pad.buttonEast.wasPressedThisFrame) Back();
-                else if (pad.buttonWest.wasPressedThisFrame) ResetValue();
-                else if (pad.buttonNorth.wasPressedThisFrame) Alt();
-                else if (pad.leftShoulder.wasPressedThisFrame) Tab(-1);
-                else if (pad.rightShoulder.wasPressedThisFrame) Tab(1);
+                if (kb != null && (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame)) Submit();
+                if (pad != null)
+                {
+                    Scroll(pad.rightStick.ReadValue().y);
+                    if (pad.buttonSouth.wasPressedThisFrame) Submit();
+                    else if (pad.buttonEast.wasPressedThisFrame) Back();
+                    else if (pad.buttonWest.wasPressedThisFrame) ResetValue();
+                    else if (pad.buttonNorth.wasPressedThisFrame) Alt();
+                    else if (pad.leftShoulder.wasPressedThisFrame) Tab(-1);
+                    else if (pad.rightShoulder.wasPressedThisFrame) Tab(1);
+                }
             }
+            AnimateScroll();
             Refresh();
+        }
+
+        /// <summary>Escribiendo en un campo de texto las flechas y Enter son del campo.</summary>
+        private bool Typing()
+        {
+            for (var v = root.focusController?.focusedElement as VisualElement; v != null; v = v.parent)
+                if (v is TextField) return true;
+            return false;
         }
 
         /// <summary>Cambia de pantalla si hace falta. Devuelve true el cuadro en que se abre.</summary>
@@ -262,7 +306,9 @@ namespace HotLaps.UI
                 if (acceleration <= 1f) UiSound.Move();
                 return;
             }
-            VisualElement next = Nearest(Items(), current, dir);
+            List<VisualElement> items = Items();
+            VisualElement next = Nearest(items, current, dir);
+            if (next == null && dir.y != 0f) next = Opposite(items, current, dir);
             if (next != null) Focus(next, true);
         }
 
@@ -276,7 +322,9 @@ namespace HotLaps.UI
             {
                 using NavigationSubmitEvent e = NavigationSubmitEvent.GetPooled();
                 e.target = b;
-                b.SendEvent(e);
+                sending = true;
+                try { b.SendEvent(e); }
+                finally { sending = false; }
             }
             else if (current is DropdownField d && current.userData == null && d.choices.Count > 0)
                 d.index = (d.index + 1) % d.choices.Count;
@@ -382,9 +430,9 @@ namespace HotLaps.UI
         /// columna o fila), el de borde más cercano; si no hay ninguno, al subir o bajar se toma el de menor costo
         /// = avance + 2 × separación lateral. De costado solo se salta a algo de la misma fila.
         /// </summary>
-        private static VisualElement Nearest(List<VisualElement> items, VisualElement from, Vector2 dir)
+        private VisualElement Nearest(List<VisualElement> items, VisualElement from, Vector2 dir)
         {
-            Rect a = from.worldBound;
+            Rect a = NavRect(from);
             bool vertical = dir.y != 0f;
             VisualElement zone = vertical ? Zone(from) : null;
             VisualElement best = null, loose = null;
@@ -392,7 +440,7 @@ namespace HotLaps.UI
             foreach (VisualElement item in items)
             {
                 if (item == from || (zone != null && Zone(item) != zone)) continue;
-                Rect b = item.worldBound;
+                Rect b = NavRect(item);
                 Vector2 delta = b.center - a.center;
                 float along = vertical ? -dir.y * delta.y : dir.x * delta.x;   // en la pantalla y crece hacia abajo
                 if (along < 4f) continue;
@@ -414,23 +462,97 @@ namespace HotLaps.UI
             return best ?? (vertical ? loose : null);
         }
 
-        private static void ScrollTo(VisualElement e)
+        /// <summary>
+        /// Posición del elemento como si las listas estuvieran desplegadas enteras: dentro de una lista se deshace el
+        /// desplazamiento y lo que está debajo de ella baja lo que la lista tiene oculto. Así un renglón que no se ve
+        /// no se confunde con los botones del pie.
+        /// </summary>
+        private Rect NavRect(VisualElement e)
         {
-            // Se muestra entero el renglón que lo contiene (título incluido)
-            for (VisualElement child = e; child.parent != null; child = child.parent)
-                if (child.parent.parent != null && child.parent.GetFirstAncestorOfType<ScrollView>() is ScrollView scroll
-                    && child.parent == scroll.contentContainer)
+            Rect r = e.worldBound;
+            if (screen.Scope == null) return r;
+            foreach (ScrollView s in screen.Scope.Query<ScrollView>().ToList())
+            {
+                Rect view = s.contentViewport.worldBound;
+                if (s.contentContainer.Contains(e)) r.y += s.scrollOffset.y * view.height / Mathf.Max(1f, s.contentViewport.layout.height);
+                else if (r.yMin >= view.yMax - 1f && r.xMin < view.xMax && r.xMax > view.xMin)
+                    r.y += Mathf.Max(0f, s.contentContainer.worldBound.height - view.height);
+            }
+            return r;
+        }
+
+        /// <summary>La vuelta: desde un extremo, el más alejado hacia el otro lado de la misma columna y zona.</summary>
+        private VisualElement Opposite(List<VisualElement> items, VisualElement from, Vector2 dir)
+        {
+            Rect a = NavRect(from);
+            VisualElement zone = Zone(from), best = null;
+            bool bestAligned = false;
+            float bestY = 0f;
+            foreach (VisualElement item in items)
+            {
+                if (item == from || (zone != null && Zone(item) != zone)) continue;
+                Rect b = NavRect(item);
+                bool aligned = b.xMin < a.xMax && b.xMax > a.xMin;
+                float y = b.center.y * Mathf.Sign(dir.y);   // bajando (dir.y < 0) gana el de más arriba
+                if (best == null || (aligned && !bestAligned) || (aligned == bestAligned && y > bestY))
                 {
-                    scroll.ScrollTo(child);
-                    return;
+                    best = item;
+                    bestAligned = aligned;
+                    bestY = y;
                 }
+            }
+            return best;
+        }
+
+        private void ScrollTo(VisualElement e)
+        {
+            // Un cuadro después, con el diseño ya calculado (la pantalla puede estar recién abierta)
+            e.schedule.Execute(() =>
+            {
+                if (e != current) return;
+                // Se muestra entero el renglón que lo contiene (título incluido)
+                // Por la jerarquía real: el padre lógico de un renglón es el ScrollView, no su contenedor
+                for (VisualElement child = e; child.hierarchy.parent != null; child = child.hierarchy.parent)
+                    if (child.hierarchy.parent.GetFirstAncestorOfType<ScrollView>() is ScrollView scroll
+                        && child.hierarchy.parent == scroll.contentContainer)
+                    {
+                        Reveal(scroll, child);
+                        return;
+                    }
+            });
+        }
+
+        private void Reveal(ScrollView scroll, VisualElement row)
+        {
+            Rect r = row.ChangeCoordinatesTo(scroll.contentContainer, new Rect(0f, 0f, row.layout.width, row.layout.height));
+            float view = scroll.contentViewport.layout.height;
+            float offset = scroll.scrollOffset.y, target = offset;
+            // Entra entero con margen; si es más alto que la vista, se alinea arriba
+            if (r.yMax + ScrollMargin > target + view) target = r.yMax + ScrollMargin - view;
+            if (r.yMin - ScrollMargin < target) target = r.yMin - ScrollMargin;
+            target = Mathf.Clamp(target, 0f, Mathf.Max(0f, scroll.contentContainer.layout.height - view));
+            if (Mathf.Abs(target - offset) < 0.5f) return;
+            scrolling = scroll;
+            scrollFrom = offset;
+            scrollTo = target;
+            scrollStart = Time.unscaledTime;
+        }
+
+        private void AnimateScroll()
+        {
+            if (scrolling == null) return;
+            float t = Mathf.Clamp01((Time.unscaledTime - scrollStart) / ScrollTime);
+            scrolling.scrollOffset = new Vector2(scrolling.scrollOffset.x, Mathf.Lerp(scrollFrom, scrollTo, 1f - (1f - t) * (1f - t)));
+            if (t >= 1f) scrolling = null;
         }
 
         private void Scroll(float amount)
         {
             if (Mathf.Abs(amount) < 0.2f || screen.Scope == null) return;
             ScrollView scroll = screen.Scope.Query<ScrollView>().Where(s => Usable(s)).First();
-            if (scroll != null) scroll.scrollOffset += new Vector2(0f, -amount * 900f * Time.unscaledDeltaTime);
+            if (scroll == null) return;
+            scrolling = null;
+            scroll.scrollOffset += new Vector2(0f, -amount * 900f * Time.unscaledDeltaTime);
         }
     }
 }
