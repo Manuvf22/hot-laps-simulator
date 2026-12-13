@@ -1,4 +1,4 @@
-# PLAN: Hot Laps MX-5
+# PLAN: Hot Laps
 
 ## Estado
 - [x] Fase 0: Proyecto y conexión

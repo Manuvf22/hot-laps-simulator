@@ -50,7 +50,7 @@ def main():
     wides = [("name_ANDRETTI HAIRPIN", (20, 20, 22), (245, 245, 245)), ("name_CORKSCREW", (20, 20, 22), (245, 245, 245)),
              ("name_RAINEY CURVE", (20, 20, 22), (245, 245, 245)), ("sector_1", (250, 200, 20), (15, 15, 15)),
              ("sector_2", (250, 200, 20), (15, 15, 15)), ("sector_3", (250, 200, 20), (15, 15, 15)),
-             ("gantry_HOT LAPS MX-5", (200, 16, 30), (255, 255, 255)), ("checker", None, None)]
+             ("gantry_HOT LAPS", (200, 16, 30), (255, 255, 255)), ("checker", None, None)]
     y0 = 4 * SQ
     for k, (name, bg, fg) in enumerate(wides):
         x, y = (k % 2) * WIDE[0], y0 + (k // 2) * WIDE[1]

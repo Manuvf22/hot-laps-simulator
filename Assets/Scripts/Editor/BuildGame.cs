@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace HotLaps.EditorTools
 {
-    /// <summary>Build de Windows en Build/HotLapsMX5.exe con las escenas de Build Settings.</summary>
+    /// <summary>Build de Windows en Build/Hot Laps.exe con las escenas de Build Settings.</summary>
     public static class BuildGame
     {
         [MenuItem("HotLaps/Compilar build de Windows")]
@@ -14,7 +14,7 @@ namespace HotLaps.EditorTools
             var options = new BuildPlayerOptions
             {
                 scenes = EditorBuildSettings.scenes.Where(s => s.enabled).Select(s => s.path).ToArray(),
-                locationPathName = "Build/HotLapsMX5.exe",
+                locationPathName = "Build/Hot Laps.exe",
                 target = BuildTarget.StandaloneWindows64
             };
             BuildSummary s = BuildPipeline.BuildPlayer(options).summary;

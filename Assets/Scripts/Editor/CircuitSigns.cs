@@ -221,7 +221,7 @@ namespace HotLaps.EditorTools
 
         /// <summary>
         /// Pórtico: dos columnas de 7 m a ±'offset' y una viga reticulada de 1,4 m de alto. En Laguna Seca lleva
-        /// WeatherTech de frente y Mazda de espalda (marcas reales); en el propio, el cartel HOT LAPS MX-5.
+        /// WeatherTech de frente y Mazda de espalda (marcas reales); en el propio, el cartel HOT LAPS.
         /// Abajo de la viga, una franja a cuadros.
         /// </summary>
         private static void Gantry(MeshKit steel, MeshKit kit, MeshKit brands, TrackPath path, float s, float offset, bool branded,
@@ -250,7 +250,7 @@ namespace HotLaps.EditorTools
                 }
                 else
                 {
-                    Rect r = atlas["gantry_HOT LAPS MX-5"];
+                    Rect r = atlas["gantry_HOT LAPS"];
                     BrandingAtlas.Panel(kit, null, bottom + Vector3.up * 0.1f, face, w, beamH - 0.2f, r.min, r.max, 0f, back: false);
                 }
                 Rect ch = atlas["checker"];

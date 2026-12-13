@@ -1,12 +1,14 @@
 # Hot Laps
 
+**Simulador de vueltas rápidas.**
+
 Simulador de conducción contra el reloj: dos autos (Mazda MX-5 NA 1.6 y BMW M3 E30 Sport Evolution) en dos circuitos
 (uno propio y WeatherTech Raceway Laguna Seca). Proyecto final de Simuladores (UAI).
 Unity 6.3 LTS, URP, física propia (sin WheelCollider). La explicación de la física está en [DEFENSA.md](DEFENSA.md).
 
 ## Cómo correrlo
 
-**Build:** abrir `Build/HotLapsMX5.exe`. Arranca en el menú: **Jugar** (auto y circuito), **Validación**, **Controles**,
+**Build:** abrir `Build/Hot Laps.exe`. Arranca en el menú: **Jugar** (auto y circuito), **Validación**, **Controles**,
 **Tiempos**, **Opciones**, **Piloto** y **Salir**. En pista el auto arranca retenido en boxes: elegí el setup y tocá **Salir a pista**.
 
 **Desde el editor:** abrir el proyecto con Unity 6.3, la escena `Assets/Scenes/Menu.unity` y darle Play.
@@ -57,7 +59,7 @@ Unity 6.3 LTS, URP, física propia (sin WheelCollider). La explicación de la f�
   casco, el buzo, los guantes y las botas (paleta de 16 o selector libre), con vista previa girando. Vale para los dos autos.
 - El volante es opcional (Fase 8 del plan): el juego anda completo con teclado o joystick.
 
-**Prueba del build:** `HotLapsMX5.exe -smoketest` (agregar `-smokequality 0` para Baja) da una vuelta con cada auto en
+**Prueba del build:** `"Hot Laps.exe" -smoketest` (agregar `-smokequality 0` para Baja) da una vuelta con cada auto en
 cada circuito y escribe fps y errores en `smoketest.log`, sin tocar los datos guardados.
 
 Con una RX 5500 XT a 1920×1080: Alta 133–193 fps (1 % peor 108–160) y Baja 273–347 fps (1 % peor 187–245).

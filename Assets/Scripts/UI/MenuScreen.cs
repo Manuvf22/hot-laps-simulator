@@ -44,11 +44,7 @@ namespace HotLaps.UI
             Label hot = HudStyle.Label("HOT LAPS", 84, HudStyle.Text, true);
             hot.style.letterSpacing = 4f;
             titles.Add(hot);
-            Label mx5 = HudStyle.Label("MX-5", 84, HudStyle.Accent, true);
-            mx5.style.letterSpacing = 4f;
-            mx5.style.marginTop = -20;
-            titles.Add(mx5);
-            Label sub = HudStyle.Caption("Mazda MX-5 NA 1.6 · contra el reloj", 16, HudStyle.Dim);
+            Label sub = HudStyle.Caption("Simulador de vueltas rápidas", 20, HudStyle.Dim);
             sub.style.marginTop = 6;
             titles.Add(sub);
 
