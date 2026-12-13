@@ -8,7 +8,9 @@ Unity 6.3 LTS, URP, física propia (sin WheelCollider). La explicación de la f�
 
 ## Cómo correrlo
 
-**Build:** abrir `Build/Hot Laps.exe`. Arranca en el menú: **Jugar** (auto y circuito), **Validación**, **Controles**,
+**Versión 0.9** (cambios en [CHANGELOG.md](CHANGELOG.md); el número se ve abajo a la derecha del menú).
+
+**Build:** abrir `Build/Hot Laps.exe`. La primera vez aparece una bienvenida con los controles; la calidad arranca en Media. Arranca en el menú: **Jugar** (auto y circuito), **Validación**, **Controles**,
 **Tiempos**, **Opciones**, **Piloto** y **Salir**. En pista el auto arranca retenido en boxes: elegí el setup y tocá **Salir a pista**.
 
 **Desde el editor:** abrir el proyecto con Unity 6.3, la escena `Assets/Scenes/Menu.unity` y darle Play.
@@ -22,7 +24,10 @@ Unity 6.3 LTS, URP, física propia (sin WheelCollider). La explicación de la f�
 | `TestDrive.unity` | plano de prueba con rampa, slalom y círculos | `HotLaps/Construir escena de prueba` |
 
 **Rehacer el build:** `File > Build Profiles > Windows > Build`, con las escenas `Menu`, `Circuit`, `Validation` y
-`LagunaSeca` en ese orden.
+`LagunaSeca` en ese orden (o el menú `HotLaps/Compilar build de Windows`).
+
+**Zip para itch.io:** `Release/HotLaps_v0.9_Windows.zip` (no está en el repo); textos, capturas y pasos de subida en
+`Release/itch/`.
 
 ## Controles
 
@@ -54,7 +59,10 @@ Unity 6.3 LTS, URP, física propia (sin WheelCollider). La explicación de la f�
 - **Modo foto:** arrastrar orbita, la rueda acerca, Q/E cambian la focal, Z/X el diafragma, H oculta la ayuda,
   Enter guarda y P o Esc salen.
 - **Opciones:** volumen, motor grabado o sintetizado, sensibilidad, km/h o mph, calidad (Baja, Media, Alta), movimiento de cabeza (0 = apagado),
-  campo de visión y posición del asiento (por auto) y trazada recomendada.
+  campo de visión y posición del asiento (por auto) y trazada recomendada (apagada, solo frenadas, cinta o flechas;
+  por defecto flechas cada 3 m: verde acelerar, amarillo mantener, rojo frenar).
+- **Pianos:** tienen relieve de 2,1 cm (lomos en el circuito propio, dientes en Laguna) que se siente y suena; los del
+  Corkscrew son lisos.
 - **Piloto:** hombre o mujer, cinco cascos (tres pintables y dos réplicas), visera clara o espejada y colores del
   casco, el buzo, los guantes y las botas (paleta de 16 o selector libre), con vista previa girando. Vale para los dos autos.
 - El volante es opcional (Fase 8 del plan): el juego anda completo con teclado o joystick.
@@ -62,7 +70,7 @@ Unity 6.3 LTS, URP, física propia (sin WheelCollider). La explicación de la f�
 **Prueba del build:** `"Hot Laps.exe" -smoketest` (agregar `-smokequality 0` para Baja) da una vuelta con cada auto en
 cada circuito y escribe fps y errores en `smoketest.log`, sin tocar los datos guardados.
 
-Con una RX 5500 XT a 1920×1080: Alta 133–193 fps (1 % peor 108–160) y Baja 273–347 fps (1 % peor 187–245).
+Con una RX 5500 XT a 1920×1080: Alta 103–162 fps, Media 143–229 (1 % peor 111–178) y Baja 182–313 (1 % peor 135–210).
 
 ## Validación (F2)
 
@@ -92,6 +100,11 @@ Tolerancia: ± 0,4 s y ± 5 km/h. Lo mismo se comprueba en los tests de PlayMode
 - Las fotos del modo foto van a `Capturas/fotos/`, al lado del juego.
 
 Los CSV usan punto decimal y coma como separador (`InvariantCulture`), así abren bien en cualquier Windows.
+
+## Si se cierra o falla
+
+El juego guarda un registro en `%USERPROFILE%\AppData\LocalLow\Manuel Vega Fabbro\Hot Laps\Errores\` (errores y,
+si no se cerró bien, el `Player.log` de la vez anterior). Pegá esa ruta en la barra del Explorador y mandá el archivo.
 
 ## Tests
 

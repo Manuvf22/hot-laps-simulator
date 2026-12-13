@@ -23,6 +23,7 @@
 - [x] Fase 9h: HUD agresivo, menú con joystick, trazada de mínima curvatura, frenos que calientan y pulido (pedido de Manu). Cerrada: ver la nota al final de la fase
 - [x] Fase 9i: Segundo auto, BMW M3 E30 Sport Evolution (pedido de Manu). Quedan los 2 tests de curvatura mínima de la 9h, que no dependen del auto
 - [x] Retoques (pedido de Manu, sin fase): cámara de cockpit del E30 en su asiento, volante del E30 separado y girando, interior con más detalle, sonido propio del S14 (perfil del sintetizador con admisión), post-procesado por pista (ACES, bloom, color, viñeta; apagado en calidad Baja), bruma con sol, cielo con nubes y pasto seco con detalle en Laguna Seca
+- [x] Versión 0.9 (pedido de Manu): bugs, cabina y piloto, luces, ruedas, compuestos y lluvia, pianos con relieve, trazada con flechas (Ayudas: apagada, solo frenadas, cinta o flechas), bienvenida, registro de errores y paquete para itch.io. Detalle en `REPORTE_PULIDO.md` y `CHANGELOG.md`
 
 ---
 
@@ -402,7 +403,7 @@ La cubierta es un resorte vertical en serie (200 N/mm MX-5, 250 N/mm E30, estima
 
 ## R5. Circuito
 - Plano, cerrado, ~2 km (±10 %), 10 m de ancho, sentido horario. Spline con puntos en código: recta principal ~500 m → horquilla (radio ~15 m) → enlazada → chicana → curva rápida (radio ~120 m) → recta. Sin cruces ni autointersecciones; comprobarlo por código.
-- Malla de asfalto, pianos en las curvas, pasto alrededor, trampas de tierra en horquilla y chicana, barreras exteriores. Superficie por componente `Surface` en el collider.
+- Malla de asfalto, pianos en las curvas (con relieve de 2,1 cm; lisos en el Corkscrew), pasto alrededor, trampas de tierra en horquilla y chicana, barreras exteriores. Superficie por componente `Surface` en el collider.
 - Meta + 2 intermedios. La vuelta cuenta solo pasando los tres en orden y sentido correctos. Interpolar el instante exacto del cruce para tener milésimas.
 - Límites: si las 4 ruedas están fuera de asfalto o piano, vuelta inválida con aviso.
 - Delta en vivo: tiempo por distancia sobre el spline contra la mejor vuelta válida.

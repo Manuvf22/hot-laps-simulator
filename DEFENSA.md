@@ -114,6 +114,13 @@ mira al vértice. En cabina se sacan de la malla los triángulos de torso y cuel
   `peralte = (h_der − h_izq) / 12`, se suaviza (±8 puntos) y se limita a ±10 %. La Rainey Curve queda con +9,2 %.
   Es una estimación: el relieve tiene resolución de metros, no es un relevamiento de la pista.
 
+## Pianos con relieve
+La altura del piano es `h(s, t) = 2,1 cm · forma(s) · borde(t)`: `s` es la distancia a lo largo de la pista y `t` la
+distancia desde el borde del asfalto. `forma(s)` repite lomos redondeados (circuito propio) o dientes (Laguna);
+`borde(t)` deja lisos los primeros 45 cm y sube y baja suave, así no hay escalón al entrar. No hay ninguna fuerza
+extra: la rueda se apoya en esa malla, la suspensión la siente y el sonido usa la frecuencia `v / paso`. En el
+Corkscrew quedan lisos: el auto llega con la suspensión en el tope y el relieve multiplicaba la carga.
+
 ## Trazada de mínima curvatura
 La línea es la central corrida n(i) metros: `Q(i) = P(i) + n(i)·R(i)`, con |n| ≤ medio ancho − 1,3 m. La segunda
 diferencia `Q(i−1) − 2Q(i) + Q(i+1)` mide cuánto dobla, así que se minimiza la suma de sus cuadrados (≈ Σκ²) con

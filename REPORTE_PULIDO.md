@@ -23,3 +23,11 @@ Pantalla Piloto: color elegido con tilde, borde y nombre, la pieza parpadea en l
 ## Bloque F: pista y ayudas (17–18)
 - Pianos con relieve de 2,1 cm (lomos en el propio, dientes en Laguna) que se ven, se sienten y suenan; en el Corkscrew quedan lisos porque pegaban 4 veces la carga. Probados con el piloto automático y en una recta a 162 km/h.
 - Trazada con flechas cada 3 m; en Ayudas: apagada, solo frenadas, cinta o flechas.
+
+## Bloque G: pulido (19)
+- Corregido: nombres de la trazada encimados en Opciones, versión tapada por la barra del mando, barra del mando sobre las cubiertas del HUD y ayuda vieja de "Condición de pista". Revisado con capturas del build (menús, boxes, pausa, resultados, foto, validación, lluvia, cabina).
+- Se podría mejorar: 1) cielo y fondo del circuito propio muy planos; 2) de noche el auto casi no se ve en el modo foto; 3) con lluvia fuerte el cielo queda casi negro; 4) público y boxes son figuras muy simples; 5) el piloto automático es lento (no sigue la trazada); 6) sin ayuda de frenado sonora; 7) teclas no configurables; 8) sin volante; 9) los tiempos no se comparan entre amigos; 10) el build ocupa 139 MB en zip.
+
+## Bloque H: versión para itch.io (20–26)
+- Bienvenida, calidad Media, v0.9, CHANGELOG y registro de errores; `Release/HotLaps_v0.9_Windows.zip` probado con -smoketest descomprimido (Media y Baja sin errores).
+- En `Release/itch/`: descripción, 6 capturas, portada, GIF de una vuelta y COMO_SUBIR.md. No se subió nada.
