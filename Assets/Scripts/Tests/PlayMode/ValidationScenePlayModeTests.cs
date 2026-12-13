@@ -23,6 +23,7 @@ namespace HotLaps.Tests
         {
             Time.timeScale = 1f;
             yield return SceneManager.LoadSceneAsync("Menu");
+            GameSettings.CarId = "mx5";   // el auto elegido es estático: no dejarlo cambiado para los tests que siguen
             UserData.Restore();
         }
 
