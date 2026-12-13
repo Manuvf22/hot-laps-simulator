@@ -15,3 +15,7 @@ Pantalla Piloto: color elegido con tilde, borde y nombre, la pieza parpadea en l
 ## Bloque D: ruedas (12)
 - La goma es un resorte en serie (200 y 250 N/mm, estimados); la rueda se apoya en el piso real, se aplasta y el flanco se abomba, sin vértices bajo el suelo. Con la trasera interior en el aire el ABS la trababa: ahora mira su giro.
 - EditMode 126 y PlayMode 58 en verde (también los 5 del Corkscrew que fallaban), validación sin recalibrar. Deformar cuesta en Alta: promedios de 105 a 175 fps contra 122 a 178.
+
+## Bloque E: cubiertas y clima (13–16)
+- Slick, intermedia y lluvia en vez del agarre μ (los setups viejos cargan con slicks); agua por celdas con huella seca, charcos y aquaplaning; aviso en el setup e indicador en el HUD. Se agregó "Lluvia fuerte". 13–15 van en un commit.
+- Lluvia nueva con salpicaduras, spray, gotas en cabina y asfalto mojado con charcos. Con lluvia fuerte en Alta: 193 fps (propio) y 120 (Laguna), mínimos 36 y 54. Capturas en Capturas/lluvia/.
