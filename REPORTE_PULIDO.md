@@ -7,3 +7,7 @@ Repetición y fantasma: el piloto entero (antes no se copiaban las mallas con hu
 ## Bloque B: cabina y piloto (8–10)
 Manos a las nueve y cuarto por fuera del aro, mano sobre mano desde ~100–130° (de a una, codos hacia afuera). Los dos pilotos tienen arnés de 6 puntos, HANS, puños, botas y costuras por mapa de normales; el hombre sin rodilleras de moto (`Tools/prepare_pilot_blender.py`, capturas en `Capturas/piloto/antes` y `despues`).
 Pantalla Piloto: color elegido con tilde, borde y nombre, la pieza parpadea en la vista previa, y se gira y acerca con mouse o mando.
+
+## Bloque C: luces (11)
+- Cada faro sale de su óptica (haz con corte asimétrico, 3200 K; en el Mazda con los rebatibles) y las traseras emiten en su forma, con luz roja al piso. Se agregó "Hora: Día/Noche" (pestaña Pista), que el plan no tenía.
+- Smoketest Alta y Baja OK, sin excepciones; en Alta los fps dan igual que con las luces viejas. Capturas en Capturas/luces/antes y despues.
