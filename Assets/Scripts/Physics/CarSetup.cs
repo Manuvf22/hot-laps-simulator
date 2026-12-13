@@ -23,7 +23,7 @@ namespace HotLaps.Physics
         DamperRear,
         AntiRollFront,
         AntiRollRear,
-        TireGrip,
+        Compound,
         BrakeForce,
         BrakeBias,
         Abs,
@@ -36,7 +36,7 @@ namespace HotLaps.Physics
 
     public enum TrackCondition { Dry, Wet, Dirt }
 
-    public enum Weather { Sunny, Cloudy, Rain }
+    public enum Weather { Sunny, Cloudy, Rain, HeavyRain }
 
     /// <summary>Definición única de un parámetro: el panel, los JSON y el log salen de acá.</summary>
     public sealed class ParamDef
@@ -88,8 +88,8 @@ namespace HotLaps.Physics
                 "Más barra adelante: menos rolido, más subviraje."),
             Num(ParamId.AntiRollRear, "arbRear", "Barra trasera", "× base", "Suspensión", 0f, 2.0f, 1.0f,
                 "Más barra atrás: menos rolido, más sobreviraje."),
-            Num(ParamId.TireGrip, "tireGrip", "Agarre pico μ", "", "Neumáticos", 0.7f, 1.4f, 1.0f,
-                "Coeficiente de fricción máximo del neumático."),
+            Choice(ParamId.Compound, "compound", "Compuesto", "Neumáticos", TireCompound.Names, 0f,
+                "Slick: máximo agarre en seco, muy malo con agua. Intermedia: con poca agua. Lluvia: con mucha agua; en seco se recalienta y se gasta."),
             Num(ParamId.BrakeForce, "brakeForce", "Fuerza de freno", "%", "Frenos", 50f, 150f, 100f,
                 "Escala el torque de freno total."),
             Num(ParamId.BrakeBias, "brakeBias", "Reparto delantero", "%", "Frenos", 50f, 80f, 65f,
@@ -102,8 +102,8 @@ namespace HotLaps.Physics
                 new[] { "Seco", "Húmedo", "Tierra" }, 0f,
                 "Multiplica el agarre: seco 1,0, húmedo 0,7, tierra 0,6."),
             Choice(ParamId.Weather, "weather", "Clima", "Pista",
-                new[] { "Soleado", "Nublado", "Lluvia" }, 0f,
-                "Con lluvia la pista está mojada (agarre × 0,7). Cambia la temperatura ambiente de las cubiertas."),
+                new[] { "Soleado", "Nublado", "Lluvia", "Lluvia fuerte" }, 0f,
+                "Con lluvia la pista se va mojando (hasta 30 %, fuerte hasta 70 %) y sin ella se seca. Cambia la temperatura ambiente."),
         };
 
         private readonly float[] values = new float[Definitions.Length];
@@ -202,7 +202,9 @@ namespace HotLaps.Physics
         public float AntiRollRateFront => CarSpecs.AntiRollFront * Get(ParamId.AntiRollFront);
         public float AntiRollRateRear => CarSpecs.AntiRollRear * Get(ParamId.AntiRollRear);
 
-        public float TireGrip => Get(ParamId.TireGrip);
+        public Compound Compound => (Compound)(int)Get(ParamId.Compound);
+        /// <summary>Agarre en seco del compuesto puesto (slick = 1).</summary>
+        public float TireGrip => TireCompound.Dry(Compound);
         public float BrakeTorqueTotal => CarSpecs.BrakeTorqueTotal * Get(ParamId.BrakeForce) / 100f;
         public float BrakeBiasFront => Get(ParamId.BrakeBias) / 100f;
         public bool Abs => Get(ParamId.Abs) > 0.5f;
@@ -211,16 +213,35 @@ namespace HotLaps.Physics
 
         public Weather Weather => (Weather)(int)Get(ParamId.Weather);
 
-        /// <summary>Pista mojada: condición "Húmedo" o clima con lluvia.</summary>
-        public bool WetTrack => Condition == TrackCondition.Wet || (Weather == Weather.Rain && Condition == TrackCondition.Dry);
+        public const float DampWater = TireCompound.DampWater;   // agua de "Húmedo" y de la lluvia
+        public const float HeavyRainWater = 0.7f;
 
-        public float ConditionFactor => Condition == TrackCondition.Dirt ? 0.6f : WetTrack ? 0.7f : 1.0f;
+        public bool Raining => Weather >= Weather.Rain;
+
+        /// <summary>Agua que tiende a tener la pista (0 a 1) con este clima y condición.</summary>
+        public float Water
+        {
+            get
+            {
+                if (Condition == TrackCondition.Dirt) return 0f;
+                float rain = Weather == Weather.HeavyRain ? HeavyRainWater : Weather == Weather.Rain ? DampWater : 0f;
+                return Condition == TrackCondition.Wet ? Math.Max(rain, DampWater) : rain;
+            }
+        }
+
+        /// <summary>Pista mojada: condición "Húmedo" o clima con lluvia.</summary>
+        public bool WetTrack => Water > 0f;
+
+        /// <summary>Cuánto del agarre en seco queda con esa condición (tierra 0,6; con agua, según el compuesto).</summary>
+        public float ConditionFactor => Condition == TrackCondition.Dirt
+            ? 0.6f : TireCompound.GripAt(Compound, Water) / TireCompound.Dry(Compound);
 
         /// <summary>Temperatura ambiente según el clima (°C).</summary>
         public float AmbientTemperature => Weather switch
         {
             Weather.Cloudy => 20f,
             Weather.Rain => 14f,
+            Weather.HeavyRain => 13f,
             _ => 28f
         };
 

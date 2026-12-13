@@ -124,6 +124,8 @@ namespace HotLaps.UI
 
         private static float SlipDegrees(WheelData w) => Mathf.Atan(w.Tire.TanSlipAngle) * Mathf.Rad2Deg;
 
+        private Label compoundLabel;
+
         private void Update()
         {
             if (!PhotoMode.Active && Keyboard.current != null && Keyboard.current.hKey.wasPressedThisFrame) visible = !visible;
@@ -242,6 +244,7 @@ namespace HotLaps.UI
 
             UpdateLap();
             UpdateVirtualMirror();
+            UpdateCompound();
 
             balanceLabel.text = balance.Current == Balance.Understeer ? "Subviraje"
                 : balance.Current == Balance.Oversteer ? "Sobreviraje" : "";
@@ -573,6 +576,23 @@ namespace HotLaps.UI
         /// Abajo al centro: luces de cambio arriba; debajo velocidad, marcha grande y rpm, y una barra fina de rpm.
         /// Freno y acelerador son dos barras finas a los costados.
         /// </summary>
+        /// <summary>Compuesto puesto, agua bajo las ruedas y banda de la goma más gastada.</summary>
+        private void UpdateCompound()
+        {
+            float water = 0f, wear = 0f;
+            foreach (WheelData w in Car.Wheels)
+            {
+                water += w.Water * 0.25f;
+                wear = Mathf.Max(wear, w.TreadWear);
+            }
+            Compound compound = Car.Setup.Compound;
+            compoundLabel.text = $"{TireCompound.Names[(int)compound].ToUpperInvariant()} · AGUA {Mathf.RoundToInt(water * 100f)}%"
+                + $" · BANDA {Mathf.FloorToInt((1f - wear) * 100f)}%";
+            // En amarillo si hay un compuesto claramente mejor para esta agua
+            compoundLabel.style.color = TireCompound.GripAt(TireCompound.Best(water), water)
+                - TireCompound.GripAt(compound, water) > 0.05f ? Yellow : Text;
+        }
+
         private void BuildDash(VisualElement r)
         {
             // Destello rojo en los bordes de la pantalla (limitador)
@@ -714,6 +734,12 @@ namespace HotLaps.UI
         /// <summary>Abajo a la derecha: el auto visto de arriba con las cuatro cubiertas, y el medidor de G.</summary>
         private void BuildRightCluster(VisualElement r)
         {
+            compoundLabel = HudStyle.Shadow(HudStyle.Label("", 16, Text, true));
+            compoundLabel.style.position = Position.Absolute;
+            compoundLabel.style.right = 36;
+            compoundLabel.style.bottom = 212;
+            r.Add(compoundLabel);
+
             VisualElement right = HudStyle.Row(Justify.FlexEnd, Align.FlexEnd);
             right.style.position = Position.Absolute;
             right.style.bottom = 30;

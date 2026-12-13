@@ -38,6 +38,30 @@ vértices solo la goma (aplastada abajo, flanco abombado, banda corrida con la f
 que el ABS mira el giro de la rueda contra la velocidad del auto (como el sensor real) y suelta antes de que la toque
 el piso trabada.
 
+## Compuestos y agua en la pista
+El agarre ya no es un número que elige el jugador: sale del compuesto, del agua bajo cada rueda y de la goma.
+`μ = superficie · G_compuesto(agua) · aquaplaning · f(T) · desgaste` (todos los valores son **estimados**).
+
+| G(agua) | 0 (seco) | 0,3 (húmedo) | 1 (inundado) |
+|---|---|---|---|
+| Slick | 1,00 | 0,70 | 0,45 |
+| Intermedia | 0,94 | 0,82 | 0,60 |
+| Lluvia | 0,88 | 0,78 | 0,70 |
+
+Entre columnas se interpola lineal. Se cruzan en 0,1 (slick → intermedia) y 0,5 (intermedia → lluvia).
+- **Temperatura:** `f = 1 − 0,15·((T − T_opt)/ventana)²`, con T_opt/ventana 70/45 (slick), 60/40 (intermedia) y 45/30 °C
+  (lluvia, que puede caer hasta 0,75).
+- **Desgaste:** proporcional a la energía de fricción; en seco la intermedia se gasta el doble y la de lluvia el cuádruple,
+  y recalentada, el doble. Una banda gastada del todo resta 12 %.
+- **Aquaplaning** (regla de Horne, `v ≈ 6,36·√p` km/h con p en kPa): con más de 0,4 de agua y sobre 22 / 30 / 38 m/s
+  (slick / intermedia / lluvia) la goma flota y pierde hasta 60 % del agarre.
+- **Agua en la pista:** celdas de 10 m × 1,5 m. El nivel sube 0,03 por segundo con lluvia (tiende a 0,3, o 0,7 con lluvia
+  fuerte) y baja 0,004 sin ella; cada metro que rueda una goma seca 1 % de la celda (hasta 70 %), así la huella se seca
+  antes; los puntos bajos del relieve y los bordes juntan charcos que suman agua.
+
+Slick en seco es exactamente lo que había antes (G = 1 y la misma curva de temperatura), así que la validación no cambia.
+Un setup guardado con el viejo "agarre μ" se carga con slicks.
+
 ## Por qué no WheelCollider
 Es una caja negra: no se puede ver ni explicar su fricción y se comporta mal a baja velocidad. Con física propia cada
 número sale de una fórmula, se testea sin Unity y se compara contra el auto real.

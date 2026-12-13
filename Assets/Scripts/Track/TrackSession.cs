@@ -25,6 +25,8 @@ namespace HotLaps.Track
         /// <summary>Las 4 ruedas fuera de asfalto o piano en este instante.</summary>
         public bool OffTrack { get; private set; }
         public float Time { get; private set; }
+        /// <summary>Agua sobre la pista: nivel, huella seca y charcos.</summary>
+        public Physics.TrackWater Water { get; private set; }
         /// <summary>Terminó un paso de cronometraje (el registro muestrea acá).</summary>
         public event System.Action Stepped;
 
@@ -37,12 +39,25 @@ namespace HotLaps.Track
             Path = Definition.Path;
             Timer = new LapTimer(Path.Length, Definition.FinishDistance, Definition.Split1Distance, Definition.Split2Distance);
             if (Car == null) Car = FindFirstObjectByType<CarController>();
+
+            var heights = new float[Mathf.CeilToInt(Path.Length / Physics.TrackWater.SegmentLength)];
+            for (int i = 0; i < heights.Length; i++) heights[i] = Path.HeightAt((i + 0.5f) * Physics.TrackWater.SegmentLength);
+            Water = new Physics.TrackWater(Path.Length, Definition.Width, Physics.TrackWater.PuddlesFromHeights(heights));
+        }
+
+        /// <summary>Agua bajo una rueda; de paso, esa rueda seca su huella.</summary>
+        private float WaterAt(Vector3 position, float meters)
+        {
+            float s = Path.Project(position, index, 6, out float lateral, out _);
+            Water.Pass(s, lateral, meters);
+            return Water.At(s, lateral);
         }
 
         private void OnEnable()
         {
             if (Car == null) return;
             Car.ResetPoseProvider = PoseOnTrack;
+            Car.WaterAt = WaterAt;
             Car.ResetByPlayer += OnCarReset;
             Car.RestartLapRequested += RestartFlyingLap;
         }
@@ -51,6 +66,7 @@ namespace HotLaps.Track
         {
             if (Car == null) return;
             Car.ResetPoseProvider = null;
+            Car.WaterAt = null;
             Car.ResetByPlayer -= OnCarReset;
             Car.RestartLapRequested -= RestartFlyingLap;
         }
@@ -64,6 +80,7 @@ namespace HotLaps.Track
         public void Step(float time)
         {
             if (Car == null) return;
+            Water.Step(Car.Setup.Water, Mathf.Clamp(time - Time, 0f, 0.1f));
             float previous = Distance;
             bool first = index < 0;
             Distance = Path.Project(Car.transform.position, index, SearchWindow, out float lateral, out index);

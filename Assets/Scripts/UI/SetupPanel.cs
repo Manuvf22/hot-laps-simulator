@@ -41,6 +41,7 @@ namespace HotLaps.UI
         private CarSetup Setup => Car.Setup;
 
         private GamepadNavigator navigator;
+        private Label trackInfo;
         private VisualElement right;
         private Button goButton;
 
@@ -48,6 +49,7 @@ namespace HotLaps.UI
 
         private void Update()
         {
+            if (panel != null && panel.style.display == DisplayStyle.Flex) UpdateTrackInfo();
             bool visible = panel != null && panel.style.display == DisplayStyle.Flex && !PauseMenu.IsPaused
                 && !(Results != null && Results.IsSessionOpen);
             navigator?.Tick(visible ? CurrentScreen() : (NavScreen?)null);
@@ -373,8 +375,35 @@ namespace HotLaps.UI
             foreach (ParamDef d in CarSetup.Definitions)
                 if (d.Tab == tab) rows.Add(MakeRow(d));
             if (tab == "Pista") rows.Add(MakeNightRow());
+            trackInfo = null;
+            if (tab == "Pista" || tab == "Neumáticos")
+            {
+                trackInfo = MakeLabel("", 18, Text, true);
+                trackInfo.name = "track-info";
+                trackInfo.style.whiteSpace = WhiteSpace.Normal;
+                trackInfo.style.marginRight = 12;
+                trackInfo.style.marginBottom = 8;
+                rows.Insert(0, trackInfo);
+                UpdateTrackInfo();
+            }
             rows.Q(className: GamepadNavigator.ItemClass)?.AddToClassList(GamepadNavigator.DefaultClass);
             UpdateEnabled();
+        }
+
+        /// <summary>Qué agua va a haber, qué compuesto conviene y aviso si el puesto no sirve.</summary>
+        private void UpdateTrackInfo()
+        {
+            if (trackInfo == null) return;
+            float water = Setup.Water;
+            Compound best = TireCompound.Best(water), mounted = Setup.Compound;
+            string rain = Setup.Weather == Weather.HeavyRain ? "lluvia fuerte" : Setup.Weather == Weather.Rain ? "lluvia" : "sin lluvia";
+            string text = $"Pista: {rain}, agua {Mathf.RoundToInt(water * 100f)}%. Compuesto recomendado: {TireCompound.Names[(int)best]}.";
+            bool warn = TireCompound.GripAt(best, water) - TireCompound.GripAt(mounted, water) > 0.05f;
+            if (warn)
+                text += mounted == Compound.Slick ? "\nAVISO: con slicks y la pista mojada casi no hay agarre."
+                    : $"\nAVISO: {TireCompound.Names[(int)mounted]} no es la goma para esta pista.";
+            trackInfo.text = text;
+            trackInfo.style.color = warn ? HudStyle.Yellow : Text;
         }
 
         /// <summary>El bloqueo solo tiene sentido con autoblocante.</summary>

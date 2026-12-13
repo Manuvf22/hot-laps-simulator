@@ -18,6 +18,8 @@ namespace HotLaps.Vehicle
         public float Compression;            // m, positiva al comprimir
         public float CompressionSpeed;       // m/s
         public float TireDeflection;         // m que se aplasta la goma (Fz / rigidez)
+        public float Water;                  // agua bajo la rueda, 0 a 1
+        public float TreadWear;              // banda gastada, 0 a 1
         public float Fz, Fx, Fy;             // N
         public float Vx, Vy;                 // m/s en el contacto
         public float Grip;                   // μ · superficie · condición · temperatura
@@ -52,6 +54,13 @@ namespace HotLaps.Vehicle
         public bool DrawGizmos = true;
 
         public CarSetup Setup { get; set; } = new CarSetup();
+
+        /// <summary>
+        /// Agua local en el circuito: (punto de contacto, metros rodados en el paso) → 0 a 1. Sin circuito, el agua
+        /// es la del setup, pareja.
+        /// </summary>
+        public Func<Vector3, float, float> WaterAt;
+        private Compound mountedCompound;
         public IForceFeedback ForceFeedback { get; set; } = new NullForceFeedback();
         public WheelSettings WheelSettings { get; set; }
         public Powertrain Powertrain { get; } = new Powertrain();
@@ -171,6 +180,7 @@ namespace HotLaps.Vehicle
                 w.Tire.Reset();
                 w.Compression = w.CompressionSpeed = 0f;
                 w.Dirt = 0f;
+                w.TreadWear = 0f;   // gomas nuevas
             }
             Powertrain.Reset();
             Feel.Reset();
@@ -264,6 +274,13 @@ namespace HotLaps.Vehicle
             float barFront = SuspensionModel.AntiRollForce(Setup.AntiRollRateFront, Wheels[0].Compression, Wheels[1].Compression);
             float barRear = SuspensionModel.AntiRollForce(Setup.AntiRollRateRear, Wheels[2].Compression, Wheels[3].Compression);
 
+            // Cambiar de compuesto es montar gomas nuevas
+            if (Setup.Compound != mountedCompound)
+            {
+                mountedCompound = Setup.Compound;
+                foreach (WheelData w in Wheels) w.TreadWear = 0f;
+            }
+
             foreach (WheelData w in Wheels)
             {
                 bool wasGrounded = w.Grounded;
@@ -288,8 +305,14 @@ namespace HotLaps.Vehicle
                     w.ContactPoint = hit.point;
                     w.Normal = hit.normal;
                     w.Surface = Surface.TypeOf(hit.collider);
-                    w.Grip = Setup.TireGrip * Surface.GripFactor(w.Surface) * Setup.ConditionFactor;
-                    if (TireTemperature && !float.IsNaN(w.Temperature)) w.Grip *= TireThermal.GripFactor(w.Temperature);
+                    Compound compound = Setup.Compound;
+                    w.Water = Setup.Condition == TrackCondition.Dirt ? 0f
+                        : WaterAt != null ? WaterAt(hit.point, Mathf.Abs(Speed) * dt) : Setup.Water;
+                    // μ = superficie · compuesto según el agua · aquaplaning (· temperatura · desgaste)
+                    w.Grip = Surface.GripFactor(w.Surface) * (Setup.Condition == TrackCondition.Dirt ? 0.6f : 1f)
+                        * TireCompound.GripAt(compound, w.Water) * TireCompound.Aquaplaning(compound, w.Water, Speed);
+                    if (TireTemperature && !float.IsNaN(w.Temperature))
+                        w.Grip *= TireCompound.TemperatureFactor(compound, w.Temperature) * TireCompound.WearFactor(w.TreadWear);
                     // La tierra en la goma resta agarre al volver a la pista
                     if (Surface.IsTrack(w.Surface)) w.Grip *= TireDirt.GripFactor(w.Dirt);
                     w.CompressionSpeed = (w.Compression - previous) / dt;
@@ -411,7 +434,9 @@ namespace HotLaps.Vehicle
                 slip = TireThermal.SlipPower(w.Fx, w.Fy, w.Tire.AngularVelocity * CarSpecs.WheelRadius, w.Vx, w.Vy);
                 rolling = TireThermal.RollingPower(w.Fz, w.Vx);
             }
-            w.Temperature = TireThermal.Step(w.Temperature, ambient, slip, rolling, Speed, Setup.WetTrack, dt);
+            w.Temperature = TireThermal.Step(w.Temperature, ambient, slip, rolling, Speed, w.Water > 0.05f, dt);
+            w.TreadWear = Mathf.Min(1f, w.TreadWear
+                + TireCompound.Wear(Setup.Compound, (slip + rolling) * dt, w.Temperature, w.Water));
         }
 
         /// <summary>Disco: calor del freno y enfriamiento por aire; la pastilla se gasta con la energía (BrakeThermal, Fase 9h).</summary>

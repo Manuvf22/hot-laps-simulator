@@ -329,11 +329,12 @@ Prestaciones de fábrica del auto real (para validar): 0–100 km/h en 6,5 s y m
 | Suspensión | Resorte del. y tras. (N/mm) | 10–80 | 28 / 22 |
 | Suspensión | Amortiguación del. y tras. (× base) | 0,5–2,0 | 1,0 |
 | Suspensión | Barra del. y tras. (× base) | 0–2,0 | 1,0 |
-| Neumáticos | Agarre pico μ | 0,7–1,4 | 1,0 |
+| Neumáticos | Compuesto | slick / intermedia / lluvia | slick |
 | Frenos | Fuerza (%) | 50–150 | 100 |
 | Frenos | Reparto delantero (%) | 50–80 | 65 |
 | Frenos | ABS / control de tracción | sí / no | no |
 | Pista | Condición | seco / húmedo / tierra | seco |
+| Pista | Clima | soleado / nublado / lluvia / lluvia fuerte | soleado |
 
 Cada parámetro se define una sola vez (id, nombre, unidad, pestaña, mínimo, máximo, fábrica, texto de impacto); el panel, los JSON y el log salen de esa lista. La inercia escala con la masa.
 
@@ -346,7 +347,7 @@ La cubierta es un resorte vertical en serie (200 N/mm MX-5, 250 N/mm E30, estima
 
 **Neumático (Pacejka).** `F = D·sin(C·atan(Bx − E(Bx − atan(Bx))))`
 - Inicial: longitudinal B=10, C=1,65, E=0,97. Lateral B=9, C=1,30, E=−0,5, con x en radianes.
-- `D = μ · superficie · condición · Fz · (1 − 0,08·(Fz−Fz0)/Fz0)`, con Fz0 = carga estática de fábrica. Limitar el paréntesis a 0,7–1,15.
+- `D = μ · superficie · Fz · (1 − 0,08·(Fz−Fz0)/Fz0)`, con μ = compuesto según el agua bajo la rueda (tabla en DEFENSA.md: slick 1,00 / 0,70 / 0,45, intermedia 0,94 / 0,82 / 0,60, lluvia 0,88 / 0,78 / 0,70 con agua 0 / 0,3 / 1) · aquaplaning · temperatura · desgaste; antes era `μ · superficie · condición`, con Fz0 = carga estática de fábrica. Limitar el paréntesis a 0,7–1,15.
 - Combinado: normalizar cada deslizamiento por el valor donde su curva hace pico (hallarlo numéricamente), ρ = √(κn² + αn²); evaluar cada curva en ρ y repartir con κn/ρ y αn/ρ. Con ρ≈0 devolver 0.
 
 **Baja velocidad: la parte delicada.** Calcular κ directo como (ωR−V)/V con Euler explícito a 200 Hz **se vuelve inestable por debajo de unos 9 m/s** (la ganancia por paso ronda 18/V, y tiene que ser menor que 2). Por eso:
@@ -368,7 +369,7 @@ La cubierta es un resorte vertical en serie (200 N/mm MX-5, 250 N/mm E30, estima
 
 **Rigidbody.** `automaticCenterOfMass` y `automaticInertiaTensor` en false, damping en 0, interpolación activada, sin sleep. Carrocería con collider sin fricción, en una capa que los raycasts ignoran.
 
-**Superficies:** asfalto 1,0 · piano 0,95 · tierra 0,65 · pasto 0,55. **Condición** (multiplica): seco 1,0 · húmedo 0,7 · tierra 0,6.
+**Superficies:** asfalto 1,0 · piano 0,95 · tierra 0,65 · pasto 0,55. **Condición:** tierra multiplica por 0,6; húmedo y lluvia son agua en la pista (0,3; lluvia fuerte 0,7), por celdas, con huella que se seca y charcos.
 
 ## R4. Controles y cámaras
 
