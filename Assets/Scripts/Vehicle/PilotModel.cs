@@ -218,6 +218,9 @@ namespace HotLaps.Vehicle
             if (inside == insideNow) return;
             insideNow = inside;
             foreach ((SkinnedMeshRenderer r, Mesh full, Mesh cut) in skins) r.sharedMesh = inside ? cut : full;
+            // El casco no alcanza con achicarlo: queda como una mota justo debajo del ojo
+            if (Helmet != null)
+                foreach (Renderer r in Helmet.GetComponentsInChildren<Renderer>()) r.enabled = !inside;
             bones["Head"].localScale = inside ? headScale * 0.001f : headScale;
         }
 
