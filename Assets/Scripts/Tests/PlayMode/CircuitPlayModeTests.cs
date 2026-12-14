@@ -222,7 +222,10 @@ namespace HotLaps.Tests
         [Test]
         public void RestartLapPutsTheCarBeforeTheLineAtFlyingSpeed()
         {
+            car.TireTemperature = true;
             session.RestartFlyingLap();
+            Assert.AreEqual(TireCompound.OptimalFor(car.Setup.Compound), car.Wheels[0].Temperature, 0.01f, "gomas sin calentar");
+            Assert.Greater(car.Wheels[0].BrakeTemperature, BrakeThermal.ColdBelow, "frenos fríos");
             Assert.IsFalse(session.Timer.Running);
             Step();
             float before = session.Path.WrapDistance(session.Definition.FinishDistance - session.Distance);

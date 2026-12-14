@@ -560,6 +560,8 @@ namespace HotLaps.UI
                 v => $"{v:+0;-0;0} cm", 0f));
             body.Add(ChoiceOption("Trazada recomendada", "options-line", GameSettings.RacingLineNames, GameSettings.RacingLineMode,
                 i => GameSettings.RacingLineMode = i, 3));
+            body.Add(ChoiceOption("Aviso de sub / sobreviraje", "options-balance", new[] { "No", "Sí" },
+                GameSettings.BalanceIcon ? 1 : 0, i => GameSettings.BalanceIcon = i == 1, 1));
 
             Button close = HudStyle.FlatButton("Cerrar", HideOptions, "options-close");
             close.style.marginLeft = 0;

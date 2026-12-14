@@ -100,25 +100,25 @@ namespace HotLaps.Track
                 if (sky.HasProperty("_Tint")) sky.SetColor("_Tint", weather == Weather.Sunny ? new Color(0.5f, 0.5f, 0.5f) : new Color(0.42f, 0.44f, 0.48f));
             }
 
-            // Noche: la luna en vez del sol, casi sin ambiente ni reflejo del cielo de día
+            // Noche: la luna en vez del sol y poco ambiente, lo justo para adivinar el circuito fuera de los faros
             if (night)
             {
                 if (Sun != null)
                 {
-                    Sun.intensity = weather == Weather.Sunny ? 0.06f : 0.02f;
+                    Sun.intensity = weather == Weather.Sunny ? 0.28f : 0.14f;
                     Sun.color = new Color(0.55f, 0.65f, 1f);
                 }
-                RenderSettings.ambientSkyColor = new Color(0.035f, 0.045f, 0.075f);
-                RenderSettings.ambientEquatorColor = new Color(0.025f, 0.03f, 0.045f);
-                RenderSettings.ambientGroundColor = new Color(0.012f, 0.012f, 0.015f);
-                RenderSettings.fogColor = new Color(0.008f, 0.01f, 0.018f);
+                RenderSettings.ambientSkyColor = new Color(0.15f, 0.18f, 0.28f);
+                RenderSettings.ambientEquatorColor = new Color(0.11f, 0.13f, 0.19f);
+                RenderSettings.ambientGroundColor = new Color(0.06f, 0.06f, 0.07f);
+                RenderSettings.fogColor = new Color(0.03f, 0.04f, 0.07f);
                 if (sky != null)
                 {
-                    if (sky.HasProperty("_Exposure")) sky.SetFloat("_Exposure", 0.035f);
+                    if (sky.HasProperty("_Exposure")) sky.SetFloat("_Exposure", 0.14f);
                     if (sky.HasProperty("_Tint")) sky.SetColor("_Tint", new Color(0.3f, 0.38f, 0.6f));
                 }
             }
-            RenderSettings.reflectionIntensity = night ? 0.08f : 1f;
+            RenderSettings.reflectionIntensity = night ? 0.2f : 1f;
 
             // Asfalto mojado: más oscuro y casi espejado
             if (asphalt != null)

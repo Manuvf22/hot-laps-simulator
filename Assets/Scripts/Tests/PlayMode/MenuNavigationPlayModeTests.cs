@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using HotLaps.Track;
 using HotLaps.UI;
 using HotLaps.Vehicle;
@@ -63,7 +64,8 @@ namespace HotLaps.Tests
             string[] order =
             {
                 "options-engine", "options-steer", "options-units", "options-quality", "options-head", "options-fov",
-                "options-seat", "options-seat-height", "options-line", "options-close",
+                "options-seat", "options-seat-height", "options-line", "options-balance",
+                "options-close",
             };
             foreach (string name in order)
             {
@@ -73,6 +75,44 @@ namespace HotLaps.Tests
             nav.Submit();
             yield return Frames();
             Assert.AreEqual("menu-opciones", nav.Current?.name);
+        }
+
+        [UnityTest]
+        public IEnumerator EveryMenuButtonIsReachableWithThePad()
+        {
+            GamepadNavigator.Forget();
+            yield return Load("Menu");
+            var menu = Object.FindFirstObjectByType<MenuScreen>();
+            GamepadNavigator nav = menu.Navigator;
+            foreach (string screen in new[] { "home", "cars", "tracks", "controls", "options", "times", "pilot", "welcome" })
+            {
+                menu.Open(screen);
+                yield return Frames(20);
+                Assert.IsNotNull(nav.Current, screen + ": sin foco");
+
+                // Recorrido completo desde el foco inicial: arriba/abajo siempre, izquierda/derecha solo sobre botones
+                var reached = new HashSet<VisualElement> { nav.Current };
+                var pending = new Queue<VisualElement>(reached);
+                while (pending.Count > 0)
+                {
+                    VisualElement from = pending.Dequeue();
+                    foreach (Vector2 dir in new[] { Vector2.up, Vector2.down, Vector2.left, Vector2.right })
+                    {
+                        nav.FocusOn(from);
+                        if (dir.x != 0f && from.userData is NavValue) continue;
+                        nav.Move(dir);
+                        if (reached.Add(nav.Current)) pending.Enqueue(nav.Current);
+                    }
+                }
+                foreach (VisualElement item in nav.Focusables)
+                    Assert.IsTrue(reached.Contains(item), $"{screen}: no se llega con el mando a '{item.name}'");
+
+                if (screen == "home") continue;
+                nav.Back();
+                yield return Frames();
+                Assert.AreNotEqual(null, nav.Current, screen + ": B dejó sin foco");
+                Assert.IsFalse(reached.Contains(nav.Current), screen + ": B no salió de la pantalla");
+            }
         }
 
         [UnityTest]

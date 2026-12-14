@@ -36,6 +36,8 @@ Simuladores (UAI).
 
 ## Requisitos
 - Windows 10 u 11 de 64 bits.
+- Mac con chip Apple o Intel (versión sin probar). La app no está firmada: la primera vez se habilita en
+  Ajustes del Sistema → Privacidad y seguridad → «Abrir igualmente».
 - Placa de video con DirectX 11. Con una RX 5500 XT a 1920×1080 anda a más de 100 fps en calidad Alta. En una
   notebook común usar calidad **Baja** (Opciones → Calidad).
 - Teclado o mando. El volante no es necesario.

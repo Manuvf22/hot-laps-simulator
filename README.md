@@ -25,8 +25,9 @@ Unity 6.3 LTS, URP, física propia (sin WheelCollider). La explicación de la f�
 
 **Rehacer el build:** `File > Build Profiles > Windows > Build`, con las escenas `Menu`, `Circuit`, `Validation` y
 `LagunaSeca` en ese orden (o el menú `HotLaps/Compilar build de Windows`).
+Para macOS, con el módulo Mac Build Support (Mono), el menú `HotLaps/Compilar build de macOS`.
 
-**Zip para itch.io:** `Release/HotLaps_v0.9_Windows.zip` (no está en el repo); textos, capturas y pasos de subida en
+**Zips para itch.io:** `Release/HotLaps_v0.9_Windows.zip` y `_Mac.zip` (no están en el repo; el de Mac no se probó); textos, capturas y pasos de subida en
 `Release/itch/`.
 
 ## Controles
@@ -97,7 +98,8 @@ Tolerancia: ± 0,4 s y ± 5 km/h. Lo mismo se comprueba en los tests de PlayMode
   - `setups\<id>.json`: cada setup usado en una vuelta.
 - `lap_history….json`: récords por auto y circuito, con los mejores sectores (vuelta ideal) y el setup de cada vuelta.
 - `Setups\` (y `Setups\e30\`): los setups guardados desde el panel.
-- Las fotos del modo foto van a `Capturas/fotos/`, al lado del juego.
+- Las fotos del modo foto van a `Capturas/fotos/`, al lado del juego (en macOS, dentro de
+  `~/Library/Application Support/Manuel Vega Fabbro/Hot Laps/`).
 
 Los CSV usan punto decimal y coma como separador (`InvariantCulture`), así abren bien en cualquier Windows.
 

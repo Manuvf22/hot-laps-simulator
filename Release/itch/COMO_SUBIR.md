@@ -14,6 +14,7 @@
    - **Release status:** In development
    - **Pricing:** **No payments** (no elijas "$0 or donate")
 4. **Uploads → Upload files:** elegí `Release/HotLaps_v0.9_Windows.zip` y marcá el ícono de **Windows**.
+   Después subí `Release/HotLaps_v0.9_Mac.zip` y marcá solo el de **macOS**.
 5. **Description:** pegá el contenido de `descripcion.md`.
 6. **Cover image:** `portada_630x500.png`. **Screenshots:** las `captura_*.png` y `vuelta.gif`.
 7. **Visibility & access:** **Restricted**. Para que entren tus amigos elegí una de las dos:
@@ -42,5 +43,7 @@ butler es la herramienta oficial de itch.io para subir versiones sin usar la web
 ```powershell
 .\butler.exe status TU_USUARIO/hot-laps:windows
 ```
+
+Para Mac es igual, con el canal `:mac` y la carpeta que contiene `Hot Laps.app`.
 
 butler sube solo lo que cambió, así que las actualizaciones son mucho más rápidas que volver a subir el zip.

@@ -117,6 +117,13 @@ namespace HotLaps.Vehicle
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void LoadCar() => Physics.CarSpecs.Current = Physics.CarData.ById(CarId);
 
+        /// <summary>Símbolo del HUD que avisa subviraje / sobreviraje.</summary>
+        public static bool BalanceIcon
+        {
+            get => UserData.GetInt("HotLaps.BalanceIcon", 1) == 1;
+            set => UserData.SetInt("HotLaps.BalanceIcon", value ? 1 : 0);
+        }
+
         private const string RacingLineKey = "HotLaps.LineStyle";   // clave nueva: todos arrancan con flechas
         public static readonly string[] RacingLineNames = { "Apagada", "Frenadas", "Cinta", "Flechas" };
 

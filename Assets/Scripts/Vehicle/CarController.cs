@@ -186,6 +186,20 @@ namespace HotLaps.Vehicle
             Feel.Reset();
         }
 
+        /// <summary>Disco a media banda normal (°C): con esto se sale a una vuelta lanzada.</summary>
+        private const float WarmBrakeTemperature = 0.5f * (BrakeThermal.ColdBelow + BrakeThermal.HotFrom);
+
+        /// <summary>Gomas a la temperatura óptima del compuesto y discos en temperatura, como tras una vuelta de salida.</summary>
+        public void WarmUp()
+        {
+            if (!TireTemperature) return;
+            foreach (WheelData w in Wheels)
+            {
+                w.Temperature = TireCompound.OptimalFor(Setup.Compound);
+                w.BrakeTemperature = WarmBrakeTemperature;
+            }
+        }
+
         /// <summary>Pone el auto andando derecho a una velocidad, con las ruedas girando acompañando (para tests).</summary>
         public void SetInitialSpeed(float speed, int gear)
         {

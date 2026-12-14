@@ -36,7 +36,9 @@ namespace HotLaps.UI
         private const int TrailLength = 20;
 
         private VisualElement root;
-        private Label speedLabel, speedUnit, gearLabel, rpmLabel, modeLabel, balanceLabel, gLabel;
+        private Label speedLabel, speedUnit, gearLabel, rpmLabel, modeLabel, gLabel;
+        private BalanceGlyph balanceIcon;
+        private float frontVy, rearVy;   // m/s, velocidad lateral media de cada eje (+ derecha)
         private VisualElement gDot, deltaFill, edgeFlash;
         private SlantBox rpmBar, throttleBar, brakeBar, gearPlate;
         private Label absLabel, tcLabel;
@@ -120,6 +122,8 @@ namespace HotLaps.UI
             float front = 0.5f * (SlipDegrees(w[0]) + SlipDegrees(w[1]));
             float rear = 0.5f * (SlipDegrees(w[2]) + SlipDegrees(w[3]));
             balance.Update(front, rear, Car.Speed, dt);
+            frontVy = 0.5f * (w[0].Vy + w[1].Vy);
+            rearVy = 0.5f * (w[2].Vy + w[3].Vy);
         }
 
         private static float SlipDegrees(WheelData w) => Mathf.Atan(w.Tire.TanSlipAngle) * Mathf.Rad2Deg;
@@ -246,9 +250,9 @@ namespace HotLaps.UI
             UpdateVirtualMirror();
             UpdateCompound();
 
-            balanceLabel.text = balance.Current == Balance.Understeer ? "Subviraje"
-                : balance.Current == Balance.Oversteer ? "Sobreviraje" : "";
-            balanceLabel.style.color = balance.Current == Balance.Oversteer ? Red : Yellow;
+            balanceIcon.style.display = GameSettings.BalanceIcon ? DisplayStyle.Flex : DisplayStyle.None;
+            float slide = balance.Current == Balance.Oversteer ? rearVy : frontVy;
+            balanceIcon.Show(balance.Current, Mathf.Sign(slide), dt);
         }
 
         /// <summary>Espejo virtual (V): la imagen de CarMirrors arriba al centro, dada vuelta como en un espejo.</summary>
@@ -430,14 +434,6 @@ namespace HotLaps.UI
             r.pickingMode = PickingMode.Ignore;
             r.style.position = Position.Absolute;
             r.style.left = r.style.right = r.style.top = r.style.bottom = 0;
-
-            // Aviso de balance arriba al centro, solo texto en color
-            balanceLabel = HudStyle.Shadow(HudStyle.Label("", 30, Yellow, true));
-            balanceLabel.style.position = Position.Absolute;
-            balanceLabel.style.top = 140;
-            balanceLabel.style.left = Length.Percent(50);
-            balanceLabel.style.translate = new Translate(Length.Percent(-50), 0);
-            r.Add(balanceLabel);
 
             // Espejo virtual: 480 × 120, dado vuelta en x (es un espejo)
             virtualMirror = new VisualElement { name = "virtual-mirror", pickingMode = PickingMode.Ignore };
@@ -688,6 +684,13 @@ namespace HotLaps.UI
             rpmBar.Add(marker);
 
             dash.Add(Pedal(Green, out throttleBar));
+
+            // Aviso de balance, a la derecha del tablero (del lado del control de tracción)
+            balanceIcon = new BalanceGlyph { name = "balance" };
+            balanceIcon.style.width = 70;
+            balanceIcon.style.height = 104;
+            balanceIcon.style.marginLeft = 40;
+            dash.Add(balanceIcon);
 
             // ABS y TC sobre las luces de cambio, a los costados
             absLabel = AssistTag("ABS");

@@ -13,3 +13,7 @@ Primera versión para compartir.
 - Pianos con relieve y trazada con flechas.
 - Pista de validación rehecha.
 - Pantalla de bienvenida, número de versión y registro de errores.
+- Al reiniciar la vuelta, las gomas y los frenos salen en temperatura.
+- El aviso de sub / sobreviraje es un autito junto al tablero y se puede apagar en Opciones.
+- La noche es más clara.
+- Build para macOS (sin probar en una Mac).

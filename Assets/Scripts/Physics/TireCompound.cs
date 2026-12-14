@@ -54,6 +54,9 @@ namespace HotLaps.Physics
         }
 
         /// <summary>f(T) = 1 − 0,15·((T − T_opt)/ventana)², entre el mínimo del compuesto y 1.</summary>
+        /// <summary>Temperatura (°C) a la que el compuesto agarra más.</summary>
+        public static float OptimalFor(Compound c) => Optimal[(int)c];
+
         public static float TemperatureFactor(Compound c, float temperature)
         {
             float x = (temperature - Optimal[(int)c]) / Window[(int)c];

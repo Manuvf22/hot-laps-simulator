@@ -26,7 +26,10 @@ namespace HotLaps.UI
 
         public CarController Car;
 
-        public static string Folder => Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Capturas", "fotos"));
+        // En macOS "al lado del juego" es el interior de la .app (puede ser de solo lectura): ahí van a los datos de usuario.
+        public static string Folder => Path.GetFullPath(Application.platform == RuntimePlatform.OSXPlayer
+            ? Path.Combine(Application.persistentDataPath, "Capturas", "fotos")
+            : Path.Combine(Application.dataPath, "..", "Capturas", "fotos"));
 
         private readonly List<UIDocument> hiddenUi = new List<UIDocument>();
         private VisualElement overlay;

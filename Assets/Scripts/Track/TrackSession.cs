@@ -133,6 +133,7 @@ namespace HotLaps.Track
             AbortLap();
             (Vector3 position, Quaternion rotation) = StartPose(Path, Definition.FinishDistance, RestartBeforeFinish);
             Car.ResetTo(position, rotation);
+            Car.WarmUp();
             Car.SetInitialSpeed(speed, Car.GearForSpeed(speed));
         }
 

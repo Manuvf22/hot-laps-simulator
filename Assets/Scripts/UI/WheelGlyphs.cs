@@ -1,3 +1,4 @@
+using HotLaps.Physics;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -144,6 +145,81 @@ namespace HotLaps.UI
             p.BeginPath();
             p.Arc(c, outer * 0.85f, from + 12f, from + 84f);
             p.Stroke();
+        }
+    }
+
+    /// <summary>
+    /// Aviso de balance: un auto visto de arriba. Si subvira, la trompa se va hacia afuera (ruedas delanteras
+    /// amarillas); si sobrevira, se va la cola (traseras rojas). Sin aviso queda derecho y apagado.
+    /// </summary>
+    public sealed class BalanceGlyph : VisualElement
+    {
+        private const float Lean = 16f;       // grados que se inclina el dibujo
+        private const float Wobble = 6f;      // grados de vaivén mientras dura
+        private const float WobbleHz = 3f;
+        private const float Tau = 0.08f;      // s de suavizado
+
+        private Balance state = Balance.Neutral;
+        private float angle, phase;           // grados, rad
+
+        public BalanceGlyph() { pickingMode = PickingMode.Ignore; generateVisualContent += Draw; }
+
+        /// <summary>side: +1 si el eje que desliza va hacia la derecha, −1 hacia la izquierda.</summary>
+        public void Show(Balance balance, float side, float dt)
+        {
+            state = balance;
+            phase += 2f * Mathf.PI * WobbleHz * dt;
+            // Giro horario positivo: trompa a la derecha = positivo; cola a la derecha = negativo
+            float turn = balance == Balance.Understeer ? side : balance == Balance.Oversteer ? -side : 0f;
+            float target = turn * (Lean + Wobble * Mathf.Sin(phase));
+            angle += (target - angle) * (1f - Mathf.Exp(-dt / Tau));
+            MarkDirtyRepaint();
+        }
+
+        private void Draw(MeshGenerationContext context)
+        {
+            Rect r = contentRect;
+            if (r.width < 4f) return;
+            var center = new Vector2(r.width / 2f, r.height / 2f);
+            float w = r.width * 0.46f, h = r.height * 0.8f;
+            // Gira sobre el eje que todavía agarra: el trasero al subvirar, el delantero al sobrevirar
+            float pivotY = state == Balance.Understeer ? 0.3f * h : state == Balance.Oversteer ? -0.3f * h : 0f;
+            Vector2 pivot = center + new Vector2(0f, pivotY);
+            float a = angle * Mathf.Deg2Rad, cos = Mathf.Cos(a), sin = Mathf.Sin(a);
+            Vector2 At(float x, float y)
+            {
+                Vector2 d = center + new Vector2(x, y) - pivot;
+                return pivot + new Vector2(d.x * cos - d.y * sin, d.x * sin + d.y * cos);
+            }
+
+            Painter2D p = context.painter2D;
+            void Quad(float x0, float y0, float x1, float y1, Color color)
+            {
+                p.fillColor = color;
+                p.BeginPath();
+                p.MoveTo(At(x0, y0));
+                p.LineTo(At(x1, y0));
+                p.LineTo(At(x1, y1));
+                p.LineTo(At(x0, y1));
+                p.ClosePath();
+                p.Fill();
+            }
+
+            bool active = state != Balance.Neutral;
+            var dim = new Color(1f, 1f, 1f, 0.3f);
+            Color body = active ? new Color(1f, 1f, 1f, 0.9f) : dim;
+            // Carrocería y parabrisas
+            Quad(-w / 2f, -h / 2f, w / 2f, h / 2f, body);
+            Quad(-w * 0.36f, -h * 0.16f, w * 0.36f, h * 0.02f, new Color(0f, 0f, 0f, 0.55f));
+            for (int i = 0; i < 4; i++)
+            {
+                bool front = i < 2, left = i % 2 == 0;
+                Color tire = front && state == Balance.Understeer ? HudStyle.Yellow
+                    : !front && state == Balance.Oversteer ? new Color(1f, 0.15f, 0.08f) : body;
+                float x = left ? -w / 2f - 9f : w / 2f + 2f;
+                float y = front ? -h * 0.4f : h * 0.18f;
+                Quad(x, y, x + 7f, y + h * 0.22f, tire);
+            }
         }
     }
 }
