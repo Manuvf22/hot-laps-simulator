@@ -529,7 +529,7 @@ namespace HotLaps.UI
             optionsPanel = new VisualElement { name = "menu-options" };
             optionsPanel.style.position = Position.Absolute;
             optionsPanel.style.left = 660;
-            optionsPanel.style.top = 90;
+            optionsPanel.style.top = 12;
             optionsPanel.style.width = 700;
             optionsPanel.style.display = DisplayStyle.None;
             root.Add(optionsPanel);
@@ -562,6 +562,10 @@ namespace HotLaps.UI
                 i => GameSettings.RacingLineMode = i, 3));
             body.Add(ChoiceOption("Aviso de sub / sobreviraje", "options-balance", new[] { "No", "Sí" },
                 GameSettings.BalanceIcon ? 1 : 0, i => GameSettings.BalanceIcon = i == 1, 1));
+            body.Add(ChoiceOption("Vibración del mando", "options-rumble", new[] { "No", "Sí" },
+                GameSettings.PadRumble ? 1 : 0, i => GameSettings.PadRumble = i == 1, 1));
+            body.Add(ChoiceOption("Pantalla", "options-screen", new[] { "Completa", "Ventana" },
+                Screen.fullScreenMode == FullScreenMode.Windowed ? 1 : 0, i => SetWindowed(i == 1), 0));
 
             Button close = HudStyle.FlatButton("Cerrar", HideOptions, "options-close");
             close.style.marginLeft = 0;
@@ -571,8 +575,8 @@ namespace HotLaps.UI
 
         private static VisualElement OptionCard(string title, out VisualElement content)
         {
-            var card = HudStyle.Box(HudStyle.Strip, 14, 10);
-            card.style.marginBottom = 8;
+            var card = HudStyle.Box(HudStyle.Strip, 14, 6);
+            card.style.marginBottom = 4;
             VisualElement head = HudStyle.Row(Justify.SpaceBetween);
             card.Add(head);
             head.Add(HudStyle.Label(title, 20, HudStyle.Text));
@@ -658,6 +662,20 @@ namespace HotLaps.UI
         }
 
         private void HideOptions() => optionsPanel.style.display = DisplayStyle.None;
+
+        /// <summary>En ventana se puede arrastrar a cualquier monitor y cambiar de tamaño; Unity recuerda ambos.</summary>
+        private static void SetWindowed(bool windowed)
+        {
+            if (windowed == (Screen.fullScreenMode == FullScreenMode.Windowed)) return;
+            DisplayInfo display = Screen.mainWindowDisplayInfo;
+            if (windowed)
+            {
+                // Ventana 16:9 a tres cuartos del monitor donde está
+                int width = display.width * 3 / 4;
+                Screen.SetResolution(width, width * 9 / 16, FullScreenMode.Windowed);
+            }
+            else Screen.SetResolution(display.width, display.height, FullScreenMode.FullScreenWindow);
+        }
 
         // ---------- Tiempos (Fase 9e) ----------
 

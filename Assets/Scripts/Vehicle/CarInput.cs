@@ -1,3 +1,5 @@
+using HotLaps.Physics;
+using HotLaps.Track;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -97,7 +99,39 @@ namespace HotLaps.Vehicle
             }
 
             LookBack = (kb != null && kb.bKey.isPressed) || (gp != null && !PadBlocked && gp.leftShoulder.isPressed);
+            Rumble(gp);
         }
+
+        private CarController car;
+        private Gamepad rumbling;   // el mando que quedó vibrando
+
+        /// <summary>Vibra según las ruedas; en menús, en pausa o en la repetición queda quieto.</summary>
+        private void Rumble(Gamepad gp)
+        {
+            if (car == null) car = GetComponent<CarController>();
+            float low = 0f, high = 0f;
+            if (gp != null && car != null && car.Body != null && !car.Body.isKinematic && !PadBlocked && Time.timeScale > 0f
+                && GameSettings.PadRumble)
+                foreach (WheelData w in car.Wheels)
+                {
+                    if (w == null || !w.Grounded) continue;
+                    PadRumble.AddWheel(ref low, ref high, w.Surface == SurfaceType.Curb,
+                        w.Surface == SurfaceType.Grass || w.Surface == SurfaceType.Dirt,
+                        Mathf.Sqrt(w.Vx * w.Vx + w.Vy * w.Vy),
+                        TireModel.Default.CombinedSlip(w.Tire.SlipRatio, w.Tire.TanSlipAngle));
+                }
+            if (low <= 0f && high <= 0f) { StopRumble(); return; }
+            rumbling = gp;
+            gp.SetMotorSpeeds(low, high);
+        }
+
+        private void StopRumble()
+        {
+            if (rumbling != null && rumbling.added) rumbling.SetMotorSpeeds(0f, 0f);
+            rumbling = null;
+        }
+
+        private void OnDisable() => StopRumble();
 
         /// <summary>Devuelve los controles actuales y limpia los botones ya leídos.</summary>
         public CarControls Consume()

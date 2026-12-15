@@ -65,7 +65,7 @@ namespace HotLaps.Tests
             {
                 "options-engine", "options-steer", "options-units", "options-quality", "options-head", "options-fov",
                 "options-seat", "options-seat-height", "options-line", "options-balance",
-                "options-close",
+                "options-rumble", "options-screen", "options-close",
             };
             foreach (string name in order)
             {

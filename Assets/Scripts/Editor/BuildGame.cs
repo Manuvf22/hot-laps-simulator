@@ -25,6 +25,7 @@ namespace HotLaps.EditorTools
                 locationPathName = path,
                 target = target
             };
+            PlayerSettings.resizableWindow = true;   // en ventana se puede cambiar el tamaño
             BuildSummary s = BuildPipeline.BuildPlayer(options).summary;
             string text = $"Build {s.result}: {s.totalErrors} errores, {s.totalTime.TotalSeconds:0} s";
             if (s.result == BuildResult.Succeeded) Debug.Log(text);

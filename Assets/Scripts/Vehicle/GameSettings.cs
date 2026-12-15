@@ -124,6 +124,13 @@ namespace HotLaps.Vehicle
             set => UserData.SetInt("HotLaps.BalanceIcon", value ? 1 : 0);
         }
 
+        /// <summary>Vibración del mando en pianos, fuera de pista y al deslizar.</summary>
+        public static bool PadRumble
+        {
+            get => UserData.GetInt("HotLaps.PadRumble", 1) == 1;
+            set => UserData.SetInt("HotLaps.PadRumble", value ? 1 : 0);
+        }
+
         private const string RacingLineKey = "HotLaps.LineStyle";   // clave nueva: todos arrancan con flechas
         public static readonly string[] RacingLineNames = { "Apagada", "Frenadas", "Cinta", "Flechas" };
 

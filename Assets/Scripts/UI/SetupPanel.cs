@@ -40,6 +40,8 @@ namespace HotLaps.UI
 
         private CarSetup Setup => Car.Setup;
 
+        private const string HelpTab = "Ayuda";
+
         private GamepadNavigator navigator;
         private Label trackInfo;
         private VisualElement right;
@@ -84,6 +86,7 @@ namespace HotLaps.UI
             if (Car == null) Car = FindFirstObjectByType<CarController>();
             foreach (ParamDef d in CarSetup.Definitions)
                 if (!tabs.Contains(d.Tab)) tabs.Add(d.Tab);
+            if (!tabs.Contains(HelpTab)) tabs.Add(HelpTab);
             currentTab = tabs[0];
             if (Pits == null) Pits = FindFirstObjectByType<Pits>();
             if (Logger == null) Logger = FindFirstObjectByType<SessionLogger>();
@@ -375,6 +378,7 @@ namespace HotLaps.UI
             foreach (ParamDef d in CarSetup.Definitions)
                 if (d.Tab == tab) rows.Add(MakeRow(d));
             if (tab == "Pista") rows.Add(MakeNightRow());
+            if (tab == HelpTab) AddAdvice();
             trackInfo = null;
             if (tab == "Pista" || tab == "Neumáticos")
             {
@@ -538,6 +542,66 @@ namespace HotLaps.UI
             impact.style.marginTop = 4;
             row.Add(impact);
             return row;
+        }
+
+        /// <summary>Un renglón por síntoma, con el porqué y un botón que da un paso en esa dirección.</summary>
+        private void AddAdvice()
+        {
+            for (int i = 0; i < SetupAdvisor.All.Length; i++)
+            {
+                SetupAdvice advice = SetupAdvisor.All[i];
+                var row = new VisualElement();
+                row.style.marginBottom = 8;
+                row.style.marginRight = 12;
+                row.style.backgroundColor = HudStyle.Panel;
+                row.style.paddingLeft = row.style.paddingRight = 14;
+                row.style.paddingTop = 8;
+                row.style.paddingBottom = 10;
+                row.style.borderLeftWidth = 3;
+                row.style.borderLeftColor = HudStyle.Strip;
+                row.Add(MakeLabel(advice.Symptom, 21, Text, true));
+                Label why = MakeLabel(advice.Why, 16, Dim, false);
+                why.style.whiteSpace = WhiteSpace.Normal;
+                why.style.marginBottom = 6;
+                row.Add(why);
+                Button apply = MakeButton("Probar", () => ApplyAdvice(advice));
+                apply.name = "advice-" + i;
+                apply.style.alignSelf = Align.FlexStart;
+                if (i == 0) apply.AddToClassList(GamepadNavigator.DefaultClass);
+                row.Add(apply);
+                var changes = MakeLabel(Describe(advice), 16, HudStyle.Yellow, false);
+                changes.style.whiteSpace = WhiteSpace.Normal;
+                row.Add(changes);
+                rows.Add(row);
+            }
+        }
+
+        /// <summary>"Parámetro: valor actual → valor propuesto" de cada cambio.</summary>
+        private string Describe(SetupAdvice advice)
+        {
+            CarSetup after = Setup.Clone();
+            advice.Apply(after);
+            var parts = new List<string>();
+            foreach (SetupStep c in advice.Changes)
+            {
+                ParamDef d = CarSetup.Def(c.Id);
+                if (after.Get(c.Id) == Setup.Get(c.Id)) continue;
+                parts.Add($"{d.Name}: {FormatValue(d, Setup.Get(c.Id))} → {FormatValue(d, after.Get(c.Id))}");
+            }
+            return parts.Count > 0 ? string.Join("   ", parts) : "Ya está en el límite.";
+        }
+
+        private void ApplyAdvice(SetupAdvice advice)
+        {
+            string change = Describe(advice);
+            advice.Apply(Setup);
+            MarkFree();
+            Commit();
+            statusLabel.text = change;
+            // Se actualizan solo los textos de los cambios, así el foco del mando queda en el botón
+            int i = 0;
+            foreach (VisualElement row in rows.Children())
+                ((Label)row[row.childCount - 1]).text = Describe(SetupAdvisor.All[i++]);
         }
 
         /// <summary>Día o noche: es cómo se ve la pista, no cambia la física ni queda en los setups.</summary>

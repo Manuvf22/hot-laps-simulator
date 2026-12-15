@@ -16,4 +16,7 @@ Primera versión para compartir.
 - Al reiniciar la vuelta, las gomas y los frenos salen en temperatura.
 - El aviso de sub / sobreviraje es un autito junto al tablero y se puede apagar en Opciones.
 - La noche es más clara.
+- El mando vibra en los pianos, fuera de la pista y al derrapar (se apaga en Opciones).
+- Pestaña «Ayuda» en boxes: elegís qué le pasa al auto y te propone el cambio de setup.
+- Opción de pantalla completa o en ventana (se puede arrastrar a otro monitor y cambiar de tamaño).
 - Build para macOS (sin probar en una Mac).
