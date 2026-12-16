@@ -22,7 +22,7 @@ cronometraje y boxes, fantasma y repetición; interfaz (menú, setup, HUD, resul
 - **Rueda:** `I·dω/dt = Tmotor − R·Fx − Tfreno − Trodadura`. Freno y rodadura frenan hasta ω = 0, nunca invierten el giro.
 - **Tren motriz:** el motor tiene su propia ω; el embrague transmite hasta su capacidad y se traba al igualarse; después
   caja, relación final y diferencial (abierto, o autoblocante que tiende a igualar las ruedas).
-- **ABS:** si κ < −0,15 deja 30 % del freno en esa rueda. **TC:** si κ trasero > 0,15 corta el acelerador.
+- **ABS:** si κ < −0,15 baja el freno de esa rueda en forma progresiva (cero en κ = −0,25). **TC:** si κ trasero > 0,15 corta el acelerador.
 - **Aire:** `F = ½·ρ·CdA·v²`. **Transferencia de carga:** sale sola del Rigidbody (fuerzas en el suelo, masa arriba).
 
 ## La cubierta también es un resorte
